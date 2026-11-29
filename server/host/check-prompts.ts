@@ -42,9 +42,23 @@ function runRecords(runs: readonly RoutineRun[]): string {
   return recordsBlock("the person's other routines", runs.map((run) => `${clean(run.routineName, 80)} · ${run.status} · ${clean(run.status === "completed" ? run.output ?? "" : run.error ?? "", 400)}`));
 }
 
+function outputLanguageName(language: string | undefined): string | undefined {
+  const clean = language?.trim();
+  if (!clean) return undefined;
+  const lower = clean.toLowerCase();
+  if (lower === "zh" || lower === "zh-cn" || lower === "zh-sg" || lower === "zh-hans") return "Simplified Chinese";
+  if (lower === "zh-tw" || lower === "zh-hk" || lower === "zh-mo" || lower === "zh-hant") return "Traditional Chinese";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(clean) || clean;
+  } catch {
+    return clean;
+  }
+}
+
 /** A watch run: sort the new mail and prepare the meetings, answering in JSON. */
-export function watchPrompt(input: { instructions: string; items: CheckItems; timeZone?: string; dismissedFrom: readonly string[] }): string {
+export function watchPrompt(input: { instructions: string; items: CheckItems; timeZone?: string; dismissedFrom: readonly string[]; language?: string }): string {
   const { items } = input;
+  const replyLanguage = outputLanguageName(input.language);
   return [
     input.instructions.trim(),
     "Your checks found what is below. Work only from these records and from reading the person's Gmail and Google Calendar.",
@@ -62,6 +76,7 @@ export function watchPrompt(input: { instructions: string; items: CheckItems; ti
       ...(items.prep.some((one) => one.short) ? [`Short: ${items.prep.filter((one) => one.short).map((one) => clean(one.key, 300)).join(", ")}`] : []),
     ] : []),
     NEVER_ACT,
+    ...(replyLanguage ? [`Write every "why" and "brief" value in ${replyLanguage}.`] : []),
     "Answer with one JSON object and nothing else.",
     `{"important": [{"id": "<an email id from the records>", "why": "<one sentence in your own words, first person, saying so when you are unsure>", "needsReply": <true when they must reply>}], "prep": [{"id": "<a meeting id from the records>", "brief": "<plain text, at most 150 words>"}]}`,
     `At most ${PICKS_PER_TRIAGE} important emails. When nothing matters and there is no meeting to prepare, answer {"quiet": true}.`,

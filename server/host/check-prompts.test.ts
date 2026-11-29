@@ -20,6 +20,8 @@ describe("what a watch run is told", () => {
     expect(prompt).toContain("Short: uid-1");
     expect(prompt).toContain("do not search the web");
     expect(prompt).toContain('{"quiet": true}');
+    expect(watchPrompt({ instructions: "Watch closely.", items: { mail: [email], prep: [], runs: [] }, dismissedFrom: [], timeZone: "UTC", language: "zh" })).toContain('Write every "why" and "brief" value in Simplified Chinese.');
+    expect(watchPrompt({ instructions: "Watch closely.", items: { mail: [email], prep: [], runs: [] }, dismissedFrom: [], timeZone: "UTC", language: "en" })).toContain('Write every "why" and "brief" value in English.');
   });
 
   it("a routine of the person's own hears what its checks found, with no JSON rules", () => {

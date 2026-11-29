@@ -91,6 +91,8 @@ export interface RoutineChecksDeps {
   runs(): RoutineRun[];
   /** The person's recent dismissals of mail from these senders, newest first. */
   dismissedFrom(): string[];
+  /** The UI language for watch-run summaries written to the brief. */
+  language?(): string | undefined;
   report(report: CheckReport): void | Promise<void>;
   /** The helper models' inbox triage (server/host/inbox-triage.ts); absent or not ready means an AI run sorts mail. */
   inbox?: Pick<InboxTriage, "ready" | "triage">;
@@ -326,10 +328,11 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       const key = `chk-${randomUUID()}`;
       entry.pending = { ...entry.pending, [key]: { at, ...pending } };
       handed.set(key, { mail: items.mail, prep: items.prep.map(({ key: meeting, event }) => ({ key: meeting, event })) });
+      const language = deps.language?.();
       run = {
         key,
         prompt: brief
-          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: deps.dismissedFrom() })
+          ? watchPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone(), dismissedFrom: deps.dismissedFrom(), ...(language ? { language } : {}) })
           : checkedPrompt({ instructions: routine.prompt, items, timeZone: deps.timeZone() }),
       };
     }

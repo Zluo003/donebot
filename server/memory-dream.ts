@@ -99,13 +99,28 @@ export function dreamConversations(source: DreamSource, botId: string, since: nu
   return out;
 }
 
+function outputLanguageName(language: string | undefined): string | undefined {
+  const clean = language?.trim();
+  if (!clean) return undefined;
+  const lower = clean.toLowerCase();
+  if (lower === "zh" || lower === "zh-cn" || lower === "zh-sg" || lower === "zh-hans") return "Simplified Chinese";
+  if (lower === "zh-tw" || lower === "zh-hk" || lower === "zh-mo" || lower === "zh-hant") return "Traditional Chinese";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(clean) || clean;
+  } catch {
+    return clean;
+  }
+}
+
 export function dreamPrompt(input: {
   botName: string;
   today: string;
   conversations: readonly DreamConversation[];
   notebook: readonly MemoryEntryLine[];
   topics?: string;
+  language?: string;
 }): string {
+  const ideaLanguage = outputLanguageName(input.language);
   const conversations = input.conversations.map((conversation, i) => [
     `Conversation ${i + 1}${conversation.title ? ` ("${clean(conversation.title, 60)}")` : ""}:`,
     ...conversation.lines.map((line) => `${line.by === "person" ? "Person" : input.botName}: ${line.text}`),
@@ -136,7 +151,7 @@ export function dreamPrompt(input: {
     "",
     "outdated: a numbered notebook line that the conversations show is no longer true. Give \"line\", the current fact as \"now\" in the same style, and \"from\". Only when a conversation states the change; never because a line simply did not come up.",
     "",
-    `ideas: at most ${MAX_IDEAS} things ${input.botName} could set up so the Person stops asking by hand, such as an automation for a request they repeat on a schedule or a saved skill for steps they keep walking through. One sentence each, with "from" (at least two conversations). Only for a clear repeat.`,
+    `ideas: at most ${MAX_IDEAS} things ${input.botName} could set up so the Person stops asking by hand, such as an automation for a request they repeat on a schedule or a saved skill for steps they keep walking through. One sentence each, with "from" (at least two conversations). Only for a clear repeat.${ideaLanguage ? ` Write every idea in ${ideaLanguage}.` : ""}`,
     "",
     "Answer with one JSON object and nothing else. Empty lists are the normal answer when the conversations show no lasting pattern:",
     '{"learned": [{"text": "...", "from": [1, 3], "evidence": ["quote from 1", "quote from 3"], "aboutUser": false, "topic": "optional", "topicAliases": ["..."], "confidence": 0..1}], "outdated": [{"line": 0, "now": "...", "from": [2], "evidence": ["quote from 2"]}], "ideas": [{"text": "...", "from": [1, 4]}]}',

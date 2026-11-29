@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { setLocale } from "./i18n";
+import { loadLocale, setLocale } from "./i18n";
 import { localizedCard } from "./widget-text";
 import type { WidgetNode, WidgetPayload } from "../../shared/widget";
 import { DATA_DIR } from "../../server/config";
@@ -54,6 +54,14 @@ describe("a server card in the person's language", () => {
       expect(nodes(translated.root).some((node) => node.value === "Conversas em que isso foi percebido: 3")).toBe(true);
       expect(nodes(translated.root).some((node) => node.value === idea)).toBe(true);
       expect(JSON.stringify(payload)).toBe(original);
+      await loadLocale("zh");
+      const translatedZh = localizedCard(payload, true);
+      expect(translatedZh.root.title).toBe("你的简报");
+      expect(nodes(translatedZh.root).some((node) => node.value === "需要你处理")).toBe(true);
+      expect(nodes(translatedZh.root).some((node) => node.value === "目前没有需要你处理的事。")).toBe(true);
+      expect(nodes(translatedZh.root).some((node) => node.value === "想法")).toBe(true);
+      expect(nodes(translatedZh.root).some((node) => node.value === "从 3 个对话中发现")).toBe(true);
+      expect(nodes(translatedZh.root).some((node) => node.value === idea)).toBe(true);
       setLocale("en");
       expect(JSON.stringify(localizedCard(payload, true))).toBe(original);
     }

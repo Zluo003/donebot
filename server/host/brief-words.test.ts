@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import en from "../../src/locales/en.json" with { type: "json" };
 import ptBr from "../../src/locales/pt-br.json" with { type: "json" };
+import zh from "../../src/locales/zh.json" with { type: "json" };
 import { briefWords } from "./brief-words.ts";
 
 describe.each([
   ["en", en],
   ["pt-br", ptBr],
+  ["zh", zh],
 ] as const)("brief words in %s", (language, catalog) => {
   it("keeps retry wording in sync with the catalog", () => {
     expect(briefWords(language).tryAgainSoon).toBe(catalog["brief.row.tryAgainSoon"]);
@@ -14,6 +16,22 @@ describe.each([
 
   it.each([0, 1, 3, 40])("keeps the caption for %i chats in sync with the catalog", (count) => {
     expect(briefWords(language).noticedAcross(count)).toBe(catalog["brief.row.noticedAcross"].replace("{count}", String(count)));
+  });
+});
+
+describe("zh brief rows", () => {
+  const words = briefWords("zh");
+
+  it("keeps static rows in sync with the catalog", () => {
+    expect(words.title).toBe(zh["brief.card.title"]);
+    expect(words.intro).toBe(zh["brief.card.intro"]);
+    expect(words.needsYou).toBe(zh["brief.card.needsYou"]);
+    expect(words.nothingNeedsYou).toBe(zh["brief.card.nothingNeedsYou"]);
+    expect(words.ideas).toBe(zh["brief.card.ideas"]);
+    expect(words.waitingMany).toBe(zh["brief.card.waitingMany"]);
+    expect(words.didNotFinish).toBe(zh["brief.row.didNotFinish"]);
+    expect(words.unsorted).toBe(zh["brief.row.unfenced"]);
+    expect(words.signInAgain).toBe(zh["brief.row.signInAgain"]);
   });
 });
 

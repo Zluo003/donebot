@@ -74,6 +74,8 @@ export interface ProactiveDeps {
   engineName(instanceId: string): string;
   needsYou(): NeedsYouItem[];
   hostTimeZone(): string | undefined;
+  /** Fallback UI language when Settings follows the system and no app has pinged yet. */
+  language?(): string | undefined;
   decide(row: Omit<DecisionRow, "at">): void;
   stale(event: RequestOpened): boolean;
   release(threadId: string): void;
@@ -130,7 +132,7 @@ export function createProactive(deps: ProactiveDeps) {
 
   const brief = createBrief({
     store, dataDir: deps.dataDir, hosted: deps.team, watching, mainThread: deps.mainThread, threadBusy: deps.threadBusy, runs,
-    needsYou: deps.needsYou, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language,
+    needsYou: deps.needsYou, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language ?? deps.language?.(),
     notify: (bot, threadId, detail) => deps.notify(briefNotification(bot, threadId, detail)),
     session: () => (composio.configured(cfg) ? reads.session() : null),
     address: () => checks.address(),
@@ -148,7 +150,7 @@ export function createProactive(deps: ProactiveDeps) {
     settled: () => deciderEnabled(cfg) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
   });
   const checks = createRoutineChecks({
-    dataDir: deps.dataDir, reads, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom,
+    dataDir: deps.dataDir, reads, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom, language: brief.language,
     report: async (found) => {
       await brief.report(found);
       if (found.gmail) suggestion.consider({ gmailConnected: found.gmail.connected, ...(found.gmail.address ? { inbox: found.gmail.address } : {}) });

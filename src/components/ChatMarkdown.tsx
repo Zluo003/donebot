@@ -337,7 +337,7 @@ function LocalFileLink({ filePath, name, source, children, message }: { filePath
   const preview = useHtmlPreview(filePath, name ?? fileName(filePath), message);
   const revealMenu = useRevealOriginalMenu();
   if (!message) {
-    return <span title={t("chat.file.legacy")} className="break-words text-ink-secondary">{children}</span>;
+    return <span title={t("chat.file.legacy")} className="max-w-full min-w-0 break-all [overflow-wrap:anywhere] text-ink-secondary">{children}</span>;
   }
   const label = save.state === "saving"
     ? t("common.saving")
@@ -348,7 +348,7 @@ function LocalFileLink({ filePath, name, source, children, message }: { filePath
         : null;
 
   return (
-    <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]" {...revealMenu.targetProps(source)}>
+    <span dir="ltr" className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]" {...revealMenu.targetProps(source)}>
       {revealMenu.menu}
       {preview.opens
         ? <SaveIconButton name={name ?? fileName(filePath)} save={save} retryable={save.retryable} />
@@ -358,9 +358,9 @@ function LocalFileLink({ filePath, name, source, children, message }: { filePath
         onClick={preview.opens ? preview.show : () => void save.save()}
         disabled={!preview.opens && save.state === "saving"}
         title={preview.opens ? preview.label : t("chat.file.saveCopy")}
-        className="inline-flex items-center gap-1 break-words text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
+        className="inline-flex max-w-full min-w-0 items-center gap-1 break-all [overflow-wrap:anywhere] text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
       >
-        {children}
+        <span className="min-w-0 flex-1 break-all [overflow-wrap:anywhere]">{children}</span>
         {preview.opens ? (
           <Eye size={12} className="shrink-0" aria-hidden="true" />
         ) : save.state === "saving" ? (
@@ -383,7 +383,7 @@ function LocalFileLink({ filePath, name, source, children, message }: { filePath
         </span>
       )}
       {save.state === "failed" && save.outsideWorkspace && (
-        <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[12px]">
+        <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 text-[12px]">
           <OutsideWorkspaceFile filePath={filePath} />
         </span>
       )}

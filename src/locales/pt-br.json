@@ -211,6 +211,7 @@
   "server.problem.routineFailed": "{bot} encontrou um problema: a rotina agendada {where} falhou",
   "server.problem.routineFailedWhy": "{bot} encontrou um problema: a rotina agendada {where} falhou: \"{detail}\"",
   "server.incidents.where.thread": "na conversa #{title} dele",
+  "server.chief.retryQueued": "Nova tentativa na conversa #{title} de {name} entrou na fila",
   "server.incidents.where.main": "na conversa principal dele",
   "server.connect.signIn": "Preciso que você faça login em {site}.",
   "server.connect.signInWhy": "Preciso que você faça login em {site}: {reason}",

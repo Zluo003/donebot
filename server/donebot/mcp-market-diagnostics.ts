@@ -133,15 +133,15 @@ export function translateProbeDiagnostic(
   }
 
   if (
-    /x-sign|invalid[\s_-]?sign|signature|签名(?:错误|失败|无效|不匹配)|timestamp(?:.*(?:expired|invalid))?|时间戳/i.test(safeCombined)
+    /x-sign|signinvalid|signexpired|signmissing|invalid[\s_-]?sign|signature|签名(?:错误|失败|无效|不匹配|验证不通过)|timestamp(?:.*(?:expired|invalid))?|时间戳|请求已过期/i.test(safeCombined)
   ) {
     return makeFailure(
       "signature_error",
       "接口签名校验失败",
       `${service}返回签名校验错误，通常是 App Secret 填写有误或本机系统时间偏差过大。`,
       [
-        "请仔细核对 App Key 与 App Secret 是否完整复制、前后没有多余空格。",
-        "请确认 App Key 与 App Secret 属于同一个应用/店铺账号，未混填。",
+        "请仔细核对 App ID / App Key 与 App Secret 是否完整复制、前后没有多余空格。",
+        "请确认 App ID 与 App Secret 属于同一个应用/店铺账号，未混填。",
         "请检查当前设备系统时间是否已开启自动同步（时间偏差超过 5 分钟会导致签名失效）。",
       ],
     );
@@ -151,23 +151,23 @@ export function translateProbeDiagnostic(
     httpStatus === 401
     || probe.reason === "keys"
     || probe.auth === "required"
-    || /invalid_user_key|invalid[\s_-]?(?:api[\s_-]?)?(?:key|token|secret|app_secret|credential)|unauthori[sz]ed|authentication\s+(?:failed|required)|app_secret|99991663|99991661|\b10001\b|\b10002\b|\b10009\b|\b10014\b|密钥无效|无效.*key|鉴权失败|认证失败/i.test(safeCombined)
+    || /appnotfound|invalid_user_key|invalid[\s_-]?(?:api[\s_-]?)?(?:key|token|secret|app_secret|credential)|unauthori[sz]ed|authentication\s+(?:failed|required)|app_secret|99991663|99991661|\b10001\b|\b10002\b|\b10009\b|\b10014\b|密钥无效|无效.*key|鉴权失败|认证失败|应用不存在/i.test(safeCombined)
   ) {
     return makeFailure(
       "auth_invalid",
-      "密钥或凭据无效",
+      "密钥无效或应用未通过审核",
       `${service}拒绝了当前填写的凭据（${httpStatus ? `HTTP ${httpStatus}` : "鉴权未通过"}）。`,
       [
         "请检查填写的 API Key / App ID / App Secret 或专属链接是否正确，确认前后无多余空格或换行。",
+        "若该开放平台需要应用审核（如妙手 ERP），请确认应用状态已变为「可用」而非「审核中」。",
         "若服务商区分密钥类型（例如高德需选择「Web 服务」Key），请确认创建了对应类型的 Key。",
-        "如果凭据刚刚重置或创建，请等待数十秒后点击「重试测试」。",
       ],
     );
   }
 
   if (
     httpStatus === 403
-    || /forbidden|permission[\s_-]?denied|insufficient|scope|无权限|权限不足|未开通|未授权|99991672/i.test(safeCombined)
+    || /appnopermission|forbidden|permission[\s_-]?denied|insufficient|scope|无权限|权限不足|未开通|未授权|99991672/i.test(safeCombined)
   ) {
     return makeFailure(
       "permission_denied",

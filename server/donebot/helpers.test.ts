@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../config.ts";
 import type { DoneBotGateway } from "./gateway.ts";
-import { createDoneBotHelpers, describeDoneBotDecider } from "./helpers.ts";
+import {
+  createDoneBotHelpers,
+  describeDoneBotDecider,
+  doneBotDeciderReady,
+  doneBotExtractorReady,
+} from "./helpers.ts";
 
 describe("DoneBot decision routing", () => {
   it("uses the original Jev System One request through the fixed gateway", async () => {
@@ -62,5 +67,67 @@ describe("DoneBot decision routing", () => {
       configured: true,
       enabled: false,
     });
+  });
+
+  it("exposes global decider and extractor readiness for gateway-backed Jev across all jobs", () => {
+    expect(doneBotDeciderReady({} as AppConfig, true)).toBe(true);
+    expect(doneBotDeciderReady({} as AppConfig, true, "roomRouting")).toBe(true);
+    expect(doneBotDeciderReady({} as AppConfig, true, "inboxTriage")).toBe(true);
+    expect(doneBotExtractorReady({} as AppConfig, true)).toBe(true);
+    expect(doneBotExtractorReady({} as AppConfig, true, "inboxTriage")).toBe(true);
+
+    expect(doneBotDeciderReady({} as AppConfig, false, "inboxTriage")).toBe(false);
+    expect(doneBotExtractorReady({} as AppConfig, false, "inboxTriage")).toBe(false);
+    expect(doneBotDeciderReady({ decider: { enabled: false } } as AppConfig, true, "inboxTriage")).toBe(false);
+    expect(doneBotExtractorReady({ decider: { enabled: false } } as AppConfig, true, "inboxTriage")).toBe(false);
+    expect(doneBotDeciderReady({ decider: { provider: "off" } } as AppConfig, true)).toBe(false);
+    expect(doneBotDeciderReady({ decider: { jobs: { inboxTriage: false } } } as AppConfig, true, "inboxTriage")).toBe(false);
+    expect(doneBotDeciderReady({ decider: { jobs: { inboxTriage: false } } } as AppConfig, true, "roomRouting")).toBe(true);
+    expect(doneBotExtractorReady({ decider: { jobs: { inboxTriage: false } } } as AppConfig, true, "inboxTriage")).toBe(false);
+    expect(doneBotExtractorReady({ decider: { jobs: { inboxTriage: false } } } as AppConfig, true, "botExtract")).toBe(true);
+  });
+
+  it("routes inboxTriage and botDecide through /v1/systemone with jev-latest without any local key", async () => {
+    const request = vi.fn(async (_path: string, _init?: RequestInit) => new Response(JSON.stringify({
+      answers: { answer: { type: "choice", choice: "reply", probabilities: { reply: 0.85, important: 0.1, skip: 0.05 } } },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    const gateway = { authenticated: () => true, request } as unknown as DoneBotGateway;
+    const { decider } = createDoneBotHelpers(gateway, () => ({} as AppConfig));
+
+    const triage = await decider.choose("inboxTriage", { email: { from: "a@b.test", subject: "Hi", preview: "Need quote" } }, {
+      instructions: "Sort email.",
+      options: { reply: "Needs reply", important: "Important", skip: "Skip" },
+    });
+    expect(triage).toMatchObject({ ok: true, provider: "jev", answers: { choice: "reply" } });
+
+    const pick = await decider.choose("botDecide", { connected_apps: ["gmail"], bots: [{ name: "Chief" }] }, {
+      instructions: "Pick app.",
+      options: { reply: "A", important: "B", skip: "C" },
+    });
+    expect(pick).toMatchObject({ ok: true, provider: "jev", answers: { choice: "reply" } });
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [path, init] of request.mock.calls) {
+      expect(path).toBe("/v1/systemone");
+      expect(JSON.parse(String(init?.body))).toMatchObject({ model: "jev-latest" });
+    }
+  });
+
+  it("parses fenced JSON from the gateway text model during extraction", async () => {
+    const sse = [
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "```json\n{\"values\":{\"total\":1080,\"paid\":true}}\n```" }, finish_reason: "stop" }] })}\n\n`,
+      "data: [DONE]\n\n",
+    ].join("");
+    const request = vi.fn(async () => new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } }));
+    const gateway = {
+      authenticated: () => true,
+      models: () => ({
+        defaults: { text: "deepseek-flash" },
+        models: [{ id: "deepseek-flash", display_name: "DeepSeek Flash", media_types: ["text"], interfaces: ["openai.chat_completions"] }],
+      }),
+      request,
+    } as unknown as DoneBotGateway;
+    const { extractor } = createDoneBotHelpers(gateway, () => ({} as AppConfig));
+    const result = await extractor.extract("inboxTriage", { total: { type: "number" }, paid: { type: "boolean" } }, { text: "Total 1080 paid" });
+    expect(result).toMatchObject({ ok: true, provider: "donebot", values: { total: 1080, paid: true } });
   });
 });

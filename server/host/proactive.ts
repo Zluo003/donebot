@@ -21,6 +21,7 @@ import { createReadAndDraft, type ReadAndDraftDeps } from "../read-and-draft.ts"
 import type { Routine, RoutineChecks, RoutineManager, RoutineRun } from "../routines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { deciderEnabled, type Decider } from "../decider/index.ts";
+import type { DeciderJob } from "../decider/types.ts";
 import type { Extractor } from "../extractor/index.ts";
 import { createBrief, type BriefDeps, type MorningDeps } from "./brief.ts";
 import { WATCH_EVERY_MINUTES, WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-watch.ts";
@@ -82,7 +83,12 @@ export interface ProactiveDeps {
   /** A routine the server made for the owner is the owner's, as one they made here. */
   owned(routine: Routine): void;
   /** The decision and extraction models: with them on, they sort the inbox on any engine. */
-  helpers?: { decider: Pick<Decider, "choose">; extractor: Pick<Extractor, "extract"> };
+  helpers?: {
+    decider: Pick<Decider, "choose">;
+    extractor: Pick<Extractor, "extract">;
+    deciderReady?(job?: DeciderJob): boolean;
+    extractorReady?(): boolean;
+  };
   /** The owner's last nightly dream, for the brief's Ideas. */
   ideas?: BriefDeps["ideas"];
   /** What the proactive bot did, counted as it happens: emails sorted, replies drafted, meetings prepared. */
@@ -143,11 +149,19 @@ export function createProactive(deps: ProactiveDeps) {
     prepped: () => deps.counted?.("prepped", 1),
     ...(deps.morning ? { morning: deps.morning } : {}),
   });
-  const inbox = deps.helpers ? createInboxTriage({ ...deps.helpers, config: () => cfg }) : undefined;
+  const inbox = deps.helpers
+    ? createInboxTriage({
+      decider: deps.helpers.decider,
+      extractor: deps.helpers.extractor,
+      config: () => cfg,
+      ...(deps.helpers.deciderReady ? { deciderReady: () => deps.helpers!.deciderReady!("inboxTriage") } : {}),
+      ...(deps.helpers.extractorReady ? { extractorReady: deps.helpers.extractorReady } : {}),
+    })
+    : undefined;
   const suggestion = createHelperSuggestion({
     store, dataDir: deps.dataDir, cloud: deps.cloud !== false || deps.team, owner, mainThread: deps.mainThread, threadBusy: deps.threadBusy,
     // Set up and on, or switched off on purpose: either way there is nothing to suggest.
-    settled: () => deciderEnabled(cfg) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
+    settled: () => (deps.helpers?.deciderReady ? deps.helpers.deciderReady() : deciderEnabled(cfg)) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
   });
   const checks = createRoutineChecks({
     dataDir: deps.dataDir, reads, mayRead, fenced, runs, timeZone: brief.timeZone, dismissedFrom: brief.dismissedFrom, language: brief.language,

@@ -18,6 +18,7 @@ import { PASS } from "./table.ts";
 export interface HelperToolDeps {
   decider: Pick<Decider, "ask">;
   extractor: Pick<Extractor, "extract">;
+  gatewayManaged?: boolean;
 }
 
 export interface HelperToolContext {
@@ -40,6 +41,12 @@ export const HELPER_MESSAGES = {
   decideOff: "Decisions aren't set up on this computer. Ask the person to add a free Cloudflare Workers AI key (or a Jev key) in Settings → Decision and extraction.",
   extractOff: "Extraction isn't set up on this computer. Ask the person to add a free Cloudflare Workers AI key in Settings → Decision and extraction.",
   decideShape: "Keep to 8 questions; ids and option keys use letters, digits, _ . or -; a choice has 2 to 20 options, a score 2 to 10 levels; instructions under 1,000 characters and the state under 24 KB.",
+} as const;
+
+export const GATEWAY_HELPER_MESSAGES = {
+  decideOff: "Decisions aren't available right now. Ask the person to sign in to DoneBot or enable fast decisions in Settings.",
+  extractOff: "Extraction isn't available right now. Ask the person to sign in to DoneBot or enable fast decisions in Settings.",
+  rejected: "DoneBot rejected the helper model request. Ask the person to check their DoneBot account sign-in or balance.",
 } as const;
 
 const FAILURE: Partial<Record<DeciderFailure, string>> = {
@@ -124,7 +131,9 @@ export function createHelperToolRoutes(deps: HelperToolDeps) {
       const result = await deps.decider.ask("botDecide", state, questions, { careful: true, timeoutMs: HELPER_TOOL_TIMEOUT_MS });
       if (!result.ok) {
         const off = result.reason === "disabled" || result.reason === "no_key";
-        return void ctx.json(ctx.res, off ? 409 : 502, { error: off ? HELPER_MESSAGES.decideOff : FAILURE[result.reason] ?? "The decision model's answer could not be read. Try again." });
+        const decideOff = deps.gatewayManaged ? GATEWAY_HELPER_MESSAGES.decideOff : HELPER_MESSAGES.decideOff;
+        const failure = deps.gatewayManaged && result.reason === "rejected" ? GATEWAY_HELPER_MESSAGES.rejected : FAILURE[result.reason];
+        return void ctx.json(ctx.res, off ? 409 : 502, { error: off ? decideOff : failure ?? "The decision model's answer could not be read. Try again." });
       }
       const answers = Object.fromEntries(Object.entries(result.answers).map(([id, answer]) => [id, renderAnswer(questions[id]!, answer)]));
       return void ctx.json(ctx.res, 200, {
@@ -139,7 +148,9 @@ export function createHelperToolRoutes(deps: HelperToolDeps) {
     const result = await deps.extractor.extract("botExtract", fields, input, { timeoutMs: HELPER_TOOL_TIMEOUT_MS });
     if (!result.ok) {
       const off = result.reason === "disabled" || result.reason === "no_key";
-      return void ctx.json(ctx.res, off ? 409 : 502, { error: off ? HELPER_MESSAGES.extractOff : FAILURE[result.reason] ?? "The extraction model's answer could not be read. Try again." });
+      const extractOff = deps.gatewayManaged ? GATEWAY_HELPER_MESSAGES.extractOff : HELPER_MESSAGES.extractOff;
+      const failure = deps.gatewayManaged && result.reason === "rejected" ? GATEWAY_HELPER_MESSAGES.rejected : FAILURE[result.reason];
+      return void ctx.json(ctx.res, off ? 409 : 502, { error: off ? extractOff : failure ?? "The extraction model's answer could not be read. Try again." });
     }
     return void ctx.json(ctx.res, 200, {
       text: `${JSON.stringify({ values: result.values, by: (result.provider === "donebot" ? "DoneBot" : BY[result.provider]) })}\nnull means the input did not say. Check totals and long sums yourself.`,

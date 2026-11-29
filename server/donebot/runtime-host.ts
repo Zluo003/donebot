@@ -17,7 +17,14 @@ import { cloudCredentialStore } from "./cloud-credential.ts";
 import { DoneBotInstallationIdentity } from "./installation-identity.ts";
 import { doneBotDeviceName } from "./device-name.ts";
 import { createDoneBotLlmDriver } from "./llm-driver.ts";
-import { createDoneBotHelpers, describeDoneBotDecider } from "./helpers.ts";
+import type { DeciderJob } from "../decider/types.ts";
+import type { ExtractSeam } from "../extractor/types.ts";
+import {
+  createDoneBotHelpers,
+  describeDoneBotDecider,
+  doneBotDeciderReady,
+  doneBotExtractorReady,
+} from "./helpers.ts";
 import { createDoneBotAccountRoutes } from "./routes.ts";
 import { bindDoneBotVoice } from "../tts/index.ts";
 import { createDoneBotVoice } from "./tts.ts";
@@ -205,7 +212,9 @@ export function createDoneBotRuntimeHost(dataDir: string, config: () => AppConfi
         ]
       : [],
     helpers: () => createDoneBotHelpers(gateway, config, dataDir),
-    describeDecider: () => describeDoneBotDecider(config(), authenticated()),
+    deciderReady: (job?: DeciderJob) => doneBotDeciderReady(config(), !team && gateway.authenticated(), job),
+    extractorReady: (seam?: ExtractSeam) => doneBotExtractorReady(config(), !team && gateway.authenticated(), seam),
+    describeDecider: () => describeDoneBotDecider(config(), !team && gateway.authenticated()),
     async restore() {
       if (!enabled) return;
       if (team) {

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Decider } from "../decider/index.ts";
 import type { Extractor } from "../extractor/index.ts";
-import { createHelperToolRoutes, HELPER_MESSAGES } from "./helper-tools.ts";
+import { createHelperToolRoutes, GATEWAY_HELPER_MESSAGES, HELPER_MESSAGES } from "./helper-tools.ts";
 import { PASS } from "./table.ts";
 
 const home = mkdtempSync(join(tmpdir(), "omb-helper-tools-"));
@@ -23,10 +23,10 @@ writeFileSync(join(elsewhere, "secret.txt"), "not yours");
 type Ask = Decider["ask"];
 type Extract = Extractor["extract"];
 
-async function call(path: string, body: unknown, deps: { ask?: Ask; extract?: Extract } = {}) {
+async function call(path: string, body: unknown, deps: { ask?: Ask; extract?: Extract; gatewayManaged?: boolean } = {}) {
   const ask = vi.fn<Ask>(deps.ask ?? (async () => ({ ok: false, reason: "disabled" } as never)));
   const extract = vi.fn<Extract>(deps.extract ?? (async () => ({ ok: false, reason: "disabled" })));
-  const route = createHelperToolRoutes({ decider: { ask: ask as unknown as Ask }, extractor: { extract } });
+  const route = createHelperToolRoutes({ decider: { ask: ask as unknown as Ask }, extractor: { extract }, ...(deps.gatewayManaged ? { gatewayManaged: true } : {}) });
   const json = vi.fn();
   const res = {} as never;
   const outcome = await route({ method: "POST", path, res, json, botId: "bot-1", readBody: async () => body, folders: async () => ({ roots: [work], vmWorkspace: null }) });
@@ -133,5 +133,24 @@ describe("extract", () => {
 
   it("other paths and methods pass through", async () => {
     expect((await call("/api/internal/x/search", {})).outcome).toBe(PASS);
+  });
+
+  it("points bots to DoneBot sign-in instead of third-party keys when gateway-managed", async () => {
+    const decideOff = await call("/api/internal/helpers/decide", { state: "Checkout is down", questions: QUESTIONS }, { gatewayManaged: true });
+    expect(decideOff.status).toBe(409);
+    expect(decideOff.payload?.error).toBe(GATEWAY_HELPER_MESSAGES.decideOff);
+    expect(decideOff.payload?.error).not.toContain("Cloudflare");
+
+    const extractOff = await call("/api/internal/helpers/extract", { fields: FIELDS, text: "Total $1,080" }, { gatewayManaged: true });
+    expect(extractOff.status).toBe(409);
+    expect(extractOff.payload?.error).toBe(GATEWAY_HELPER_MESSAGES.extractOff);
+    expect(extractOff.payload?.error).not.toContain("Cloudflare");
+
+    const rejected = await call("/api/internal/helpers/decide", { state: "Checkout is down", questions: QUESTIONS }, {
+      gatewayManaged: true,
+      ask: (async () => ({ ok: false, reason: "rejected", status: 401 })) as never,
+    });
+    expect(rejected.status).toBe(502);
+    expect(rejected.payload?.error).toBe(GATEWAY_HELPER_MESSAGES.rejected);
   });
 });

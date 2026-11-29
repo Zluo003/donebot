@@ -16,7 +16,7 @@ afterEach(() => {
 
 type Services = Record<string, { connected: boolean; accounts?: Array<{ id: string; status: string }> }>;
 
-function setup(options: { team?: boolean; driver?: string; configured?: () => boolean; cloud?: boolean; services?: Services } = {}) {
+function setup(options: { team?: boolean; driver?: string; configured?: () => boolean; cloud?: boolean; services?: Services; helpers?: Parameters<typeof createProactive>[0]["helpers"] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "omb-proactive-"));
   dirs.push(dir);
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
@@ -37,6 +37,7 @@ function setup(options: { team?: boolean; driver?: string; configured?: () => bo
     registry: { get: () => ({ driverKind: options.driver ?? "claudeAgent", adapter: {} as never }) },
     mainThread: (botId) => store.bot(botId)?.threadId, threadBusy: () => false, notify: () => {}, engineName: () => "Claude", needsYou: () => [],
     hostTimeZone: () => "UTC", decide: () => {}, stale: () => false, release: () => {}, owned: () => {},
+    ...(options.helpers ? { helpers: options.helpers } : {}),
     ...(options.cloud !== undefined ? { cloud: options.cloud } : {}),
   });
   const proactive = make();
@@ -120,7 +121,7 @@ describe("the watch's checks", () => {
 });
 
 describe("the suggestion to add a helper-model key", () => {
-  const suggested = async (options: { cloud?: boolean; team?: boolean }) => {
+  const suggested = async (options: { cloud?: boolean; team?: boolean; helpers?: Parameters<typeof createProactive>[0]["helpers"] }) => {
     const s = setup(options);
     const watch = s.proactive.ensureWatch() ?? { id: "none", botId: s.chief.id, deliver: "brief", checks: ["mail"] } as never;
     await s.proactive.checks.check(watch, { manual: true });
@@ -129,6 +130,18 @@ describe("the suggestion to add a helper-model key", () => {
 
   it("is posted once on a desktop with Gmail connected and no helper model", async () => {
     expect(await suggested({ cloud: false })).toHaveLength(1);
+  });
+
+  it("is not posted when a gateway-provided helper model is ready without local keys", async () => {
+    expect(await suggested({
+      cloud: false,
+      helpers: {
+        decider: { choose: vi.fn(async () => ({ ok: false as const, reason: "disabled" as const })) as never },
+        extractor: { extract: vi.fn(async () => ({ ok: false as const, reason: "disabled" as const })) },
+        deciderReady: () => true,
+        extractorReady: () => true,
+      },
+    })).toEqual([]);
   });
 
   it("is never posted on Cloud, nor on a hosted team workspace or a Team Cloud", async () => {

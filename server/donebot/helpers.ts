@@ -1,10 +1,10 @@
 import type { AppConfig } from "../config.ts";
 import { createDecider, describeDecider, type Decider } from "../decider/index.ts";
-import type { AskOptions } from "../decider/types.ts";
+import type { AskOptions, DeciderJob } from "../decider/types.ts";
 import type { Extractor } from "../extractor/index.ts";
 import { EXTRACT_KEY_CHECK, extractRequestProblem, parseExtractValues } from "../extractor/contract.ts";
 import { openrouterExtractBody } from "../extractor/remote.ts";
-import type { ExtractOptions, ExtractResult, FieldSchema } from "../extractor/types.ts";
+import type { ExtractOptions, ExtractResult, ExtractSeam, FieldSchema } from "../extractor/types.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat.ts";
 import { createDoneBotCompletion } from "./llm-protocol.ts";
 import { DONEBOT_ORIGIN, type DoneBotGateway } from "./gateway.ts";
@@ -12,9 +12,30 @@ import { doneBotProtocol, doneBotTextModels } from "./catalog.ts";
 
 const DONEBOT_ROOM_ROUTING_MIN_TIMEOUT_MS = 4_500;
 
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  const trimmed = text.trim();
+  const body = trimmed.startsWith("```") ? trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "") : trimmed;
+  const parsed: unknown = JSON.parse(body);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+}
+
+export function doneBotDeciderEnabled(cfg: AppConfig, authenticated: boolean): boolean {
+  return authenticated && cfg.decider?.enabled !== false && cfg.decider?.provider !== "off";
+}
+
+export function doneBotDeciderReady(cfg: AppConfig, authenticated: boolean, job?: DeciderJob): boolean {
+  if (!doneBotDeciderEnabled(cfg, authenticated)) return false;
+  return job ? cfg.decider?.jobs?.[job] !== false : true;
+}
+
+export function doneBotExtractorReady(cfg: AppConfig, authenticated: boolean, seam?: ExtractSeam): boolean {
+  if (!doneBotDeciderEnabled(cfg, authenticated)) return false;
+  return seam === "inboxTriage" ? cfg.decider?.jobs?.inboxTriage !== false : true;
+}
+
 export function describeDoneBotDecider(cfg: AppConfig, authenticated: boolean) {
   const base = describeDecider(cfg);
-  const enabled = authenticated && cfg.decider?.enabled !== false && cfg.decider?.provider !== "off";
+  const enabled = doneBotDeciderEnabled(cfg, authenticated);
   return {
     ...base,
     provider: "jev" as const,
@@ -89,8 +110,8 @@ export function createDoneBotHelpers(gateway: DoneBotGateway, config: () => AppC
       const messages = body.messages as OpenAIChatMessage[];
       messages[0] = { role: "system", content: `${messages[0]!.content}\nJSON schema: ${JSON.stringify(body.response_format.json_schema.schema)}` };
       const result = await answer(messages, options, Boolean(input.images?.length));
-      const parsed = JSON.parse(result.text) as { values?: unknown };
-      const values = parseExtractValues(parsed.values, fields as FieldSchema);
+      const parsed = parseJsonObject(result.text);
+      const values = parsed ? parseExtractValues(parsed.values, fields as FieldSchema) : null;
       if (!values) return { ok: false, reason: "malformed" };
       return { ok: true, provider: "donebot", values, model: result.model, latencyMs: Math.round(performance.now() - started) };
     } catch { return { ok: false, reason: options.signal?.aborted ? "cancelled" : "malformed" }; }

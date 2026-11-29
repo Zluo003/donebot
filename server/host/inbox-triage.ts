@@ -23,6 +23,8 @@ export interface InboxTriageDeps {
   decider: Pick<Decider, "choose">;
   extractor: Pick<Extractor, "extract">;
   config(): AppConfig;
+  deciderReady?(): boolean;
+  extractorReady?(): boolean;
 }
 
 /** One email as the extraction model reads it: cleaned, never more than the relay takes. */
@@ -46,10 +48,10 @@ async function inBatches<T, R>(items: readonly T[], size: number, work: (item: T
 export function createInboxTriage(deps: InboxTriageDeps) {
   return {
     /** Decisions are on and their inbox job too: the helper models sort the mail, not an AI turn. */
-    ready: (): boolean => deciderReady(deps.config(), "inboxTriage"),
+    ready: (): boolean => (deps.deciderReady ? deps.deciderReady() : deciderReady(deps.config(), "inboxTriage")),
     /** The picks among `emails`, most likely first; null when any decision failed, so the batch waits. */
     async triage(emails: readonly EmailHeader[], dismissedFrom: readonly string[]): Promise<InboxPick[] | null> {
-      const reads = extractorReady(deps.config());
+      const reads = deps.extractorReady ? deps.extractorReady() : extractorReady(deps.config());
       const judged = await inBatches(emails, AT_ONCE, async (email) => {
         const read = reads ? await deps.extractor.extract("inboxTriage", INBOX_FIELDS, { text: inboxText(email) }, { timeoutMs: EXTRACT_TIMEOUT_MS }) : null;
         const details = read?.ok ? Object.fromEntries(Object.entries(read.values).filter(([, value]) => value !== null)) as InboxDetails : undefined;

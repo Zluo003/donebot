@@ -1,0 +1,950 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Store,
+  X,
+} from "lucide-react";
+import type {
+  McpMarketField,
+  McpMarketInstalledInstance,
+  McpMarketItemDetailResponse,
+  McpMarketMode,
+  McpMarketProbeDiagnostic,
+} from "../../shared/donebot-mcp-market";
+import { openExternalLink } from "@/lib/app-links";
+import { cn } from "@/lib/cn";
+import { useStore } from "@/state/store";
+import {
+  formatInstanceDisplayName,
+  mcpMarketApi,
+  runtimeModeLabel,
+} from "./mcp-market-api";
+import {
+  McpConnectAuthorizeStep,
+  McpConnectDoneStep,
+  McpConnectProbeStep,
+} from "./McpMarketConnectSteps";
+import { useNativeModalDialog } from "./mcp-market-dialog";
+import { McpMarketIcon } from "./McpMarketIcon";
+import "./mcp-market.css";
+
+type WizardStep = "credentials" | "probe" | "authorize" | "done";
+
+const STEPS: ReadonlyArray<{ key: Exclude<WizardStep, "done">; num: number; label: string }> = [
+  { key: "credentials", num: 1, label: "填写凭据" },
+  { key: "probe", num: 2, label: "连通测试" },
+  { key: "authorize", num: 3, label: "授权 Bot" },
+];
+
+function pickInitialMode(
+  modes: McpMarketMode[],
+  editingInstance?: McpMarketInstalledInstance | null,
+): string {
+  if (editingInstance && modes.some((m) => m.id === editingInstance.modeId)) {
+    return editingInstance.modeId;
+  }
+  return modes.find((m) => m.recommended)?.id ?? modes[0]?.id ?? "";
+}
+
+function buildInitialFields(
+  mode: McpMarketMode | undefined,
+  editingInstance?: McpMarketInstalledInstance | null,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!mode) return out;
+  for (const field of mode.fields) {
+    if (field.secret) {
+      out[field.key] = "";
+    } else if (editingInstance && typeof editingInstance.publicFields[field.key] === "string") {
+      out[field.key] = editingInstance.publicFields[field.key]!;
+    } else {
+      out[field.key] = field.default ?? "";
+    }
+  }
+  return out;
+}
+
+function validateField(
+  field: McpMarketField,
+  rawValue: string,
+  hasSavedSecret: boolean,
+): string {
+  const value = rawValue.trim();
+  if (field.required && !value && !(field.secret && hasSavedSecret)) {
+    return `请填写「${field.label}」`;
+  }
+  if (value && field.input_type === "url") {
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return "请输入以 http:// 或 https:// 开头的有效地址";
+      }
+    } catch {
+      return "请输入完整的链接地址（如 https://...）";
+    }
+  }
+  return "";
+}
+
+export function McpMarketConnectModal({
+  slug,
+  initialDetail,
+  editingInstance,
+  onClose,
+  onCompleted,
+  onGoInstalled,
+  onChanged,
+}: {
+  slug: string;
+  initialDetail?: McpMarketItemDetailResponse | null;
+  editingInstance?: McpMarketInstalledInstance | null;
+  onClose: () => void;
+  onCompleted: (instance: McpMarketInstalledInstance) => void;
+  onGoInstalled: () => void;
+  onChanged?: () => void;
+}) {
+  const { state } = useStore();
+  const titleId = useId();
+  const aliasId = useId();
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  const [detail, setDetail] = useState<McpMarketItemDetailResponse | null>(initialDetail ?? null);
+  const [loadingDetail, setLoadingDetail] = useState(!initialDetail);
+  const [loadError, setLoadError] = useState("");
+
+  const [step, setStep] = useState<WizardStep>("credentials");
+  const [modeId, setModeId] = useState<string>(() =>
+    pickInitialMode(initialDetail?.item.modes ?? [], editingInstance),
+  );
+  const [alias, setAlias] = useState<string>(editingInstance?.alias ?? "");
+  const [fields, setFields] = useState<Record<string, string>>(() => {
+    const modes = initialDetail?.item.modes ?? [];
+    const selected = modes.find((m) => m.id === pickInitialMode(modes, editingInstance));
+    return buildInitialFields(selected, editingInstance);
+  });
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [touchedKeys, setTouchedKeys] = useState<Record<string, boolean>>({});
+
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<McpMarketProbeDiagnostic | null>(null);
+  const [probeError, setProbeError] = useState("");
+  const [rolledBack, setRolledBack] = useState(false);
+  const [stagedServerName, setStagedServerName] = useState<string | null>(
+    editingInstance?.serverName ?? null,
+  );
+  const [stagedInstance, setStagedInstance] = useState<McpMarketInstalledInstance | null>(
+    editingInstance ?? null,
+  );
+
+  const [botScope, setBotScope] = useState<"all" | "selected">(() => {
+    if (editingInstance) return editingInstance.botScope;
+    if (initialDetail?.item.supports_multi_instance) return "selected";
+    return "all";
+  });
+  const [selectedBotIds, setSelectedBotIds] = useState<string[]>(
+    () => editingInstance?.authorizedBotIds ?? [],
+  );
+  const [riskAck, setRiskAck] = useState(false);
+  const [savingAuth, setSavingAuth] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [copiedIp, setCopiedIp] = useState(false);
+
+  const busy = probing || savingAuth;
+  const { dialogRef, closedByProps } = useNativeModalDialog({
+    open: true,
+    busy,
+    onClose,
+  });
+
+  useEffect(() => {
+    if (initialDetail) return;
+    let alive = true;
+    setLoadingDetail(true);
+    setLoadError("");
+    mcpMarketApi
+      .getItem(slug)
+      .then((res) => {
+        if (!alive) return;
+        setDetail(res);
+        const nextModeId = pickInitialMode(res.item.modes, editingInstance);
+        setModeId(nextModeId);
+        const nextMode = res.item.modes.find((m) => m.id === nextModeId);
+        setFields(buildInitialFields(nextMode, editingInstance));
+        if (!editingInstance && res.item.supports_multi_instance) {
+          setBotScope("selected");
+        }
+      })
+      .catch((cause) => {
+        if (alive) {
+          setLoadError(cause instanceof Error ? cause.message : "加载服务配置失败，请稍后重试。");
+        }
+      })
+      .finally(() => {
+        if (alive) setLoadingDetail(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [slug, initialDetail, editingInstance]);
+
+  useEffect(() => {
+    stepHeadingRef.current?.focus();
+  }, [step]);
+
+  const item = detail?.item;
+  const envHint = detail?.environmentHint;
+  const activeMode = useMemo(
+    () => item?.modes.find((m) => m.id === modeId) ?? item?.modes[0],
+    [item, modeId],
+  );
+  const visibleBots = useMemo(
+    () => (state.bots ?? []).filter((b) => !b.hidden),
+    [state.bots],
+  );
+  const fundsTools = useMemo(
+    () => (item?.tools ?? []).filter((t) => t.risk_level === "L2_FUNDS"),
+    [item],
+  );
+  const hasFundsRisk = Boolean(
+    item && (item.max_risk_level === "L2_FUNDS" || fundsTools.length > 0),
+  );
+
+  const savedSecretKeys = useMemo(() => {
+    const source = stagedInstance ?? editingInstance;
+    return new Set(source?.secretKeys ?? []);
+  }, [stagedInstance, editingInstance]);
+
+  const handleModeChange = (nextModeId: string) => {
+    if (nextModeId === modeId || !item) return;
+    setModeId(nextModeId);
+    const nextMode = item.modes.find((m) => m.id === nextModeId);
+    setFields((prev) => {
+      const defaults = buildInitialFields(nextMode, editingInstance);
+      const merged: Record<string, string> = { ...defaults };
+      for (const f of nextMode?.fields ?? []) {
+        if (prev[f.key]) merged[f.key] = prev[f.key]!;
+      }
+      return merged;
+    });
+    setFieldErrors({});
+    setTouchedKeys({});
+  };
+
+  const buildSubmittedFields = useCallback((): Record<string, string> => {
+    const payload: Record<string, string> = {};
+    for (const field of activeMode?.fields ?? []) {
+      const value = (fields[field.key] ?? "").trim();
+      if (field.secret && !value && savedSecretKeys.has(field.key)) {
+        continue;
+      }
+      if (value || !field.secret) {
+        payload[field.key] = value;
+      }
+    }
+    return payload;
+  }, [activeMode, fields, savedSecretKeys]);
+
+  const runProbe = useCallback(async () => {
+    if (!item || !activeMode) return;
+    setProbing(true);
+    setProbeError("");
+    setProbeResult(null);
+    setRolledBack(false);
+    try {
+      const submittedFields = buildSubmittedFields();
+      const trimmedAlias = item.supports_multi_instance ? alias.trim() || undefined : undefined;
+      if (stagedServerName) {
+        const res = await mcpMarketApi.update(stagedServerName, {
+          alias: trimmedAlias,
+          modeId: activeMode.id,
+          fields: submittedFields,
+          enabled: editingInstance ? editingInstance.enabled : false,
+          retest: true,
+        });
+        setStagedInstance(res.instance);
+        setProbeResult(
+          res.probe ?? {
+            ok: res.ok,
+            code: res.ok ? "ok" : "unknown",
+            title: res.ok ? "连通正常" : "连通测试未通过",
+            message: res.ok ? "服务响应正常，可以继续授权给 Bot 使用。" : "未能连通目标服务，请检查凭据或网络。",
+            suggestions: [],
+            probedAt: Date.now(),
+          },
+        );
+        onChanged?.();
+      } else {
+        const res = await mcpMarketApi.install({
+          slug: item.slug,
+          modeId: activeMode.id,
+          alias: trimmedAlias,
+          fields: submittedFields,
+          botIds: [],
+          rollbackOnFail: true,
+          enableOnSuccess: false,
+        });
+        setProbeResult(res.probe);
+        setRolledBack(Boolean(res.rolledBack));
+        if (res.ok && res.serverName) {
+          setStagedServerName(res.serverName);
+          if (res.instance) setStagedInstance(res.instance);
+          onChanged?.();
+        }
+      }
+    } catch (cause) {
+      setProbeError(cause instanceof Error ? cause.message : "连通测试失败，请稍后重试。");
+    } finally {
+      setProbing(false);
+    }
+  }, [item, activeMode, buildSubmittedFields, alias, stagedServerName, editingInstance, onChanged]);
+
+  const handleStep1Submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeMode) return;
+    const errors: Record<string, string> = {};
+    let firstInvalidKey: string | null = null;
+    for (const field of activeMode.fields) {
+      const err = validateField(field, fields[field.key] ?? "", savedSecretKeys.has(field.key));
+      if (err) {
+        errors[field.key] = err;
+        if (!firstInvalidKey) firstInvalidKey = field.key;
+      }
+    }
+    setFieldErrors(errors);
+    if (firstInvalidKey) {
+      inputRefs.current[firstInvalidKey]?.focus();
+      return;
+    }
+    setStep("probe");
+    void runProbe();
+  };
+
+  const handleToggleBot = (botId: string) => {
+    setSelectedBotIds((prev) =>
+      prev.includes(botId) ? prev.filter((id) => id !== botId) : [...prev, botId],
+    );
+    setAuthError("");
+  };
+
+  const handleFinishAuthorization = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!item || !stagedServerName) return;
+    if (botScope === "selected" && selectedBotIds.length === 0) {
+      setAuthError("请至少勾选 1 位要授权的 Bot，或选择“授权给所有 Bot”。");
+      return;
+    }
+    if (hasFundsRisk && !riskAck) {
+      setAuthError("该服务包含涉及资金/交易的高风险工具，请先阅读并勾选安全须知确认。");
+      return;
+    }
+    setSavingAuth(true);
+    setAuthError("");
+    try {
+      const trimmedAlias = item.supports_multi_instance ? alias.trim() || undefined : undefined;
+      const res = await mcpMarketApi.update(stagedServerName, {
+        alias: trimmedAlias,
+        botIds: botScope === "all" ? "all" : selectedBotIds,
+        enabled: true,
+        retest: false,
+        acknowledgeHighRisk: hasFundsRisk ? true : undefined,
+      });
+      setStagedInstance(res.instance);
+      onCompleted(res.instance);
+      setStep("done");
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : "保存 Bot 授权失败，请稍后重试。");
+    } finally {
+      setSavingAuth(false);
+    }
+  };
+
+  const copyOutboundIp = async (ip: string) => {
+    try {
+      await navigator.clipboard?.writeText(ip);
+      setCopiedIp(true);
+      setTimeout(() => setCopiedIp(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const currentStepIdx = step === "credentials" ? 0 : step === "probe" ? 1 : 2;
+  const isEditing = Boolean(editingInstance);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...closedByProps}
+      aria-labelledby={titleId}
+      data-mcp-connect-modal=""
+      className="mcp-market-dialog w-[calc(100vw-2rem)] max-w-xl"
+    >
+      <div className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-hairline bg-panel text-ink shadow-2xl">
+        <header className="border-b border-hairline px-5 py-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <McpMarketIcon
+                iconKey={item?.icon_key ?? editingInstance?.iconKey}
+                iconUrl={item?.icon_url ?? editingInstance?.iconUrl}
+                slug={item?.slug ?? slug}
+                name={item?.name ?? editingInstance?.name ?? slug}
+                size={40}
+              />
+              <div className="min-w-0">
+                <h1 id={titleId} className="truncate text-[16px] font-semibold text-ink">
+                  {isEditing
+                    ? `管理连接 · ${formatInstanceDisplayName(item?.name ?? editingInstance!.name, editingInstance!.alias)}`
+                    : `连接 ${item?.name || slug}`}
+                </h1>
+                <p className="mt-0.5 flex items-center gap-1 text-[12px] text-ink-secondary">
+                  <Lock size={11} className="text-emerald-500" aria-hidden="true" />
+                  密钥仅加密保存在本地 / 专属云保险箱，绝不经过公共网关与模型上下文
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              aria-label="关闭"
+              className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          {step !== "done" && (
+            <nav aria-label="连接向导步骤">
+              <ol className="grid grid-cols-3 gap-2">
+                {STEPS.map((entry, idx) => {
+                  const active = step === entry.key;
+                  const completed = idx < currentStepIdx;
+                  return (
+                    <li
+                      key={entry.key}
+                      aria-current={active ? "step" : undefined}
+                      className={cn(
+                        "flex items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-medium transition-colors",
+                        active
+                          ? "border-accent/60 bg-accent/10 text-ink"
+                          : completed
+                            ? "border-emerald-500/35 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300"
+                            : "border-hairline/70 bg-card/60 text-ink-tertiary",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+                          active
+                            ? "bg-accent text-white"
+                            : completed
+                              ? "bg-emerald-500 text-white"
+                              : "bg-raised text-ink-secondary",
+                        )}
+                      >
+                        {completed ? <Check size={12} aria-hidden="true" /> : entry.num}
+                      </span>
+                      <span className="truncate">{entry.label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          )}
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {loadingDetail ? (
+            <div className="flex items-center justify-center gap-2 py-14 text-[13px] text-ink-secondary">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              正在加载配置表单…
+            </div>
+          ) : loadError || !item ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl bg-danger/10 p-4 text-[13px] text-danger"
+            >
+              <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{loadError || "未找到该服务的配置信息。"}</span>
+            </div>
+          ) : step === "credentials" ? (
+            <form
+              id="mcp-connect-step1-form"
+              onSubmit={handleStep1Submit}
+              noValidate
+              className="space-y-4"
+            >
+              <h2
+                ref={stepHeadingRef}
+                tabIndex={-1}
+                className="text-[14px] font-semibold text-ink outline-none"
+              >
+                第 1 步：填写服务凭据
+              </h2>
+
+              {item.modes.length > 1 && (
+                <fieldset className="space-y-2">
+                  <legend className="text-[12px] font-medium text-ink-secondary">
+                    选择连接方式
+                  </legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {item.modes.map((mode) => {
+                      const selected = mode.id === activeMode?.id;
+                      return (
+                        <label
+                          key={mode.id}
+                          className={cn(
+                            "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors",
+                            selected
+                              ? "border-accent bg-accent/8"
+                              : "border-hairline bg-card hover:bg-raised/60",
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="mcp-connect-mode"
+                            value={mode.id}
+                            checked={selected}
+                            onChange={() => handleModeChange(mode.id)}
+                            className="mt-0.5 accent-[var(--color-accent)]"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[13px] font-medium text-ink">{mode.label}</span>
+                              {mode.recommended && (
+                                <span className="rounded bg-emerald-500/14 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                  推荐
+                                </span>
+                              )}
+                            </div>
+                            {mode.description && (
+                              <p className="text-[11px] leading-relaxed text-ink-secondary">
+                                {mode.description}
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+
+              {item.supports_multi_instance && (
+                <div className="space-y-1.5 rounded-xl border border-hairline/80 bg-card/70 p-3.5">
+                  <label
+                    htmlFor={aliasId}
+                    className="flex items-center gap-1.5 text-[13px] font-medium text-ink"
+                  >
+                    <Store size={13} className="text-accent" aria-hidden="true" />
+                    账号 / 店铺别名
+                    <span className="text-[11px] font-normal text-ink-tertiary">（选填，推荐填写）</span>
+                  </label>
+                  <input
+                    id={aliasId}
+                    name="alias"
+                    type="text"
+                    value={alias}
+                    onChange={(e) => setAlias(e.target.value)}
+                    placeholder="例如：女装总店、华东仓库（方便区分多个店铺）"
+                    className="mcp-field-input w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-tertiary"
+                  />
+                  <p className="text-[11px] text-ink-secondary">
+                    支持同时连接多个独立店铺或账号，稍后第 3 步可将不同店铺分别绑定给对应 Bot。
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-3.5">
+                {(activeMode?.fields ?? []).map((field, index) => {
+                  const inputId = `${titleId}-field-${field.key}`;
+                  const helpId = `${inputId}-help`;
+                  const errorId = `${inputId}-error`;
+                  const hasSaved = field.secret && savedSecretKeys.has(field.key);
+                  const isSecretInput = field.secret || field.input_type === "password";
+                  const revealed = Boolean(revealedKeys[field.key]);
+                  const errorText = fieldErrors[field.key] ?? "";
+                  const value = fields[field.key] ?? "";
+                  const describedBy = [
+                    field.help_text ? helpId : "",
+                    errorText ? errorId : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+
+                  return (
+                    <div key={field.key} className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor={inputId}
+                          className="text-[13px] font-medium text-ink"
+                        >
+                          {field.label}
+                          {field.required && !hasSaved && (
+                            <span aria-hidden="true" className="ml-1 text-danger">
+                              *
+                            </span>
+                          )}
+                          {!field.required && (
+                            <span className="ml-1.5 text-[11px] font-normal text-ink-tertiary">
+                              选填
+                            </span>
+                          )}
+                        </label>
+                        {hasSaved && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <ShieldCheck size={11} aria-hidden="true" />
+                            保险箱已保存（留空不改）
+                          </span>
+                        )}
+                      </div>
+
+                      {field.help_text && (
+                        <p id={helpId} className="text-[12px] leading-relaxed text-ink-secondary">
+                          {field.help_text}
+                        </p>
+                      )}
+
+                      <div className="relative">
+                        <input
+                          ref={(node) => {
+                            inputRefs.current[field.key] = node;
+                          }}
+                          id={inputId}
+                          name={field.key}
+                          type={
+                            isSecretInput
+                              ? revealed
+                                ? "text"
+                                : "password"
+                              : field.input_type === "url"
+                                ? "url"
+                                : "text"
+                          }
+                          required={field.required && !hasSaved}
+                          autoFocus={index === 0 && !item.supports_multi_instance}
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={value}
+                          placeholder={
+                            hasSaved
+                              ? "留空表示保留原保险箱密钥不修改"
+                              : field.placeholder || `请输入 ${field.label}`
+                          }
+                          aria-invalid={errorText ? "true" : "false"}
+                          aria-describedby={describedBy || undefined}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setFields((prev) => ({ ...prev, [field.key]: nextVal }));
+                            if (fieldErrors[field.key]) {
+                              setFieldErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[field.key];
+                                return next;
+                              });
+                            }
+                          }}
+                          onBlur={() => {
+                            setTouchedKeys((prev) => ({ ...prev, [field.key]: true }));
+                            const err = validateField(field, fields[field.key] ?? "", hasSaved);
+                            if (err && (touchedKeys[field.key] || (fields[field.key] ?? "").length > 0)) {
+                              setFieldErrors((prev) => ({ ...prev, [field.key]: err }));
+                            }
+                          }}
+                          className={cn(
+                            "mcp-field-input w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-tertiary",
+                            isSecretInput && "pr-10 font-mono",
+                          )}
+                        />
+                        {isSecretInput && (
+                          <button
+                            type="button"
+                            aria-pressed={revealed}
+                            aria-label={revealed ? `隐藏${field.label}` : `显示${field.label}`}
+                            onClick={() =>
+                              setRevealedKeys((prev) => ({
+                                ...prev,
+                                [field.key]: !prev[field.key],
+                              }))
+                            }
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
+                          >
+                            {revealed ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                          </button>
+                        )}
+                      </div>
+
+                      {errorText && (
+                        <p
+                          id={errorId}
+                          role="alert"
+                          className="flex items-center gap-1 text-[12px] text-danger"
+                        >
+                          <AlertCircle size={13} className="shrink-0" aria-hidden="true" />
+                          <span>{errorText}</span>
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {(item.setup_steps.length > 0 || item.console_url || item.requires_ip_whitelist) && (
+                <details className="group rounded-xl border border-hairline/80 bg-card/70">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                    <span>不确定怎么拿 Key？展开查看手把手获取教程</span>
+                    <ChevronDown
+                      size={14}
+                      aria-hidden="true"
+                      className="shrink-0 text-ink-secondary transition-transform group-open:rotate-180"
+                    />
+                  </summary>
+                  <div className="space-y-3 border-t border-hairline/70 px-3.5 py-3 text-[12px]">
+                    {item.console_url && (
+                      <button
+                        type="button"
+                        onClick={() => void openExternalLink(item.console_url!)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-accent/12 px-2.5 py-1 font-medium text-accent-text hover:bg-accent/20"
+                      >
+                        前往官方控制台
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                    {item.requires_ip_whitelist && (
+                      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1">
+                        <div className="font-medium text-amber-700 dark:text-amber-300">
+                          IP 白名单提醒
+                        </div>
+                        {item.ip_whitelist_hint && (
+                          <p className="text-ink-secondary">{item.ip_whitelist_hint}</p>
+                        )}
+                        {envHint && (
+                          <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
+                            <span>
+                              当前环境：{runtimeModeLabel(envHint.runtimeMode)}
+                              {envHint.outboundIp ? `（${envHint.outboundIp}）` : ""}
+                            </span>
+                            {envHint.outboundIp && (
+                              <button
+                                type="button"
+                                onClick={() => void copyOutboundIp(envHint.outboundIp!)}
+                                className="inline-flex items-center gap-1 rounded border border-hairline bg-card px-2 py-0.5 text-[11px] text-ink hover:bg-raised"
+                              >
+                                {copiedIp ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                                {copiedIp ? "已复制" : "复制 IP"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {item.setup_steps.length > 0 && (
+                      <ol className="space-y-2">
+                        {item.setup_steps.map((s, idx) => (
+                          <li key={`${s.step}-${idx}`} className="flex items-start gap-2">
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-ink">
+                              {s.step || idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-medium text-ink">{s.title}</div>
+                              <p className="text-ink-secondary">{s.description}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </details>
+              )}
+            </form>
+          ) : step === "probe" ? (
+            <McpConnectProbeStep
+              item={item}
+              headingRef={stepHeadingRef}
+              probing={probing}
+              probeError={probeError}
+              probeResult={probeResult}
+              rolledBack={rolledBack}
+              envHint={envHint}
+              copiedIp={copiedIp}
+              onCopyIp={(ip) => void copyOutboundIp(ip)}
+            />
+          ) : step === "authorize" ? (
+            <McpConnectAuthorizeStep
+              item={item}
+              alias={alias}
+              headingRef={stepHeadingRef}
+              botScope={botScope}
+              selectedBotIds={selectedBotIds}
+              visibleBots={visibleBots}
+              hasFundsRisk={hasFundsRisk}
+              fundsTools={fundsTools}
+              riskAck={riskAck}
+              authError={authError}
+              onScopeChange={(scope) => {
+                setBotScope(scope);
+                setAuthError("");
+              }}
+              onToggleBot={handleToggleBot}
+              onSelectAllBots={() =>
+                setSelectedBotIds(
+                  selectedBotIds.length === visibleBots.length
+                    ? []
+                    : visibleBots.map((b) => b.id),
+                )
+              }
+              onRiskAckChange={(checked) => {
+                setRiskAck(checked);
+                setAuthError("");
+              }}
+              onSubmit={handleFinishAuthorization}
+            />
+          ) : (
+            <McpConnectDoneStep
+              item={item}
+              alias={alias}
+              headingRef={stepHeadingRef}
+              stagedInstance={stagedInstance}
+              selectedBotCount={selectedBotIds.length}
+              probeResult={probeResult}
+            />
+          )}
+        </div>
+
+        {item && (
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-5 py-3.5">
+            {step === "credentials" && (
+              <>
+                <div>
+                  {isEditing && stagedServerName && (
+                    <button
+                      type="button"
+                      onClick={() => setStep("authorize")}
+                      className="rounded-xl px-2.5 py-2 text-[12px] text-accent-text hover:bg-raised"
+                    >
+                      跳过测连，直接改 Bot 授权
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    form="mcp-connect-step1-form"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
+                  >
+                    下一步：连通测试
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === "probe" && (
+              <>
+                <button
+                  type="button"
+                  disabled={probing}
+                  onClick={() => setStep("credentials")}
+                  className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  返回修改凭据
+                </button>
+                <div className="flex items-center gap-2">
+                  {(!probeResult?.ok || probeError) && (
+                    <button
+                      type="button"
+                      disabled={probing}
+                      onClick={() => void runProbe()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      <RefreshCw size={14} className={probing ? "animate-spin" : ""} aria-hidden="true" />
+                      重试测试
+                    </button>
+                  )}
+                  {probeResult?.ok && stagedServerName && (
+                    <button
+                      type="button"
+                      onClick={() => setStep("authorize")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
+                    >
+                      下一步：授权 Bot
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {step === "authorize" && (
+              <>
+                <button
+                  type="button"
+                  disabled={savingAuth}
+                  onClick={() => setStep(probeResult ? "probe" : "credentials")}
+                  className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  上一步
+                </button>
+                <button
+                  type="submit"
+                  form="mcp-connect-step3-form"
+                  disabled={savingAuth || (hasFundsRisk && !riskAck)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingAuth ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                  完成授权并启用
+                </button>
+              </>
+            )}
+
+            {step === "done" && (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                >
+                  留在此页
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={onGoInstalled}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
+                >
+                  去已连接查看
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </footer>
+        )}
+      </div>
+    </dialog>
+  );
+}

@@ -1,4 +1,4 @@
-import { AppWindow, FolderOpen, Globe, Puzzle, Store, UsersRound, Zap } from "lucide-react";
+import { AppWindow, Blocks, FolderOpen, Globe, Puzzle, Store, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStore } from "@/state/store";
 
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
@@ -116,6 +117,31 @@ export function SidebarBottomButtons() {
   );
 }
 
+function TeamMcpMarketNavRow({
+  iconsOnly,
+  iconSize,
+  active,
+  onClick,
+}: {
+  iconsOnly: boolean;
+  iconSize: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const ownerOrAdmin = useOwnerOrAdmin();
+  if (ownerOrAdmin !== true) return null;
+  return (
+    <NavRow
+      id="mcp-market"
+      label="MCP 市场"
+      iconsOnly={iconsOnly}
+      active={active}
+      icon={(isActive) => <Blocks size={iconSize} className={isActive ? "text-accent" : "text-ink-secondary"} />}
+      onClick={onClick}
+    />
+  );
+}
+
 export function SidebarFooterNav({
   density,
   rail = false,
@@ -204,6 +230,25 @@ export function SidebarFooterNav({
           icon={(active) => <Store size={iconSize} className={tone(active)} />}
           onClick={() => dispatch({ type: "showMarket" })}
         />
+      )}
+      {state.config?.donebot?.enabled === true && window.ogb?.remoteClient?.active !== true && (
+        state.config?.team ? (
+          <TeamMcpMarketNavRow
+            iconsOnly={iconsOnly || toolbar}
+            iconSize={iconSize}
+            active={state.activeView === "mcp-market"}
+            onClick={() => dispatch({ type: "showMcpMarket" })}
+          />
+        ) : (
+          <NavRow
+            id="mcp-market"
+            label="MCP 市场"
+            iconsOnly={iconsOnly || toolbar}
+            active={state.activeView === "mcp-market"}
+            icon={(active) => <Blocks size={iconSize} className={tone(active)} />}
+            onClick={() => dispatch({ type: "showMcpMarket" })}
+          />
+        )
       )}
       {filesRow}
       {teamFilesRow}

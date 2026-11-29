@@ -1,0 +1,53 @@
+@layer components {
+  dialog.mcp-market-dialog {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    max-height: calc(100dvh - 2rem);
+    overflow: visible;
+    -webkit-app-region: no-drag;
+  }
+
+  dialog.mcp-market-dialog:not([open]) {
+    display: none;
+  }
+
+  dialog.mcp-market-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  dialog.mcp-market-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.mcp-market-dialog::backdrop {
+    background: rgb(0 0 0 / 0.56);
+    backdrop-filter: blur(2px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    -webkit-app-region: no-drag;
+  }
+
+  .mcp-market-tab {
+    position: relative;
+  }
+
+  .mcp-market-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid var(--color-accent);
+  }
+
+  .mcp-field-input:is(:user-invalid, [aria-invalid="true"]) {
+    border-color: var(--color-danger);
+  }
+
+  .mcp-field-input:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+}

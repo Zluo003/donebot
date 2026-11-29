@@ -165,6 +165,25 @@ describe("bounded scheduled overlap and run health", () => {
     expect(h.manager.listRuns().filter(run => run.status === "queued")).toHaveLength(0);
   });
 
+  it("holds the next scheduled occurrence while a finished run's thread works a follow-up", async () => {
+    const h = harness(start);
+    const live = new Set<string>();
+    h.options.turnLive = (run) => live.has(run.threadId ?? "");
+    h.manager.create(input());
+    h.setNow(start + 5 * 60_000); await h.manager.tick();
+    finish(h, "thread-1", true);
+    expect(h.manager.listRuns()[0].status).toBe("completed");
+    // The person's follow-up keeps the finished run's conversation busy.
+    live.add("thread-1");
+    h.setNow(start + 10 * 60_000); await h.manager.tick();
+    h.setNow(start + 15 * 60_000); await h.manager.tick();
+    expect(h.started).toHaveLength(1);
+    expect(realRuns(h.manager.listRuns()).map(run => run.status).sort()).toEqual(["completed", "queued"]);
+    live.delete("thread-1");
+    await h.manager.tick();
+    expect(h.started.map(turn => turn.threadId)).toEqual(["thread-1", "thread-2"]);
+  });
+
   it("does not let queue mode accumulate work when the bot is busy before its first run", async () => {
     const h = harness(start); h.setBot("busy");
     const routine = h.manager.create({ ...input(), overlap: "queue" });
@@ -2408,6 +2427,59 @@ describe("RoutineManager", () => {
     expect(h.interruptedTurns).toEqual([
       { botId: "maus-timeout", threadId: "thread-1" },
     ]);
+  });
+
+  it("keeps a run that already delivered its report as partly done when its limit stops it", async () => {
+    const h = harness();
+    const routine = h.manager.create({
+      name: "Bounded check",
+      prompt: "Check the queue",
+      botId: "maus-timeout",
+      schedule: { type: "daily", time: "23:59", weekdays: [1] },
+      timeoutMinutes: 5,
+    });
+    const run = h.manager.runNow(routine.id)!;
+    await h.manager.tick();
+    const startedAt = h.manager.listRuns().find((candidate) => candidate.id === run.id)?.startedAt;
+    h.manager.handleRuntimeEvent({ eventId: "reply", provider: "fake", threadId: "thread-1", createdAt: new Date().toISOString(), type: "item.completed", itemType: "assistant_text", itemId: "reply", text: "The invoice is issued and validated." } as Parameters<typeof h.manager.handleRuntimeEvent>[0]);
+
+    h.setNow(startedAt! + 5 * 60_000);
+    await h.manager.tick();
+
+    expect(h.manager.listRuns().find((candidate) => candidate.id === run.id)).toMatchObject({
+      status: "failed",
+      partial: true,
+      output: "The invoice is issued and validated.",
+      error: "Stopped after reaching the 5-minute run limit",
+    });
+  });
+
+  it("keeps the report it delivered when a later empty item arrives before its limit stops it", async () => {
+    const h = harness();
+    const routine = h.manager.create({
+      name: "Bounded check",
+      prompt: "Check the queue",
+      botId: "maus-timeout",
+      schedule: { type: "daily", time: "23:59", weekdays: [1] },
+      timeoutMinutes: 5,
+    });
+    const run = h.manager.runNow(routine.id)!;
+    await h.manager.tick();
+    const startedAt = h.manager.listRuns().find((candidate) => candidate.id === run.id)?.startedAt;
+    const say = (itemId: string, text: string) => h.manager.handleRuntimeEvent({ eventId: itemId, provider: "fake", threadId: "thread-1", createdAt: new Date().toISOString(), type: "item.completed", itemType: "assistant_text", itemId, text } as Parameters<typeof h.manager.handleRuntimeEvent>[0]);
+    say("reply", "The invoice is issued and validated.");
+    say("blank", "   ");
+    say("empty", "");
+
+    h.setNow(startedAt! + 5 * 60_000);
+    await h.manager.tick();
+
+    expect(h.manager.listRuns().find((candidate) => candidate.id === run.id)).toMatchObject({
+      status: "failed",
+      partial: true,
+      output: "The invoice is issued and validated.",
+      error: "Stopped after reaching the 5-minute run limit",
+    });
   });
 
   it("keeps legacy duration metadata without imposing a timeout", async () => {

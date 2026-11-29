@@ -63,7 +63,8 @@ export function brokerRewrite(env: Record<string, string>, token: string, port: 
   const out = { ...env };
   const grants: Record<string, BrokerGrant> = {};
   for (const provider of BROKERED_PROVIDERS) {
-    const key = out[provider.keyEnv];
+    // Trimmed: a pasted key's trailing newline cannot go in a header (the broker would refuse it), and is no part of the key.
+    const key = out[provider.keyEnv]?.trim();
     if (!key || isToken(key)) continue;
     const upstream = usableUpstream(out[provider.baseUrlEnv], provider.defaultUpstream);
     // A base URL that already points at this broker (a re-wrap) keeps its grant's upstream unknown: refuse by leaving the key.

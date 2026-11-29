@@ -182,6 +182,9 @@ export interface Coordinator {
   answersTo(id: string): { botId: string; threadId: string } | undefined;
   has(id: string): boolean;
   all(): HandoffView[];
+  /** Assignments whose turn happens in this thread, oldest first: `open` keeps the unfinished ones, `since` those not
+   * finished before that time. Reads only that thread's rows. */
+  inThread(threadId: string, filter?: { open?: boolean; since?: number }): HandoffView[];
   active(): HandoffView[];
   children(id: string): HandoffView[];
   /** A generation with no root is refused; throws an Error whose message is the typed refusal shown to the model. */

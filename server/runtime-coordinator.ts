@@ -337,6 +337,12 @@ export class RuntimeCoordinator implements Coordinator {
     return this.store.all({ nonTerminal: true, assigneeThreadId: threadId }).map(a => this.project(a)).filter(n => n.status === "running");
   }
 
+  inThread(threadId: string, filter: { open?: boolean; since?: number } = {}): HandoffView[] {
+    this.ready();
+    return this.store.all({ assigneeThreadId: threadId, ...(filter.open ? { nonTerminal: true } : {}), ...(filter.since !== undefined ? { openSince: filter.since } : {}) })
+      .map(a => this.project(a));
+  }
+
   beginTurn(req: BeginTurnRequest): HandoffView {
     this.ready();
     const existing = this.store.get(req.id);

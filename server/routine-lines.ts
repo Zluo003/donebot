@@ -97,3 +97,8 @@ export function applyCheckResult(routine: RoutineTroubleCode & { checkTrouble?: 
     result.trouble ? { checkTrouble: result.trouble.slice(0, 300), ...(result.troubleCode ? { checkTroubleCode: result.troubleCode } : {}) } : {},
     result.trouble || result.run ? {} : { checkedAt: now });
 }
+
+/** A run's reply, kept: a later item that says nothing does not erase the report the run already delivered. */
+export function keptRunOutput(delivered: string | undefined, text: string, max: number): string | undefined {
+  return text.slice(0, max) || delivered;
+}

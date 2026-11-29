@@ -1,63 +1,131 @@
 import { useState } from "react";
 import {
+  BarChart3,
+  Bell,
   Blocks,
+  BookMarked,
   BookOpen,
   Briefcase,
+  CalendarDays,
+  ChefHat,
+  Clapperboard,
   Coffee,
+  Database,
+  FileText,
+  Flame,
+  FolderOpen,
+  GitBranch,
+  GraduationCap,
+  Hotel,
   Landmark,
+  Layers,
   MapPin,
   MessageSquare,
+  Package,
+  PieChart,
+  Plane,
+  Search,
   ShoppingBag,
+  Sparkles,
   Terminal,
+  TrainFront,
+  TrendingUp,
   Video,
+  Webhook,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
+type Tone = "accent" | "success" | "warning" | "danger" | "neutral";
+
+const TONE_CLASS: Record<Tone, string> = {
+  accent: "bg-accent/12 text-accent-text ring-1 ring-inset ring-accent/20",
+  success: "bg-success/12 text-success ring-1 ring-inset ring-success/20",
+  warning: "bg-warning/12 text-warning ring-1 ring-inset ring-warning/20",
+  danger: "bg-danger/12 text-danger ring-1 ring-inset ring-danger/20",
+  neutral: "bg-control text-ink ring-1 ring-inset ring-hairline/60",
+};
+
+type GlyphKind =
+  | "amap"
+  | "feishu"
+  | "miaoshou"
+  | "fliggy"
+  | "rollinggo"
+  | "kuaidi100"
+  | "train"
+  | "cook"
+  | "calendar"
+  | "wechat-push"
+  | "im-webhook"
+  | "bocha"
+  | "trends"
+  | "jina"
+  | "tikhub"
+  | "market-quote"
+  | "tushare"
+  | "yuque"
+  | "flomo"
+  | "siyuan"
+  | "obsidian"
+  | "anki"
+  | "academic"
+  | "echarts"
+  | "github"
+  | "travel"
+  | "office"
+  | "ecommerce"
+  | "life"
+  | "learning"
+  | "media"
+  | "finance"
+  | "devops"
+  | "default";
+
 interface IconTheme {
-  bg: string;
-  fg: string;
-  glyph: "amap" | "feishu" | "miaoshou" | "travel" | "office" | "ecommerce" | "life" | "learning" | "media" | "finance" | "devops" | "default";
+  tone: Tone;
+  glyph: GlyphKind;
 }
 
 function resolveTheme(iconKey?: string, slug?: string): IconTheme {
-  const key = (iconKey || slug || "").toLowerCase();
-  if (key.includes("amap") || key.includes("gaode") || key.includes("map")) {
-    return { bg: "bg-sky-500/14 ring-1 ring-inset ring-sky-500/25", fg: "text-sky-600 dark:text-sky-400", glyph: "amap" };
-  }
-  if (key.includes("feishu") || key.includes("lark")) {
-    return { bg: "bg-teal-500/14 ring-1 ring-inset ring-teal-500/25", fg: "text-teal-600 dark:text-teal-400", glyph: "feishu" };
-  }
-  if (key.includes("miaoshou") || key.includes("erp")) {
-    return { bg: "bg-orange-500/14 ring-1 ring-inset ring-orange-500/25", fg: "text-orange-600 dark:text-orange-400", glyph: "miaoshou" };
-  }
-  if (key.includes("travel")) {
-    return { bg: "bg-sky-500/12", fg: "text-sky-600 dark:text-sky-400", glyph: "travel" };
-  }
-  if (key.includes("office")) {
-    return { bg: "bg-indigo-500/12", fg: "text-indigo-600 dark:text-indigo-400", glyph: "office" };
-  }
-  if (key.includes("ecommerce") || key.includes("shop")) {
-    return { bg: "bg-orange-500/12", fg: "text-orange-600 dark:text-orange-400", glyph: "ecommerce" };
-  }
-  if (key.includes("life")) {
-    return { bg: "bg-emerald-500/12", fg: "text-emerald-600 dark:text-emerald-400", glyph: "life" };
-  }
-  if (key.includes("learning") || key.includes("note")) {
-    return { bg: "bg-violet-500/12", fg: "text-violet-600 dark:text-violet-400", glyph: "learning" };
-  }
-  if (key.includes("media")) {
-    return { bg: "bg-pink-500/12", fg: "text-pink-600 dark:text-pink-400", glyph: "media" };
-  }
-  if (key.includes("finance")) {
-    return { bg: "bg-amber-500/12", fg: "text-amber-600 dark:text-amber-400", glyph: "finance" };
-  }
-  if (key.includes("devops") || key.includes("dev")) {
-    return { bg: "bg-slate-500/14", fg: "text-slate-600 dark:text-slate-300", glyph: "devops" };
-  }
-  return { bg: "bg-accent/12 ring-1 ring-inset ring-accent/20", fg: "text-accent", glyph: "default" };
+  const key = `${iconKey || ""} ${slug || ""}`.toLowerCase();
+  if (key.includes("amap") || key.includes("gaode")) return { tone: "accent", glyph: "amap" };
+  if (key.includes("feishu") || key.includes("lark")) return { tone: "accent", glyph: "feishu" };
+  if (key.includes("miaoshou") || key.includes("erp")) return { tone: "warning", glyph: "miaoshou" };
+  if (key.includes("fliggy") || key.includes("flyai")) return { tone: "warning", glyph: "fliggy" };
+  if (key.includes("rollinggo")) return { tone: "accent", glyph: "rollinggo" };
+  if (key.includes("kuaidi")) return { tone: "warning", glyph: "kuaidi100" };
+  if (key.includes("train") || key.includes("12306")) return { tone: "accent", glyph: "train" };
+  if (key.includes("utensils") || key.includes("cook")) return { tone: "warning", glyph: "cook" };
+  if (key.includes("calendar")) return { tone: "success", glyph: "calendar" };
+  if (key.includes("wechat-push")) return { tone: "success", glyph: "wechat-push" };
+  if (key.includes("webhook")) return { tone: "accent", glyph: "im-webhook" };
+  if (key.includes("bocha")) return { tone: "accent", glyph: "bocha" };
+  if (key.includes("trend")) return { tone: "danger", glyph: "trends" };
+  if (key.includes("jina")) return { tone: "accent", glyph: "jina" };
+  if (key.includes("tikhub")) return { tone: "danger", glyph: "tikhub" };
+  if (key.includes("market-quote")) return { tone: "danger", glyph: "market-quote" };
+  if (key.includes("tushare")) return { tone: "warning", glyph: "tushare" };
+  if (key.includes("yuque")) return { tone: "success", glyph: "yuque" };
+  if (key.includes("flomo")) return { tone: "success", glyph: "flomo" };
+  if (key.includes("siyuan")) return { tone: "accent", glyph: "siyuan" };
+  if (key.includes("obsidian")) return { tone: "neutral", glyph: "obsidian" };
+  if (key.includes("anki")) return { tone: "accent", glyph: "anki" };
+  if (key.includes("academic") || key.includes("paper")) return { tone: "accent", glyph: "academic" };
+  if (key.includes("echarts") || key.includes("chart")) return { tone: "warning", glyph: "echarts" };
+  if (key.includes("github")) return { tone: "neutral", glyph: "github" };
+
+  if (key.includes("travel") || key.includes("map")) return { tone: "accent", glyph: "travel" };
+  if (key.includes("office")) return { tone: "accent", glyph: "office" };
+  if (key.includes("ecommerce") || key.includes("shop")) return { tone: "warning", glyph: "ecommerce" };
+  if (key.includes("life")) return { tone: "success", glyph: "life" };
+  if (key.includes("learning") || key.includes("note")) return { tone: "success", glyph: "learning" };
+  if (key.includes("media")) return { tone: "danger", glyph: "media" };
+  if (key.includes("finance")) return { tone: "warning", glyph: "finance" };
+  if (key.includes("devops") || key.includes("dev")) return { tone: "neutral", glyph: "devops" };
+  return { tone: "accent", glyph: "default" };
 }
 
-function Glyph({ kind, size }: { kind: IconTheme["glyph"]; size: number }) {
+function Glyph({ kind, size }: { kind: GlyphKind; size: number }) {
   switch (kind) {
     case "amap":
     case "travel":
@@ -67,6 +135,50 @@ function Glyph({ kind, size }: { kind: IconTheme["glyph"]; size: number }) {
     case "miaoshou":
     case "ecommerce":
       return <ShoppingBag size={size} aria-hidden="true" />;
+    case "fliggy":
+      return <Plane size={size} aria-hidden="true" />;
+    case "rollinggo":
+      return <Hotel size={size} aria-hidden="true" />;
+    case "kuaidi100":
+      return <Package size={size} aria-hidden="true" />;
+    case "train":
+      return <TrainFront size={size} aria-hidden="true" />;
+    case "cook":
+      return <ChefHat size={size} aria-hidden="true" />;
+    case "calendar":
+      return <CalendarDays size={size} aria-hidden="true" />;
+    case "wechat-push":
+      return <Bell size={size} aria-hidden="true" />;
+    case "im-webhook":
+      return <Webhook size={size} aria-hidden="true" />;
+    case "bocha":
+      return <Search size={size} aria-hidden="true" />;
+    case "trends":
+      return <Flame size={size} aria-hidden="true" />;
+    case "jina":
+      return <FileText size={size} aria-hidden="true" />;
+    case "tikhub":
+      return <Clapperboard size={size} aria-hidden="true" />;
+    case "market-quote":
+      return <TrendingUp size={size} aria-hidden="true" />;
+    case "tushare":
+      return <BarChart3 size={size} aria-hidden="true" />;
+    case "yuque":
+      return <BookMarked size={size} aria-hidden="true" />;
+    case "flomo":
+      return <Sparkles size={size} aria-hidden="true" />;
+    case "siyuan":
+      return <Database size={size} aria-hidden="true" />;
+    case "obsidian":
+      return <FolderOpen size={size} aria-hidden="true" />;
+    case "anki":
+      return <Layers size={size} aria-hidden="true" />;
+    case "academic":
+      return <GraduationCap size={size} aria-hidden="true" />;
+    case "echarts":
+      return <PieChart size={size} aria-hidden="true" />;
+    case "github":
+      return <GitBranch size={size} aria-hidden="true" />;
     case "office":
       return <Briefcase size={size} aria-hidden="true" />;
     case "life":
@@ -108,7 +220,7 @@ export function McpMarketIcon({
       style={{ width: size, height: size }}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden rounded-xl",
-        validUrl ? "border border-hairline/70 bg-raised" : `${theme.bg} ${theme.fg}`,
+        validUrl ? "border border-hairline/70 bg-raised" : TONE_CLASS[theme.tone],
         className,
       )}
     >

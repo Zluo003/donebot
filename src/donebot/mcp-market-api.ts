@@ -111,32 +111,35 @@ export function sourceBadgeMeta(source: McpMarketSourceType): {
   }
   return {
     label: "DoneBot 精选",
-    className: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 ring-1 ring-inset ring-emerald-500/25",
+    className: "bg-raised text-ink-secondary ring-1 ring-inset ring-hairline/70",
   };
 }
 
 export function thresholdBadgeMeta(
   level: McpMarketThresholdLevel,
   customLabel?: string,
-): { label: string; shortLabel: string; className: string } {
+): { label: string; shortLabel: string; className: string; textClass: string } {
   switch (level) {
     case "L1_FREE":
       return {
         label: customLabel?.trim() || "个人 3 分钟免费拿 Key",
         shortLabel: "个人免费",
-        className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+        className: "bg-success/12 text-success",
+        textClass: "text-success",
       };
     case "L2_OAUTH":
       return {
         label: customLabel?.trim() || "扫码 / 应用授权",
         shortLabel: "扫码授权",
-        className: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+        className: "bg-accent/12 text-accent-text",
+        textClass: "text-accent-text",
       };
     case "L3_BUSINESS":
       return {
         label: customLabel?.trim() || "需商家 / 企业账号",
         shortLabel: "商家企业",
-        className: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+        className: "bg-warning/12 text-warning",
+        textClass: "text-warning",
       };
   }
 }
@@ -151,22 +154,22 @@ export function riskBadgeMeta(level: McpMarketToolRiskLevel): {
     case "L0_READ":
       return {
         label: "只读",
-        dotClass: "bg-emerald-500",
-        badgeClass: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+        dotClass: "bg-success",
+        badgeClass: "bg-success/12 text-success",
         tooltip: "仅查询与读取信息，不会修改外部数据或产生资金变动",
       };
     case "L1_WRITE":
       return {
         label: "写入",
-        dotClass: "bg-amber-500",
-        badgeClass: "bg-amber-500/14 text-amber-700 dark:text-amber-300",
+        dotClass: "bg-warning",
+        badgeClass: "bg-warning/12 text-warning",
         tooltip: "会创建或修改外部数据（如发消息、改表格、更新商品或库存）",
       };
     case "L2_FUNDS":
       return {
         label: "涉及资金",
         dotClass: "bg-danger",
-        badgeClass: "bg-danger/14 text-danger",
+        badgeClass: "bg-danger/12 text-danger",
         tooltip: "可能涉及订单、采购、扣款或交易资金变动，建议仅授权给指定 Bot 并开启执行确认",
       };
   }
@@ -187,8 +190,8 @@ export function healthBadgeMeta(
     case "healthy":
       return {
         label: "已连通",
-        dotClass: "bg-emerald-500",
-        badgeClass: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+        dotClass: "bg-success",
+        badgeClass: "bg-success/12 text-success",
       };
     case "error":
       return {
@@ -199,8 +202,8 @@ export function healthBadgeMeta(
     default:
       return {
         label: "待检测",
-        dotClass: "bg-amber-500",
-        badgeClass: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+        dotClass: "bg-warning",
+        badgeClass: "bg-warning/12 text-warning",
       };
   }
 }

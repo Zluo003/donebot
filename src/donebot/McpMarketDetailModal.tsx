@@ -199,7 +199,7 @@ export function McpMarketDetailModal({
               </div>
 
               {installedInstances.length > 0 && (
-                <section className="rounded-xl border border-emerald-500/25 bg-emerald-500/6 p-3.5 space-y-2">
+                <section className="rounded-xl border border-success/25 bg-success/8 p-3.5 space-y-2">
                   <div className="text-[12px] font-medium text-ink">
                     当前已连接 {installedInstances.length} 个账号实例
                   </div>
@@ -247,11 +247,11 @@ export function McpMarketDetailModal({
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-tertiary">
                     <span className="inline-flex items-center gap-1">
-                      <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                      <span className="size-2 rounded-full bg-success" aria-hidden="true" />
                       只读
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+                      <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
                       写入
                     </span>
                     <span className="inline-flex items-center gap-1">
@@ -298,7 +298,7 @@ export function McpMarketDetailModal({
                             {tool.description}
                           </p>
                           {tool.risk_note && (
-                            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                            <p className="text-[11px] text-warning">
                               风险提示：{tool.risk_note}
                             </p>
                           )}
@@ -338,9 +338,9 @@ export function McpMarketDetailModal({
                   <div
                     role="note"
                     data-ip-whitelist-box=""
-                    className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2"
+                    className="rounded-xl border border-warning/35 bg-warning/10 p-3.5 space-y-2"
                   >
-                    <div className="flex items-start gap-2 text-[13px] font-medium text-amber-700 dark:text-amber-300">
+                    <div className="flex items-start gap-2 text-[13px] font-medium text-warning">
                       <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                       <span>需要配置 IP 白名单（否则请求会被平台拦截）</span>
                     </div>
@@ -368,7 +368,7 @@ export function McpMarketDetailModal({
                             onClick={() => void copyOutboundIp(envHint.outboundIp!)}
                             className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-card px-2.5 py-1 text-[12px] text-ink hover:bg-raised"
                           >
-                            {copiedIp ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                            {copiedIp ? <Check size={12} className="text-success" /> : <Copy size={12} />}
                             {copiedIp ? "已复制" : "复制 IP"}
                           </button>
                         )}
@@ -425,7 +425,7 @@ export function McpMarketDetailModal({
         {item && detail && (
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3.5">
             <div className="flex flex-wrap items-center gap-3 text-[12px] text-ink-secondary">
-              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 text-success">
                 <ShieldCheck size={14} aria-hidden="true" />
                 密钥加密存保险箱
               </span>

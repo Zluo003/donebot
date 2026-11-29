@@ -280,7 +280,7 @@ export function McpMarketInstalledTab({
       {catalogOffline && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-[12px] text-amber-700 dark:text-amber-300"
+          className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
         >
           <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
           <span>当前暂时无法连接市场目录，仅展示本机已安装实例状态（暂无法检测云端新版本）。</span>
@@ -357,7 +357,7 @@ export function McpMarketInstalledTab({
                     <span>标识：<code className="font-mono text-[11px] text-ink-tertiary">{inst.serverName}</code></span>
                     {inst.modeLabel && <span>模式：{inst.modeLabel}</span>}
                     {inst.secretKeys.length > 0 && (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 text-success">
                         <ShieldCheck size={12} aria-hidden="true" />
                         保险箱已加密 {inst.secretKeys.length} 项密钥
                       </span>
@@ -454,7 +454,7 @@ export function McpMarketInstalledTab({
                   已绑定 {inst.authorizedBotIds.length} 位 Bot
                 </span>
               ) : (
-                <span className="text-amber-600 dark:text-amber-400">
+                <span className="text-warning">
                   暂未授权给任何 Bot（点击「管理凭据与 Bot 授权」完成绑定）
                 </span>
               )}
@@ -467,7 +467,7 @@ export function McpMarketInstalledTab({
                 className={cn(
                   "rounded-xl border px-3.5 py-2.5 text-[12px] space-y-1",
                   probe.ok
-                    ? "border-emerald-500/30 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300"
+                    ? "border-success/30 bg-success/10 text-success"
                     : "border-danger/30 bg-danger/8 text-danger",
                 )}
               >

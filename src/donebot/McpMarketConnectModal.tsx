@@ -411,7 +411,7 @@ export function McpMarketConnectModal({
                     : `连接 ${item?.name || slug}`}
                 </h1>
                 <p className="mt-0.5 flex items-center gap-1 text-[12px] text-ink-secondary">
-                  <Lock size={11} className="text-emerald-500" aria-hidden="true" />
+                  <Lock size={11} className="text-success" aria-hidden="true" />
                   密钥仅加密保存在本地 / 专属云保险箱，绝不经过公共网关与模型上下文
                 </p>
               </div>
@@ -442,7 +442,7 @@ export function McpMarketConnectModal({
                         active
                           ? "border-accent/60 bg-accent/10 text-ink"
                           : completed
-                            ? "border-emerald-500/35 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300"
+                            ? "border-success/35 bg-success/10 text-success"
                             : "border-hairline/70 bg-card/60 text-ink-tertiary",
                       )}
                     >
@@ -452,7 +452,7 @@ export function McpMarketConnectModal({
                           active
                             ? "bg-accent text-white"
                             : completed
-                              ? "bg-emerald-500 text-white"
+                              ? "bg-success text-[var(--color-success-ink)]"
                               : "bg-raised text-ink-secondary",
                         )}
                       >
@@ -526,7 +526,7 @@ export function McpMarketConnectModal({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[13px] font-medium text-ink">{mode.label}</span>
                               {mode.recommended && (
-                                <span className="rounded bg-emerald-500/14 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                <span className="rounded bg-success/14 px-1.5 py-0.5 text-[10px] font-medium text-success">
                                   推荐
                                 </span>
                               )}
@@ -570,7 +570,17 @@ export function McpMarketConnectModal({
               )}
 
               <div className="space-y-3.5">
-                {(activeMode?.fields ?? []).map((field, index) => {
+                {(activeMode?.fields ?? []).length === 0 ? (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-success/25 bg-success/8 px-3.5 py-3 text-[12px] leading-relaxed text-ink">
+                    <ShieldCheck size={16} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-ink">该服务免 Key，即开即用</div>
+                      <p className="text-ink-secondary">
+                        无需申请或填写任何密钥，直接点击下方「下一步：连通测试」即可自动校验可用能力并授权给 Bot。
+                      </p>
+                    </div>
+                  </div>
+                ) : (activeMode?.fields ?? []).map((field, index) => {
                   const inputId = `${titleId}-field-${field.key}`;
                   const helpId = `${inputId}-help`;
                   const errorId = `${inputId}-error`;
@@ -606,7 +616,7 @@ export function McpMarketConnectModal({
                           )}
                         </label>
                         {hasSaved && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
                             <ShieldCheck size={11} aria-hidden="true" />
                             保险箱已保存（留空不改）
                           </span>
@@ -708,7 +718,11 @@ export function McpMarketConnectModal({
               {(item.setup_steps.length > 0 || item.console_url || item.requires_ip_whitelist) && (
                 <details className="group rounded-xl border border-hairline/80 bg-card/70">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                    <span>不确定怎么拿 Key？展开查看手把手获取教程</span>
+                    <span>
+                      {(activeMode?.fields ?? []).length === 0
+                        ? "查看服务说明与使用指引"
+                        : "不确定怎么拿 Key？展开查看手把手获取教程"}
+                    </span>
                     <ChevronDown
                       size={14}
                       aria-hidden="true"
@@ -727,8 +741,8 @@ export function McpMarketConnectModal({
                       </button>
                     )}
                     {item.requires_ip_whitelist && (
-                      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1">
-                        <div className="font-medium text-amber-700 dark:text-amber-300">
+                      <div className="rounded-lg border border-warning/35 bg-warning/10 p-2.5 space-y-1">
+                        <div className="font-medium text-warning">
                           IP 白名单提醒
                         </div>
                         {item.ip_whitelist_hint && (
@@ -746,7 +760,7 @@ export function McpMarketConnectModal({
                                 onClick={() => void copyOutboundIp(envHint.outboundIp!)}
                                 className="inline-flex items-center gap-1 rounded border border-hairline bg-card px-2 py-0.5 text-[11px] text-ink hover:bg-raised"
                               >
-                                {copiedIp ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                                {copiedIp ? <Check size={11} className="text-success" /> : <Copy size={11} />}
                                 {copiedIp ? "已复制" : "复制 IP"}
                               </button>
                             )}

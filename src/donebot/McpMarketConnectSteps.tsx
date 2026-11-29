@@ -83,10 +83,10 @@ export function McpConnectProbeStep({
       ) : probeResult?.ok ? (
         <div
           role="status"
-          className="rounded-2xl border border-emerald-500/35 bg-emerald-500/8 p-4 space-y-3"
+          className="rounded-2xl border border-success/35 bg-success/8 p-4 space-y-3"
         >
           <div className="flex items-start gap-2.5">
-            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-[15px] font-semibold text-ink">
                 {probeResult.title || "连通正常"}
@@ -96,7 +96,7 @@ export function McpConnectProbeStep({
               </p>
             </div>
             {typeof (probeResult.toolCount ?? probeResult.tools?.length) === "number" && (
-              <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[12px] font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
+              <span className="shrink-0 rounded-full bg-success/14 px-2.5 py-1 text-[12px] font-medium tabular-nums text-success">
                 已发现 {probeResult.toolCount ?? probeResult.tools?.length ?? 0} 个工具
               </span>
             )}
@@ -153,7 +153,7 @@ export function McpConnectProbeStep({
           )}
 
           {probeResult.code === "ip_whitelist" && envHint?.outboundIp && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[12px]">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3 py-2 text-[12px]">
               <span>
                 当前出口 IP：
                 <code className="ml-1 rounded bg-raised px-1.5 py-0.5 font-mono text-ink">
@@ -165,7 +165,7 @@ export function McpConnectProbeStep({
                 onClick={() => onCopyIp(envHint.outboundIp!)}
                 className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-card px-2 py-1 text-[11px] text-ink hover:bg-raised"
               >
-                {copiedIp ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                {copiedIp ? <Check size={11} className="text-success" /> : <Copy size={11} />}
                 {copiedIp ? "已复制" : "复制 IP"}
               </button>
             </div>
@@ -233,7 +233,7 @@ export function McpConnectAuthorizeStep({
         <div
           role="note"
           data-multi-instance-hint=""
-          className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-800 dark:text-amber-300"
+          className="flex items-start gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-warning"
         >
           <Store size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
@@ -266,7 +266,7 @@ export function McpConnectAuthorizeStep({
               <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 按指定 Bot 绑定
                 {item.supports_multi_instance && (
-                  <span className="rounded bg-emerald-500/14 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="rounded bg-success/14 px-1.5 py-0.5 text-[10px] font-medium text-success">
                     推荐
                   </span>
                 )}
@@ -431,7 +431,7 @@ export function McpConnectDoneStep({
 }) {
   return (
     <div className="flex flex-col items-center space-y-4 py-6 text-center">
-      <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-500/14 text-emerald-500">
+      <div className="flex size-14 items-center justify-center rounded-2xl bg-success/14 text-success">
         <CheckCircle2 size={30} aria-hidden="true" />
       </div>
       <div className="space-y-1">
@@ -453,7 +453,7 @@ export function McpConnectDoneStep({
           版本 v{stagedInstance?.installedVersion ?? item.version}
         </span>
         {typeof (probeResult?.toolCount ?? probeResult?.tools?.length) === "number" && (
-          <span className="rounded-full bg-emerald-500/12 px-3 py-1 text-emerald-700 dark:text-emerald-300">
+          <span className="rounded-full bg-success/12 px-3 py-1 text-success">
             {probeResult?.toolCount ?? probeResult?.tools?.length} 个工具已就绪
           </span>
         )}

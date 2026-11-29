@@ -315,7 +315,7 @@ export function McpMarketPage() {
           {toast && (
             <div
               role="status"
-              className="flex items-center gap-2 rounded-xl bg-emerald-500/12 px-4 py-2.5 text-[13px] text-emerald-600 dark:text-emerald-400"
+              className="flex items-center gap-2 rounded-xl bg-success/12 px-4 py-2.5 text-[13px] text-success"
             >
               <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
               <span>{toast}</span>
@@ -341,10 +341,10 @@ export function McpMarketPage() {
               {/* Vault security highlight strip */}
               <div
                 data-vault-notice=""
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/7 px-4 py-2.5 text-[12px]"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline/70 bg-card px-4 py-2.5 text-[12px]"
               >
                 <div className="flex items-center gap-2 text-ink">
-                  <ShieldCheck size={16} className="shrink-0 text-emerald-500" aria-hidden="true" />
+                  <ShieldCheck size={16} className="shrink-0 text-success" aria-hidden="true" />
                   <span>
                     <strong className="font-semibold">安全保障：</strong>
                     所有密钥加密存于本地 / 专属云保险箱，绝不经过公共网关与模型上下文。
@@ -365,7 +365,7 @@ export function McpMarketPage() {
               {catalogOffline && (
                 <div
                   role="status"
-                  className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-[12px] text-amber-700 dark:text-amber-300"
+                  className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
                 >
                   <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
                   <span>当前处于离线缓存模式，展示最近同步的目录数据。</span>
@@ -547,7 +547,7 @@ export function McpMarketPage() {
                         <article
                           key={item.slug}
                           data-mcp-card={item.slug}
-                          className="flex flex-col justify-between rounded-2xl border border-hairline/75 bg-card p-4 transition-colors hover:border-accent/45"
+                          className="flex flex-col justify-between rounded-2xl border border-hairline/70 bg-card p-4 transition-colors hover:border-accent/45"
                         >
                           <div className="space-y-3">
                             <div className="flex items-start gap-3">
@@ -556,35 +556,29 @@ export function McpMarketPage() {
                                 iconUrl={item.icon_url}
                                 slug={item.slug}
                                 name={item.name}
-                                size={42}
+                                size={40}
                               />
-                              <div className="min-w-0 flex-1 space-y-1">
+                              <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => setDetailSlug(item.slug)}
+                                    title={item.name}
                                     className="truncate text-left text-[15px] font-semibold text-ink hover:text-accent"
                                   >
                                     {item.name}
                                   </button>
-                                  <span
-                                    className={cn(
-                                      "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-                                      source.className,
-                                    )}
-                                  >
-                                    {source.label}
-                                  </span>
+                                  {item.source_type === "official" && (
+                                    <span className="shrink-0 rounded bg-accent/12 px-1.5 py-0.5 text-[11px] font-medium text-accent-text">
+                                      官方
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={cn(
-                                      "rounded-md px-1.5 py-0.5 text-[11px] font-medium",
-                                      threshold.className,
-                                    )}
-                                  >
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-ink-tertiary">
+                                  <span className={cn("font-medium", threshold.textClass)}>
                                     {threshold.label}
                                   </span>
+                                  <span>· {source.label}</span>
                                 </div>
                               </div>
                             </div>
@@ -593,7 +587,7 @@ export function McpMarketPage() {
                               {item.tagline}
                             </p>
 
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12px] tabular-nums text-ink-tertiary">
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] tabular-nums text-ink-tertiary">
                               <span className="inline-flex items-center gap-1 text-ink-secondary">
                                 <Wrench size={12} className="text-accent" aria-hidden="true" />
                                 {item.tool_count} 个工具
@@ -609,7 +603,7 @@ export function McpMarketPage() {
                                     "inline-flex items-center gap-0.5 font-medium",
                                     item.max_risk_level === "L2_FUNDS"
                                       ? "text-danger"
-                                      : "text-amber-600 dark:text-amber-400",
+                                      : "text-warning",
                                   )}
                                 >
                                   <ShieldAlert size={12} aria-hidden="true" />
@@ -619,7 +613,7 @@ export function McpMarketPage() {
                               {item.requires_ip_whitelist && (
                                 <span
                                   title="需在服务商控制台添加出口 IP 白名单"
-                                  className="text-amber-600 dark:text-amber-400"
+                                  className="text-warning"
                                 >
                                   需 IP 白名单
                                 </span>
@@ -630,7 +624,7 @@ export function McpMarketPage() {
                                     "inline-flex items-center gap-1 font-medium",
                                     item.updateAvailable
                                       ? "text-accent-text"
-                                      : "text-emerald-600 dark:text-emerald-400",
+                                      : "text-success",
                                   )}
                                 >
                                   <CheckCircle2 size={12} aria-hidden="true" />
@@ -644,7 +638,7 @@ export function McpMarketPage() {
                             </div>
                           </div>
 
-                          <div className="mt-4 flex items-center justify-between gap-2 border-t border-hairline/55 pt-3">
+                          <div className="mt-4 flex items-center justify-between gap-2 border-t border-hairline/50 pt-3">
                             <button
                               type="button"
                               onClick={() => setDetailSlug(item.slug)}
@@ -657,9 +651,9 @@ export function McpMarketPage() {
                               type="button"
                               onClick={() => openConnectForItem(item)}
                               className={cn(
-                                "inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+                                "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-medium transition-colors",
                                 isConnected && !item.supports_multi_instance
-                                  ? "bg-accent/12 text-accent-text hover:bg-accent/22"
+                                  ? "bg-accent/12 text-accent-text hover:bg-accent/20"
                                   : "bg-accent text-white hover:opacity-90",
                               )}
                             >

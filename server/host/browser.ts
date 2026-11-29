@@ -1,7 +1,7 @@
 // The bots' browser as the server hosts it: the engine's runtime and live view, which session a bot's browser is, and
 // the integration a turn mounts. browserEngine.engine picks agent-browser (the default) or the new Chrome engine; a
 // person's own Chrome (My Chrome) stays on agent-browser either way.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -38,12 +38,18 @@ import { LAUNCHER_SECCOMP_FD, type LauncherBox } from "../browser/chrome/wrapper
 import type { HostKind } from "../browser/chrome/flags.ts";
 import { browserEngineKind, type BrowserEngineKind } from "../browser/config.ts";
 import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
+import { ceilingLines, createBrowserCeiling, killChrome, pssBytes, startCeilingLoop, statmBytes } from "../browser/memory-ceiling.ts";
+import { BROWSER_CGROUP_ENV, browserCgroupDir, containInGroup, groupOomKills } from "../browser/memory-cgroup.ts";
+import { browserProcessTree } from "../browser-processes.ts";
+import { boxMemory } from "../box-memory.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { passkeyAnnotation } from "../browser/passkey-notice.ts";
 import { LentChromeDoors, lentChromeGuidance, type ChromeLender } from "../browser/lent-chrome.ts";
 import type { ChromeRoute } from "../device-links.ts";
 import { gateHost, processBudget } from "../process-room.ts";
 import type { EngineBrowsers } from "../engine-memory.ts";
+import { createBrowserDaemons } from "./browser-daemons.ts";
+import { createBrowserReclaim, reclaimable } from "./browser-reclaim.ts";
 import { augmentedPath } from "../env-path.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import type { FillLoginDeps } from "../login-fill.ts";
@@ -74,7 +80,7 @@ export interface BrowserHostDeps {
   /** My Cloud's way to the person's own Chrome on the computer that lends it, and which computer that is. */
   lentChrome?: { route(): ChromeRoute | null; lender(): ChromeLender | null };
   /** The engine memory guard, told which browsers each thread's turn starts or holds. */
-  engineMemory?: { useBrowsers(browsers: EngineBrowsers): void };
+  engineMemory?: { useBrowsers(browsers: EngineBrowsers): void; memoryShort?(times?: number): boolean; stopForBrowser?(threadId: string): boolean };
   /** Whose browser a conversation's turns use on a Team Cloud: the member's, the group chat's or the team's. Every
    * browser is the bot's own without it. */
   audienceOf?(threadId: string): Audience;
@@ -188,7 +194,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     },
     annotate: passkeyAnnotation(CLOUD_HOME ? "cloud" : DESKTOP_MANAGED ? "desktop" : "server"),
     // agent-browser's own error names only the CDP connection; the door knows what went wrong on the way.
-    afterCall: (session, spec, result) => {
+    afterCall: (session, spec, answer) => {
+      const result = withCeilingNote(session, answer);
       const failed = result as { isError?: unknown; content?: unknown };
       const found = failed?.isError === true && viaDoor(session, spec) ? doors?.problem(session) : null;
       // A door refused under an earlier holder says nothing about a caller that may use it.
@@ -231,19 +238,81 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     held: (session) => !turnResources.free(`browser:${session}`),
     closeIdle: (session) => browserRuntime.closeIfIdle(session, idleMs(), usedBrowserSessions.get(session)),
   });
+  // Every 15 s, and every 3 s while a browser is large with memory getting short: a browser can take a small home's memory in minutes.
+  let ceilingLoop: { stop(): void } | undefined;
   const browserSweep = {
     start() {
+      if (browserCeiling) ceilingLoop = startCeilingLoop(() => browserCeiling.tick());
       agentBrowserSweep.start();
       chromeEngine.start({ inUse: browserEngineKind(cfg) === "chrome", prepare: builtInBrowserEnabled(cfg) });
       return browserSweep;
     },
     closeAll: () => {
+      ceilingLoop?.stop();
       doors?.close();
       doorUrls.clear();
       leftovers.clear();
       return agentBrowserSweep.closeAll();
     },
   };
+  // Linux servers only: there a browser's proportional size can be read, and its memory is the home's. A Cloud home's root
+  // supervisor may also have put the bots' Chrome under a kernel memory limit (browser/memory-cgroup.ts).
+  const browserGroup = process.platform === "linux" ? browserCgroupDir(process.env[BROWSER_CGROUP_ENV]) : null;
+  const browserCeiling = process.platform === "linux" && !DESKTOP_MANAGED ? createBrowserCeiling({
+    ...(browserGroup ? {
+      kernelKills: () => groupOomKills(browserGroup),
+      contain: ({ pids, daemon }: { pids: readonly number[]; daemon?: number }) => { containInGroup(browserGroup, pids.filter((pid) => pid !== daemon)); },
+    } : {}),
+    lines: ceilingLines(boxMemory().bytes),
+    browsers: async () => (await Promise.all(browserOwners().map(async ({ pid, session }) => {
+      const spec = usedBrowserSessions.get(session);
+      const tree = spec ? await browserProcessTree(spec.command, pid, session) : null;
+      return tree ? [{ session, pids: [...tree.members.keys()], daemon: tree.daemon, started: tree.members }] : [];
+    }))).flat(),
+    pss: (pid) => pssBytes(pid),
+    quiet: (session) => !agentBrowserRuntime.working(session),
+    tabs: async (session) => {
+      const tabs = (await inRunningSession(session, ["tab", "list"]))?.tabs;
+      return Array.isArray(tabs) ? tabs.flatMap((tab: { tabId?: unknown; title?: unknown; url?: unknown; active?: unknown }) =>
+        typeof tab.tabId === "string" ? [{ tabId: tab.tabId, title: String(tab.title ?? ""), url: String(tab.url ?? ""), active: tab.active === true }] : []) : null;
+    },
+    closeTab: async (session, tabId) => (await inRunningSession(session, ["tab", "close", tabId])) !== null,
+    // Memory relief's rules under ordinary shortage; which bots have a turn running is not known here.
+    close: async (session) => {
+      const spec = usedBrowserSessions.get(session);
+      if (!spec) return false;
+      const working = agentBrowserRuntime.working(session);
+      const candidate = { session, held: !turnResources.free(`browser:${session}`), working, running: browserRunning(session, spec),
+        attached: Boolean(chromeTarget(session, spec)) || attachesToChrome(spec.env), watched: agentBrowserLive.watching(session), turnRunning: false,
+        savesSignIns: spec.env.AGENT_BROWSER_RESTORE_SAVE === "auto" };
+      return reclaimable(candidate, false) && browserRuntime.closeUnused(session, spec);
+    },
+    memoryShort: (times) => deps.engineMemory?.memoryShort?.(times) ?? false,
+    quickSize: (pids) => statmBytes(pids),
+    // The holder's turn is stopped first, so its line says the browser was closed; Chrome's memory then comes back at once,
+    // and the daemon closes once no turn holds it (closeForMemory). Where no engine of this server runs the turn, Chrome is
+    // still stopped, and the turn's next browser call fails with no line about memory.
+    forceClose: async (browser) => {
+      const spec = usedBrowserSessions.get(browser.session);
+      if (!spec || chromeTarget(browser.session, spec) || attachesToChrome(spec.env)) return false;
+      const holder = turnResources.holder(`browser:${browser.session}`);
+      const ending = holder !== undefined && deps.engineMemory?.stopForBrowser?.(holder.threadId) === true;
+      killChrome(browser);
+      if (!ending) void closeForMemory(browser.session, spec);
+      return true;
+    },
+  }) : null;
+  function inRunningSession(session: string, args: string[]): Promise<Record<string, unknown> | null> {
+    const spec = usedBrowserSessions.get(session);
+    return spec ? inRunningBrowser(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }), args).catch(() => null) : Promise.resolve(null);
+  }
+  /** The ceiling's word on what it closed, added to the bot's next call in that browser. */
+  function withCeilingNote(session: string, result: unknown): unknown {
+    const content = (result as { content?: unknown } | null)?.content;
+    const note = Array.isArray(content) ? browserCeiling?.takeNote(session) : null;
+    if (!note || !Array.isArray(content)) return result;
+    return { ...(result as object), content: [...content, { type: "text", text: note }] };
+  }
   // The viewer and the agent must address the SAME temporary browser.
   const temporaryBrowserSessions = new Map<string, string>();
   /** The suffix an audience gives a browser's name, remembered so a deletion erases every audience's browser. */
@@ -429,6 +498,21 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     if (chromeTarget(session, spec)) return chromeEngine.service.runs(session);
     return existsSync(browserDaemonFile(browserRuntimeEnv({ ...spec?.env, AGENT_BROWSER_SESSION: session }), ".pid"));
   }
+  const browserDaemons = createBrowserDaemons();
+  /** Each running agent-browser daemon (its session's pid file) with the bots whose browser it is. */
+  function browserOwners(): Array<{ pid: number; start?: string; session: string; botIds: string[]; kind: "browser" }> {
+    return [...usedBrowserSessions].flatMap(([session, spec]) => {
+      // A browser attached to the person's own Chrome is theirs, not a bot's.
+      if (chromeTarget(session, spec) || attachesToChrome(spec.env)) return [];
+      let pid: number;
+      try { pid = Number(readFileSync(browserDaemonFile(browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }), ".pid"), "utf8").trim()); } catch { return []; }
+      // Only a pid checked to run this session's daemon (the file may outlive it on a Cloud's volume): browser-daemons.ts.
+      const daemon = browserDaemons.owner(spec.command, session, pid);
+      if (!daemon) return [];
+      const botIds = store.bots.filter((bot) => browserSessionsOf(bot.id, bot.browserProfile).includes(session)).map((bot) => bot.id);
+      return [{ ...daemon, session, botIds, kind: "browser" as const }];
+    });
+  }
   /** The browser a thread's bot would start; a temporary one has no session until its first call. My Chrome is the person's own. */
   function threadBrowser(threadId: string): { session: string | undefined; spec: Spec | undefined } | null {
     const bot = store.botByThread(threadId);
@@ -447,6 +531,19 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       await sleep(2_000);
     }
   }
+  // Memory relief's early close of unused browsers (host/browser-reclaim.ts): attached and Chrome-engine ones never.
+  const browserReclaim = createBrowserReclaim({
+    candidates: (busy) => {
+      const busySessions = new Set(busy.flatMap((threadId) => threadBrowser(threadId)?.session ?? []));
+      return [...usedBrowserSessions].map(([session, spec]) => {
+        const working = agentBrowserRuntime.working(session);
+        return { session, held: !turnResources.free(`browser:${session}`), working, running: browserRunning(session, spec),
+          attached: Boolean(chromeTarget(session, spec)) || attachesToChrome(spec.env), watched: agentBrowserLive.watching(session), turnRunning: busySessions.has(session),
+          savesSignIns: spec.env.AGENT_BROWSER_RESTORE_SAVE === "auto" };
+      });
+    },
+    close: (session) => { const spec = usedBrowserSessions.get(session); return spec ? browserRuntime.closeUnused(session, spec) : Promise.resolve(false); },
+  });
   const engineBrowsers: EngineBrowsers = {
     starts: (threadId) => {
       const browser = threadBrowser(threadId);
@@ -459,8 +556,10 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     },
     stopped: (threadId) => {
       const browser = threadBrowser(threadId);
-      if (browser?.session !== undefined && browser.spec) void closeForMemory(browser.session, browser.spec);
+      return browser?.session !== undefined && browser.spec ? closeForMemory(browser.session, browser.spec) : undefined;
     },
+    reclaimUnused: (pressure) => browserReclaim.reclaim(pressure),
+    anyRunning: () => [...usedBrowserSessions].some(([session, spec]) => browserRunning(session, spec)),
   };
   deps.engineMemory?.useBrowsers(engineBrowsers);
   /** A deleted bot's or profile's browser on the new engine, whatever the flag says now. */
@@ -557,6 +656,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
-    eraseAudienceBrowsers,
+    eraseAudienceBrowsers, browserOwners,
   };
 }

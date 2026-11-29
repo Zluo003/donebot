@@ -16,6 +16,7 @@ import {
   listMessageFolder,
   messageFolderEntryName,
   mimeFor,
+  openFileSavedSince,
   openMessageFile,
   openMessageFolderEntry,
 } from "./message-file.ts";
@@ -476,5 +477,36 @@ describe("message-linked files", () => {
     expect(messageFileDownloadName("Quarterly report.pdf", "4e8d.pdf")).toBe("Quarterly report.pdf");
     expect(messageFileDownloadName("setup.exe", "4e8d.pdf")).toBe("setup.pdf");
     expect(messageFileDownloadName("preview.jpg", "4e8d.png")).toBe("preview.png");
+  });
+
+  it("refuses hidden paths, key-like names and symlinks into hidden folders when opening files saved outside the workspace", async () => {
+    const root = mkdtempSync(join(tmpdir(), "omb-outside-guard-"));
+    try {
+      const since = Date.now() - 1_000;
+      const ssh = join(root, "home", ".ssh");
+      mkdirSync(ssh, { recursive: true });
+      const key = join(ssh, "id_ed25519");
+      writeFileSync(key, "fixture key");
+      const shared = join(root, "shared");
+      mkdirSync(shared, { recursive: true });
+      const link = join(shared, "notes.md");
+      symlinkSync(key, link);
+      const env = join(shared, "app.env");
+      writeFileSync(env, "TOKEN=fixture");
+      const pem = join(shared, "server.pem");
+      writeFileSync(pem, "fixture");
+      const ppk = join(shared, "deploy.ppk");
+      writeFileSync(ppk, "fixture");
+      const fine = join(shared, "plan.md");
+      writeFileSync(fine, "# plan\n");
+
+      const opened = await openFileSavedSince(fine, { since, refuse: [] });
+      await opened.handle.close();
+      for (const refused of [key, link, env, pem, ppk]) {
+        await expect(openFileSavedSince(refused, { since, refuse: [] }), refused).rejects.toMatchObject({ status: 403, code: "outside_workspace" });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

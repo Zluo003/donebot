@@ -10,6 +10,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { windowsPathDestinations } from "../shared/markdown-windows-paths.ts";
 import { linkPlainPaths } from "../shared/markdown-plain-paths.ts";
 import { PREVIEW_MAX_BYTES } from "../shared/upload-limits.ts";
+import { outsideFileRefused } from "./outside-file-guard.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "./secret-folder.ts";
 import { userErrorThrown } from "./user-errors.ts";
 
@@ -470,8 +471,7 @@ export async function openFileSavedSince(
   }
   const refused = (await Promise.all(options.refuse.map((root) => realpath(root).catch(() => null))))
     .filter((root): root is string => Boolean(root));
-  const hidden = canonical.split(/[\\/]/).some((part) => part.startsWith("."));
-  if (hidden || refused.some((root) => containedBy(root, canonical))) {
+  if (outsideFileRefused(requested) || outsideFileRefused(canonical) || refused.some((root) => containedBy(root, canonical))) {
     throw statusError(403, "files in hidden folders or in the app's own data can't be attached", "outside_workspace");
   }
   const file = await openMessageFile(canonical, [dirname(canonical)], maxBytes);

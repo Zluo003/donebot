@@ -12,8 +12,13 @@ import {
   removeWorkspaceBackupJob,
   type WorkspaceBackupSummary,
 } from "./workspace-backup.ts";
+import { dataEngine } from "./data/deps.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { userErrorFields } from "./user-errors.ts";
+import { releaseDataForBackup } from "./workspace-backup-databases.ts";
+
+/** Flushes and releases each bot's Data tables before a backup or restore reads or swaps the data folder. */
+export { releaseDataForBackup };
 
 const PREFIX = "/api/workspace-backup";
 const MAX_UPLOAD_BYTES = MAX_WORKSPACE_BACKUP_UPLOAD_BYTES;
@@ -129,6 +134,7 @@ export function createWorkspaceBackupRoutes(options: {
           check(req, auth);
           replacePrevious(auth, ["download"]);
           if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before creating another.", 409);
+          await releaseDataForBackup(dataEngine);
           return createWorkspaceBackup(options.dataDir, { password: body.password, clientState, appVersion: options.appVersion });
         }));
         try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
@@ -194,6 +200,7 @@ export function createWorkspaceBackupRoutes(options: {
         get(body.id, auth, "staged");
         const result = await operate(() => options.exclusive(async () => {
           check(req, auth);
+          await releaseDataForBackup(dataEngine);
           return commitPendingWorkspaceRestore(options.dataDir, body.id);
         }, true));
         artifacts.delete(body.id);

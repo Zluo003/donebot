@@ -76,6 +76,49 @@ describe("classifyError", () => {
     });
   });
 
+  it("calls a provider stream cut transient with reason stream_cut", () => {
+    // undici ends a cut stream read with the bare word "terminated"; the provider's SSE error chunk wraps the same word.
+    expect(classifyError(new Error("terminated"))).toEqual({ transient: true, reason: "stream_cut" });
+    expect(classifyError(new Error("terminated", { cause: new Error("other side closed") })))
+      .toEqual({ transient: true, reason: "stream_cut" });
+    expect(classifyError({ text: "provider returned a streaming completion error: terminated" }))
+      .toEqual({ transient: true, reason: "stream_cut" });
+    expect(classifyError(new Error("Stream ended before completion"))).toEqual({ transient: true, reason: "stream_cut" });
+  });
+
+  it.each([
+    ["Internal error: Internal service failure (session/new, ServiceUnavailableError)", "server_error"],
+    ["ServiceUnavailableError: upstream unavailable", "server_error"],
+    ["Internal error: fetchAvailableModels failed: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1082) (session/new)", "connection_reset"],
+  ])("recognizes provider startup failures without an HTTP status: %s", (text, reason) => {
+    for (const error of [new Error(text), { text }, { exitCode: 1, stderr: text }]) {
+      expect(classifyError(error)).toEqual({ transient: true, reason });
+    }
+  });
+
+  it.each([
+    ["Internal service failure: 401 Unauthorized", "auth"],
+    ["ServiceUnavailableError: quota exceeded", "quota"],
+    ["UNEXPECTED_EOF_WHILE_READING: cancelled by user", "interrupted"],
+    ["Internal service failure: blocked by our safety systems", "provider_safety"],
+    ["SSL: CERTIFICATE_VERIFY_FAILED", "unknown"],
+    ["Internal error: OpenCode service failure", "unknown"],
+  ])("does not make a permanent or unknown failure retryable: %s", (text, reason) => {
+    expect(classifyError({ text })).toEqual({ transient: false, reason });
+  });
+
+  it.each([
+    "ServiceUnavailableError: SSL: CERTIFICATE_VERIFY_FAILED",
+    "Internal service failure: certificate verify failed",
+    "UNEXPECTED_EOF_WHILE_READING: [SSL: CERTIFICATE_VERIFY_FAILED]",
+  ])("keeps wrapped certificate-verification failures terminal: %s", (text) => {
+    for (const error of [new Error(text), { text }, { exitCode: 1, stderr: text }]) {
+      expect(classifyError(error)).toEqual({ transient: false, reason: "unknown" });
+    }
+    expect(classifyError(new Error("ServiceUnavailableError", { cause: new Error(text) })))
+      .toEqual({ transient: false, reason: "unknown" });
+  });
+
   it("never retries auth, quota, unknown model, or invalid request", () => {
     expect(classifyError(new Error("unexpected status 401 Unauthorized: Missing bearer"))).toEqual({
       transient: false,
@@ -187,5 +230,55 @@ describe("classifyError — usage limits", () => {
     for (const text of ["You've hit your rate limit, retry in 5s", "You hit your API rate limit"]) {
       expect(classifyError({ text }), text).toEqual({ transient: true, reason: "rate_limited" });
     }
+  });
+});
+
+describe("classifyError reads an explicit HTTP status before body text", () => {
+  it.each([
+    ["OpenAI HTTP 409: max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["(status 409 Conflict): max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["API Error: 409 Conflict", { transient: false, reason: "invalid_request" }],
+    ["API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["Internal error: API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["API Error: 409: backend said HTTP 503 for this call", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["API Error: 410: resource gone Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nxAI HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 529: overloaded", { transient: true, reason: "overloaded" }],
+    ["API Error: 410: resource gone\n(status 503 overloaded)", { transient: true, reason: "overloaded" }],
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable\noverloaded: capacity exceeded", { transient: true, reason: "overloaded" }],
+    ["API Error: 410: resource gone" + " quoted HTTP 409".repeat(50) + " Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nDetails: the backend returned HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone Error: proxy said HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone\nOpenAI HTTP 409: conflict", { transient: false, reason: "invalid_request" }],
+    ["xAI HTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["(status 503 Service Unavailable)", { transient: true, reason: "server_error" }],
+    ["(status 529) overloaded", { transient: true, reason: "overloaded" }],
+    ["HTTP 408: request timed out", { transient: true, reason: "timeout" }],
+    ["Upstream returned 401 Unauthorized", { transient: false, reason: "auth" }],
+    ["Upstream returned 402 Payment Required: exceeded your quota", { transient: false, reason: "quota" }],
+  ])("classifies %s", (message, expected) => {
+    expect(classifyError({ text: message })).toEqual(expected);
+  });
+
+  it("retries a 409 from OpenAI and not from any other provider", () => {
+    expect(classifyError({ text: "API Error: 409 Conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "OpenAI HTTP 409: conflict with the current resource state" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nOpenAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nxAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 409 Conflict" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+    expect(classifyError({ text: "OpenAI HTTP 409: max 500 tokens" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+  });
+
+  it("reads the outer failure when an error's cause quotes a nested backend error", () => {
+    const nested = new Error("API Error: 410: resource gone", { cause: new Error("HTTP 503 Service Unavailable") });
+    expect(classifyError(nested)).toEqual({ transient: true, reason: "server_error" });
   });
 });

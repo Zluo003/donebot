@@ -24,29 +24,20 @@ import {
   type PetPopoverCommand,
   type PetVoiceState,
 } from "./pet-protocol";
+import {
+  createPetActiveTurnTracker,
+  createPetTurnSpeechQueue,
+  rememberBoundedId,
+  resolvePetOutputPolicy,
+  type PetActiveTurnTracker,
+  type PetTurnSpeechQueue,
+} from "./pet-stream-speech";
 import { createPetTtsPlayer, type PetTtsPlayer } from "./pet-tts";
 import { createPetVoiceController, type PetVoiceController } from "./pet-voice";
 
 const DRAG_THRESHOLD_PX = 5;
 const REPORT_POLL_MS = 12_000;
 const BUBBLE_AUTO_HIDE_MS = 9_500;
-
-interface ActiveTurnTracker {
-  sendId: string;
-  threadId: string;
-  startedAt: number;
-  queued: boolean;
-  echoed: boolean;
-  turnId: string | null;
-  itemId: string | null;
-  streamed: string;
-  latestText: string;
-  latestMessageId: string | null;
-  turnCompleted: boolean;
-  settled: boolean;
-  fromVoice: boolean;
-  fallbackTimer: ReturnType<typeof setTimeout> | null;
-}
 
 const IDLE_VOICE: PetVoiceState = {
   active: false,
@@ -89,7 +80,8 @@ export function PetAvatarView() {
   const bubbleIdRef = useRef(0);
   const bubbleHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const knownReportIdsRef = useRef<Set<string> | null>(null);
-  const trackerRef = useRef<ActiveTurnTracker | null>(null);
+  const trackerRef = useRef<PetActiveTurnTracker | null>(null);
+  const activeSpeechQueueRef = useRef<PetTurnSpeechQueue | null>(null);
   const spokenMessageIdsRef = useRef<Set<string>>(new Set());
   const voiceCtrlRef = useRef<PetVoiceController | null>(null);
   const ttsPlayerRef = useRef<PetTtsPlayer | null>(null);
@@ -125,10 +117,9 @@ export function PetAvatarView() {
     ttsPlayerRef.current = createPetTtsPlayer();
   }
 
-  const pushSnapshotToPopover = useCallback(() => {
-    if (!petStateRef.current?.popoverMode) return;
+  const buildHostSnapshot = useCallback((): PetHostSnapshot => {
     const asrOn = cloudAsrRef.current.available === true;
-    const snapshot: PetHostSnapshot = {
+    return {
       coordinator: coordinatorRef.current,
       petState: petStateRef.current,
       userTitle: userTitleRef.current,
@@ -144,8 +135,12 @@ export function PetAvatarView() {
       cloudAsrReady: asrOn,
       bargeInEnabled: asrOn,
     };
-    void window.ogb?.desktopPet?.post("popover", { type: "host-sync", snapshot });
   }, []);
+
+  const pushSnapshotToPopover = useCallback(() => {
+    if (!petStateRef.current?.popoverMode) return;
+    void window.ogb?.desktopPet?.post("popover", { type: "host-sync", snapshot: buildHostSnapshot() });
+  }, [buildHostSnapshot]);
 
   useEffect(() => {
     pushSnapshotToPopover();
@@ -183,17 +178,13 @@ export function PetAvatarView() {
     const brief = compactSpokenReply(rawText);
     if (!brief) return;
 
-    const currentPet = petStateRef.current;
     const chief = coordinatorRef.current;
-    const wantVoice = !options?.forceSilent
-      && !currentPet?.muted
-      && (options?.fromVoice === true || currentPet?.replyMode !== "text");
-
-    const inVoiceSession = voiceRef.current.active || options?.fromVoice === true;
-    const shouldOpenBubble = !inVoiceSession
-      && currentPet?.popoverMode !== "approval"
-      && currentPet?.popoverMode !== "preview"
-      && (!wantVoice || currentPet?.popoverMode !== "composer");
+    const { wantVoice, inVoiceSession, shouldOpenBubble } = resolvePetOutputPolicy({
+      petState: petStateRef.current,
+      voiceActive: voiceRef.current.active,
+      fromVoice: options?.fromVoice === true,
+      forceSilent: options?.forceSilent === true,
+    });
 
     showBubble(
       { text: brief, kind, ...(options?.reportId ? { reportId: options.reportId } : {}) },
@@ -284,7 +275,7 @@ export function PetAvatarView() {
           setTimeout(() => setFilePulse(false), 2600);
           const announcement = formatBossReportAnnouncement(added, userTitleRef.current);
           const autoVoice = petStateRef.current?.autoAnnounceReports !== false;
-          const recentlySpoke = Date.now() - lastSpokenAtRef.current < 1_500;
+          const recentlySpoke = Date.now() - lastSpokenAtRef.current < 1_500 || speakingRef.current;
           void deliverBriefOutput(announcement, "report", {
             reportId: added[0]?.id,
             forceSilent: !autoVoice || recentlySpoke,
@@ -298,37 +289,36 @@ export function PetAvatarView() {
     }
   }, [deliverBriefOutput]);
 
-  const clearTracker = useCallback(() => {
-    if (trackerRef.current?.fallbackTimer) {
-      clearTimeout(trackerRef.current.fallbackTimer);
+  const rememberSpokenMessageId = useCallback((id: string | null | undefined) => {
+    rememberBoundedId(spokenMessageIdsRef.current, id);
+  }, []);
+
+  const abortActiveSpeech = useCallback(() => {
+    activeSpeechQueueRef.current?.abort();
+    activeSpeechQueueRef.current = null;
+    ttsPlayerRef.current?.stop();
+  }, []);
+
+  const clearTracker = useCallback((options?: { abortSpeech?: boolean }) => {
+    const current = trackerRef.current;
+    if (current?.fallbackTimer) clearTimeout(current.fallbackTimer);
+    if (options?.abortSpeech !== false && current) {
+      current.speechQueue.abort();
+      if (activeSpeechQueueRef.current === current.speechQueue) activeSpeechQueueRef.current = null;
     }
     trackerRef.current = null;
   }, []);
 
-  const settleTrackerWithText = useCallback((tracker: ActiveTurnTracker, text: string, ok = true) => {
+  const settleTrackerWithText = useCallback((tracker: PetActiveTurnTracker, text: string, ok = true) => {
     if (tracker.settled || trackerRef.current !== tracker) return;
     tracker.settled = true;
-    clearTracker();
+    clearTracker({ abortSpeech: false });
     sendingRef.current = false;
     setSending(false);
-
-    if (tracker.latestMessageId) {
-      spokenMessageIdsRef.current.add(tracker.latestMessageId);
-      if (spokenMessageIdsRef.current.size > 60) {
-        const first = spokenMessageIdsRef.current.values().next().value;
-        if (first) spokenMessageIdsRef.current.delete(first);
-      }
-    }
-
-    const finishedText = text.trim();
-    if (finishedText) {
-      void deliverBriefOutput(finishedText, "reply", { fromVoice: tracker.fromVoice });
-    } else if (!ok) {
-      void deliverBriefOutput(`${userTitleRef.current}，刚才处理失败了，请打开主窗口看一下。`, "error", { fromVoice: tracker.fromVoice });
-    } else if (tracker.fromVoice) {
-      voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
-    }
-  }, [clearTracker, deliverBriefOutput]);
+    rememberSpokenMessageId(tracker.latestMessageId);
+    const errorText = ok ? undefined : `${userTitleRef.current}，刚才处理失败了，请打开主窗口看一下。`;
+    tracker.speechQueue.onTurnCompleted(ok, text.trim() || undefined, errorText);
+  }, [clearTracker, rememberSpokenMessageId]);
 
   const sendInstruction = useCallback(async (rawText: string, options?: { fromVoice?: boolean }) => {
     const text = rawText.trim();
@@ -344,31 +334,49 @@ export function PetAvatarView() {
       return;
     }
 
-    ttsPlayerRef.current?.stop();
+    abortActiveSpeech();
     clearTracker();
+    const fromVoice = options?.fromVoice === true;
     const sendId = crypto.randomUUID();
-    const tracker: ActiveTurnTracker = {
-      sendId,
-      threadId: chief.threadId,
-      startedAt: Date.now(),
-      queued: false,
-      echoed: false,
-      turnId: null,
-      itemId: null,
-      streamed: "",
-      latestText: "",
-      latestMessageId: null,
-      turnCompleted: false,
-      settled: false,
-      fromVoice: options?.fromVoice === true,
-      fallbackTimer: null,
-    };
+    const speechQueue = createPetTurnSpeechQueue({
+      onShowBubble: (brief, kind) => {
+        const { shouldOpenBubble } = resolvePetOutputPolicy({
+          petState: petStateRef.current,
+          voiceActive: voiceRef.current.active,
+          fromVoice,
+        });
+        showBubble({ text: brief, kind }, { openPopover: shouldOpenBubble });
+      },
+      onSpeakFailure: (brief, kind) => {
+        if (!voiceRef.current.active && !fromVoice) showBubble({ text: brief, kind }, { openPopover: true });
+      },
+      speak: (segment) => {
+        lastSpokenAtRef.current = Date.now();
+        return ttsPlayerRef.current
+          ? ttsPlayerRef.current.speak(segment, { voiceId: coordinatorRef.current?.voice })
+          : Promise.resolve({ ok: false });
+      },
+      stop: () => ttsPlayerRef.current?.stop(),
+      onStartSpeaking: () => {
+        lastSpokenAtRef.current = Date.now();
+        voiceCtrlRef.current?.markSpeaking();
+      },
+      onAllFinished: ({ interruptedByBargeIn, spokeAny }) => {
+        if (activeSpeechQueueRef.current === speechQueue) activeSpeechQueueRef.current = null;
+        if (activeRef.current && !interruptedByBargeIn && (spokeAny || fromVoice)) {
+          voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
+        }
+      },
+      isBargeIn: () => voiceRef.current.phase === "listening",
+      wantVoice: () => Boolean(activeRef.current && ttsPlayerRef.current)
+        && resolvePetOutputPolicy({ petState: petStateRef.current, voiceActive: voiceRef.current.active, fromVoice }).wantVoice,
+    });
+    activeSpeechQueueRef.current = speechQueue;
+    const tracker = createPetActiveTurnTracker({ sendId, threadId: chief.threadId, fromVoice, speechQueue });
     trackerRef.current = tracker;
     sendingRef.current = true;
     setSending(true);
-    if (options?.fromVoice && voiceRef.current.active) {
-      voiceCtrlRef.current?.markWorking();
-    }
+    if (fromVoice && voiceRef.current.active) voiceCtrlRef.current?.markWorking();
 
     try {
       const receipt = await api<{
@@ -383,7 +391,7 @@ export function PetAvatarView() {
           threadId: chief.threadId,
           sendId,
           petBrief: true,
-          ...(options?.fromVoice ? { via: "call" } : {}),
+          ...(fromVoice ? { via: "call" } : {}),
         }),
         timeoutMs: 15_000,
       });
@@ -405,11 +413,11 @@ export function PetAvatarView() {
       setSending(false);
       const msg = err instanceof Error ? err.message : "发送指令失败，请稍后重试。";
       showBubble({ text: msg, kind: "error" }, { openPopover: !voiceRef.current.active });
-      if (options?.fromVoice) {
+      if (fromVoice) {
         voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
       }
     }
-  }, [clearTracker, refreshBotsAndConfig, showBubble]);
+  }, [abortActiveSpeech, clearTracker, refreshBotsAndConfig, showBubble]);
 
   // Pre-warm primary wake replies sequentially only after coordinator resolves so startup never saturates HTTP/1.1 connections.
   useEffect(() => {
@@ -473,8 +481,10 @@ export function PetAvatarView() {
         });
       },
       onBargeIn: () => {
-        // Immediately halt current TTS playback and pending chunks on verified user barge-in.
-        ttsPlayerRef.current?.stop();
+        abortActiveSpeech();
+        clearTracker();
+        sendingRef.current = false;
+        setSending(false);
         void window.ogb?.desktopPet?.openPopover("voice");
       },
       onUtterance: (utterance) => {
@@ -486,7 +496,7 @@ export function PetAvatarView() {
       ctrl.dispose();
       voiceCtrlRef.current = null;
     };
-  }, [deliverBriefOutput, sendInstruction, showBubble]);
+  }, [abortActiveSpeech, clearTracker, deliverBriefOutput, sendInstruction, showBubble]);
 
   // Sync wake-word standby arming & cloud ASR readiness with pet visibility and `voiceMode` preference.
   useEffect(() => {
@@ -499,9 +509,12 @@ export function PetAvatarView() {
     ctrl.setWakeEnabled(petState?.voiceMode === true);
   }, [active, petState?.voiceMode, petState?.wakeWord, coordinator?.name, cloudAsr]);
 
-  // Listen to Electron desktop pet state, activation, and popover commands once on mount.
-  const actionsRef = useRef({ refreshBotsAndConfig, refreshReports, sendInstruction });
-  actionsRef.current = { refreshBotsAndConfig, refreshReports, sendInstruction };
+  const actionsRef = useRef({
+    refreshBotsAndConfig, refreshReports, sendInstruction, buildHostSnapshot, abortActiveSpeech, clearTracker, rememberSpokenMessageId,
+  });
+  actionsRef.current = {
+    refreshBotsAndConfig, refreshReports, sendInstruction, buildHostSnapshot, abortActiveSpeech, clearTracker, rememberSpokenMessageId,
+  };
 
   useEffect(() => {
     const bridge = window.ogb?.desktopPet;
@@ -514,62 +527,47 @@ export function PetAvatarView() {
 
     const offState = bridge.onState((next) => {
       petStateRef.current = next; setPetState(next);
-      if (next.muted) ttsPlayerRef.current?.stop();
+      if (next.muted) actionsRef.current.abortActiveSpeech();
       if (!next.visible && activeRef.current) {
-        activeRef.current = false; setActive(false); ttsPlayerRef.current?.stop(); voiceCtrlRef.current?.suspend();
+        activeRef.current = false; setActive(false); actionsRef.current.abortActiveSpeech(); voiceCtrlRef.current?.suspend();
       } else if (next.visible && !activeRef.current) {
         activeRef.current = true; setActive(true);
       }
     });
     const offActive = bridge.onActive((isActive) => {
       activeRef.current = isActive; setActive(isActive);
-      if (!isActive) { ttsPlayerRef.current?.stop(); voiceCtrlRef.current?.suspend(); }
+      if (!isActive) { actionsRef.current.abortActiveSpeech(); voiceCtrlRef.current?.suspend(); }
       else { void actionsRef.current.refreshBotsAndConfig(); void actionsRef.current.refreshReports({ announceNew: false }); }
     });
     const offMessage = bridge.onMessage((raw) => {
       if (!raw || typeof raw !== "object") return;
       const cmd = raw as PetPopoverCommand;
       switch (cmd.type) {
-        case "request-sync": {
-          const asrOn = cloudAsrRef.current.available === true;
-          const snapshot: PetHostSnapshot = {
-            coordinator: coordinatorRef.current,
-            petState: petStateRef.current,
-            userTitle: userTitleRef.current,
-            wakePhrase: buildWakePhrase(coordinatorRef.current?.name, petStateRef.current?.wakeWord),
-            voice: voiceRef.current,
-            speaking: speakingRef.current,
-            sending: sendingRef.current,
-            bubble: bubbleRef.current,
-            reports: reportsRef.current,
-            reportsLoading: reportsLoadingRef.current,
-            ttsReady: ttsReadyRef.current,
-            speechAvailable: Boolean(asrOn || (window.ogb?.platform === "darwin" && window.ogb?.desktopPet?.speechStart)),
-            cloudAsrReady: asrOn,
-            bargeInEnabled: asrOn,
-          };
-          void bridge.post("popover", { type: "host-sync", snapshot });
+        case "request-sync":
+          void bridge.post("popover", { type: "host-sync", snapshot: actionsRef.current.buildHostSnapshot() });
           break;
-        }
         case "send":
           void actionsRef.current.sendInstruction(cmd.text, { fromVoice: false });
           break;
         case "stop-speaking":
-          ttsPlayerRef.current?.stop();
+          actionsRef.current.abortActiveSpeech();
           voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
           break;
         case "voice-start":
-          ttsPlayerRef.current?.stop();
+          actionsRef.current.abortActiveSpeech();
           voiceCtrlRef.current?.startCommandListening();
           void bridge.openPopover("voice");
           break;
         case "voice-stop":
-          ttsPlayerRef.current?.stop();
+          actionsRef.current.abortActiveSpeech();
+          actionsRef.current.clearTracker();
+          sendingRef.current = false;
+          setSending(false);
           voiceCtrlRef.current?.stopConversation();
           void bridge.closePopover();
           break;
         case "voice-interrupt":
-          ttsPlayerRef.current?.stop();
+          actionsRef.current.abortActiveSpeech();
           voiceCtrlRef.current?.startCommandListening();
           break;
         case "refresh-reports":
@@ -607,6 +605,8 @@ export function PetAvatarView() {
       offState();
       offActive();
       offMessage();
+      actionsRef.current.abortActiveSpeech();
+      actionsRef.current.clearTracker();
     };
   }, []);
 
@@ -669,10 +669,10 @@ export function PetAvatarView() {
           if (wasBusy && updated && !updated.busy) {
             scheduleReportsRefresh();
             const activeTracker = trackerRef.current;
-            if (activeTracker && !activeTracker.settled && (!activeTracker.queued || activeTracker.echoed) && activeTracker.latestText.trim()) {
+            if (activeTracker && !activeTracker.settled && (!activeTracker.queued || activeTracker.echoed) && (activeTracker.latestText.trim() || activeTracker.speechQueue.hasText())) {
               if (activeTracker.fallbackTimer) clearTimeout(activeTracker.fallbackTimer);
               activeTracker.fallbackTimer = setTimeout(() => {
-                if (!activeTracker.settled && trackerRef.current === activeTracker && activeTracker.latestText.trim()) {
+                if (!activeTracker.settled && trackerRef.current === activeTracker && (activeTracker.latestText.trim() || activeTracker.speechQueue.hasText())) {
                   settleRef.current(activeTracker, activeTracker.latestText, true);
                 }
               }, 350);
@@ -736,25 +736,21 @@ export function PetAvatarView() {
           if (matchesTurn && (tracker.echoed || ev.type === "content.delta" || ev.type === "item.completed" || ev.type === "turn.completed")) {
             if (ev.type === "content.delta" && ev.streamKind === "assistant_text" && typeof ev.delta === "string") {
               const nextItemId = typeof ev.itemId === "string" ? ev.itemId : null;
-              if (nextItemId !== tracker.itemId) {
-                tracker.itemId = nextItemId;
-                tracker.streamed = "";
-              }
-              tracker.streamed += ev.delta;
-              tracker.latestText = tracker.streamed;
+              tracker.speechQueue.onDelta(nextItemId, ev.delta);
             } else if (ev.type === "item.completed" && ev.itemType === "assistant_text" && typeof ev.text === "string") {
               tracker.latestText = ev.text;
+              tracker.speechQueue.onItemCompleted(ev.text);
             } else if (ev.type === "turn.completed") {
               tracker.turnCompleted = true;
               const ok = ev.ok !== false;
-              if (tracker.latestText.trim()) {
+              if (tracker.latestText.trim() || tracker.speechQueue.hasText()) {
                 settleRef.current(tracker, tracker.latestText, ok);
               } else {
                 // Authoritative bot text message may land right after turn.completed; wait briefly then settle.
                 if (tracker.fallbackTimer) clearTimeout(tracker.fallbackTimer);
                 tracker.fallbackTimer = setTimeout(() => {
                   if (tracker.settled || trackerRef.current !== tracker) return;
-                  if (tracker.latestText.trim()) {
+                  if (tracker.latestText.trim() || tracker.speechQueue.hasText()) {
                     settleRef.current(tracker, tracker.latestText, ok);
                     return;
                   }
@@ -793,11 +789,11 @@ export function PetAvatarView() {
                 if (bgSpeakTimer) clearTimeout(bgSpeakTimer);
                 bgSpeakTimer = setTimeout(() => {
                   bgSpeakTimer = null;
-                  if (closed || !activeRef.current || trackerRef.current) return;
+                  if (closed || !activeRef.current || trackerRef.current || speakingRef.current || activeSpeechQueueRef.current) return;
                   if (Date.now() - lastSpokenAtRef.current < 2_500) return;
                   if (finished.messageId) {
                     if (spokenMessageIdsRef.current.has(finished.messageId)) return;
-                    spokenMessageIdsRef.current.add(finished.messageId);
+                    actionsRef.current.rememberSpokenMessageId(finished.messageId);
                   }
                   void deliverRef.current(finished.text, "reply");
                 }, 850);
@@ -826,6 +822,7 @@ export function PetAvatarView() {
             if (freshEnough && (!msgId || !spokenMessageIdsRef.current.has(msgId)) && (!tracker.queued || tracker.echoed)) {
               tracker.latestText = msg.text;
               tracker.latestMessageId = msgId;
+              actionsRef.current.rememberSpokenMessageId(msgId);
               if (tracker.turnCompleted) {
                 settleRef.current(tracker, msg.text, true);
               } else if (tracker.turnId === null && !coordinatorRef.current?.busy) {
@@ -894,9 +891,8 @@ export function PetAvatarView() {
     const bridge = window.ogb?.desktopPet;
     if (!bridge) return;
 
-    // Clicking while speaking immediately interrupts TTS.
     if (speakingRef.current) {
-      ttsPlayerRef.current?.stop();
+      abortActiveSpeech();
       if (voiceRef.current.active) {
         voiceCtrlRef.current?.startCommandListening();
         return;

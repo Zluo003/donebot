@@ -183,39 +183,46 @@ describe("compactConversation", () => {
     expect(fed.folds()).toHaveLength(1);
   });
 
-  it("uses the 48k soft cap for the System Coordinator and 80k for specialists and department coordinators on large windows", async () => {
+  it("uses the 48k/80k soft caps for idle background compaction and avoids blocking pre-turn on large windows until the hard emergency cap", async () => {
     const coordinator = { id: "chief", chiefOfStaff: true, defaultBot: {} } as BotRecord;
     const deptCoordinator = { id: "dept-chief", chiefOfStaff: true, section: "Design" } as BotRecord;
     const ownedChief = { id: "owned-chief", chiefOfStaff: true, defaultBot: { person: "alice@example.com" } } as BotRecord;
     const specialist = { id: "spec" } as BotRecord;
+    const idleSignal = new AbortController().signal;
 
-    const coordBelow = setup({ bot: coordinator, tokens: 47_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await coordBelow.run(false);
-    expect(coordBelow.folds()).toHaveLength(0);
+    // Idle background compaction uses 48k * 0.85 = 40,800 for System Coordinator and 80k * 0.85 = 68,000 for others.
+    const coordIdleBelow = setup({ bot: coordinator, tokens: 40_799, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await coordIdleBelow.run(false, idleSignal);
+    expect(coordIdleBelow.folds()).toHaveLength(0);
 
-    const coordAtCap = setup({ bot: coordinator, tokens: 48_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await coordAtCap.run(false);
-    expect(coordAtCap.folds()).toHaveLength(1);
+    const coordIdleAtCap = setup({ bot: coordinator, tokens: 40_800, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await coordIdleAtCap.run(false, idleSignal);
+    expect(coordIdleAtCap.folds()).toHaveLength(1);
 
-    const ownedBelow = setup({ bot: ownedChief, tokens: 79_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await ownedBelow.run(false);
-    expect(ownedBelow.folds()).toHaveLength(0);
+    const ownedIdleBelow = setup({ bot: ownedChief, tokens: 67_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await ownedIdleBelow.run(false, idleSignal);
+    expect(ownedIdleBelow.folds()).toHaveLength(0);
 
-    const specAt48k = setup({ bot: specialist, tokens: 48_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await specAt48k.run(false);
-    expect(specAt48k.folds()).toHaveLength(0);
+    const specIdleAt48k = setup({ bot: specialist, tokens: 48_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await specIdleAt48k.run(false, idleSignal);
+    expect(specIdleAt48k.folds()).toHaveLength(0);
 
-    const specAt80k = setup({ bot: specialist, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await specAt80k.run(false);
-    expect(specAt80k.folds()).toHaveLength(1);
+    const specIdleAt68k = setup({ bot: specialist, tokens: 68_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await specIdleAt68k.run(false, idleSignal);
+    expect(specIdleAt68k.folds()).toHaveLength(1);
 
-    const deptBelow = setup({ bot: deptCoordinator, tokens: 79_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await deptBelow.run(false);
-    expect(deptBelow.folds()).toHaveLength(0);
+    const deptIdleAt68k = setup({ bot: deptCoordinator, tokens: 68_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await deptIdleAt68k.run(false, idleSignal);
+    expect(deptIdleAt68k.folds()).toHaveLength(1);
 
-    const deptAt80k = setup({ bot: deptCoordinator, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
-    await deptAt80k.run(false);
-    expect(deptAt80k.folds()).toHaveLength(1);
+    // Synchronous pre-turn compaction does not block a large-window turn at 48k/120k, only at the 240k emergency ceiling.
+    const preTurnMid = setup({ bot: coordinator, tokens: 120_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await preTurnMid.run(false);
+    expect(preTurnMid.folds()).toHaveLength(0);
+
+    const preTurnHard = setup({ bot: coordinator, tokens: 240_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await preTurnHard.run(false);
+    expect(preTurnHard.folds()).toHaveLength(1);
 
     const explicit = setup({ bot: coordinator, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null, compactAt: 120_000 });
     await explicit.run(false);

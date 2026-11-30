@@ -16,6 +16,8 @@ import type { BotRecord, Message, Store } from "../store.ts";
 
 const positive = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
 const set = (value: string | undefined) => Boolean(value && !/^(0|false|no|off)$/i.test(value.trim()));
+/** Emergency ceiling for synchronous pre-turn compaction so large-window turns fold in the background while idle instead of blocking the user's utterance. */
+export const PRE_TURN_HARD_COMPACT_TOKENS = 240_000;
 
 /** Claude Code 2.1 turns its own compaction off with DISABLE_AUTO_COMPACT or DISABLE_COMPACT in its environment. */
 export function claudeCompactionDisabled(env: Record<string, string | undefined>): boolean {
@@ -102,7 +104,8 @@ export function createConversationCompaction(deps: ConversationCompactionDeps) {
       store.patchTask(bot.id, threadId, { contextFloor: floor });
     }
     const engineCompacts = instance.adapter.capabilities.nativeCompaction === true && deps.engineCompactionOn(instance);
-    const softCapTokens = isSystemCoordinator(bot) ? COORDINATOR_SOFT_COMPACT_TOKENS : SPECIALIST_SOFT_COMPACT_TOKENS;
+    const roleSoftCap = isSystemCoordinator(bot) ? COORDINATOR_SOFT_COMPACT_TOKENS : SPECIALIST_SOFT_COMPACT_TOKENS;
+    const softCapTokens = idle ? roleSoftCap : PRE_TURN_HARD_COMPACT_TOKENS;
     if (!manual && !foldDue({ engineCompacts, configuredCompactAt: settings?.compactAt, contextTokens: measurement?.tokens, estimatedBytes: bytes,
       window, nativeCompactAt: deps.nativeCompactTokens(instance), floor, idleFraction: idle ? deps.idleFraction : 1, softCapTokens })) return;
     const fold = manual ? { folded: history, firstKeptId: "" } : foldPoint(history);

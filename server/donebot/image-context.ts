@@ -10,6 +10,7 @@ import { chatImage, type ChatContentPart, type ChatImagePart } from "../drivers/
 import type { ChatImageContext, OpenAIChatMessage } from "../drivers/openai-chat.ts";
 import type { LocalChatTools } from "../drivers/chat-tool-session.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
+import { isCompactedImageReference } from "./image-references.ts";
 import { listUnifiedThreadFiles, type ThreadFileEntry } from "./thread-files.ts";
 
 const FILE_BUDGET = 30 * 1024 * 1024;
@@ -26,7 +27,7 @@ function contextExcerpt(text: string, query?: string) {
   return at >= 0 ? text.slice(Math.max(0, at - 400), at + 1200) : `${text.slice(0, 1000)}\n[…]\n${text.slice(-600)}`;
 }
 type Prepared = { bytes: Buffer; mime: TurnImageInput["mime"] };
-type Reference = { id: string; path?: string; messageId: string; text: string; current: boolean; associations: Array<{ messageId: string; position: number; context: string }>; tool?: true; mime: TurnImageInput["mime"] };
+type Reference = { id: string; path?: string; messageId: string; text: string; current: boolean; compacted?: boolean; associations: Array<{ messageId: string; position: number; context: string }>; tool?: true; mime: TurnImageInput["mime"] };
 const readSchema = z.object({ id: z.string().regex(/^image-[a-f0-9]{24}$/), original: z.boolean().optional() }).strict();
 const listSchema = z.object({ query: z.string().max(300).optional(), offset: z.number().int().min(0).optional() }).strict();
 
@@ -53,13 +54,21 @@ async function convert(bytes: Buffer, mime: string, signal: AbortSignal): Promis
   } finally { if (worker) await worker.terminate(); workers--; waiting.shift()?.(); }
 }
 
-export function createDoneBotImageContext(turn: SendTurnInput, cacheDir: string, signal: AbortSignal): ChatImageContext & { tools: LocalChatTools } {
+export interface DoneBotImageContextOptions {
+  /** When false (e.g. dispatch-only System Coordinator), only current-turn attachments inline pixels while historical images stay indexed for attachment_read_image. */
+  inlineHistoricalPixels?: boolean;
+}
+
+export function createDoneBotImageContext(turn: SendTurnInput, cacheDir: string, signal: AbortSignal, options?: DoneBotImageContextOptions): ChatImageContext & { tools: LocalChatTools } {
   const sources = turn.imageReferences ?? (turn.images ?? []).map((image, index) => ({ image, messageId: "current", position: index + 1, text: turn.text, current: true }));
   const references = new Map<string, Reference>();
   for (const source of sources) {
     const id = idFor(source.image.path), previous = references.get(id);
+    const current = source.current || previous?.current === true;
+    const sourceCompacted = isCompactedImageReference(source);
+    const compacted = current ? false : previous ? (previous.compacted === true && sourceCompacted) : sourceCompacted;
     references.set(id, { id, path: source.image.path, mime: source.image.mime, messageId: source.messageId,
-      text: source.text, current: source.current || previous?.current === true,
+      text: source.text, current, ...(compacted ? { compacted: true } : {}),
       associations: [...previous?.associations ?? [], { messageId: source.messageId, position: source.position, context: source.text }] });
   }
   const parts = new WeakMap<ChatImagePart, Reference>();
@@ -185,6 +194,7 @@ export function createDoneBotImageContext(turn: SendTurnInput, cacheDir: string,
       const seen = new Map<string, string>(), aliases = new Map<string, string>();
       for (const reference of candidates.reverse()) {
         signal.throwIfAborted();
+        if (!reference.current && (options?.inlineHistoricalPixels === false || reference.compacted)) continue;
         if (encoded >= ENCODED_BUDGET || decoded >= FILE_BUDGET || selected.size >= MAX_VISIBLE_IMAGES) break;
         let prepared: Prepared;
         try { prepared = await prepare(reference); } catch (error) { signal.throwIfAborted(); if (reference.current) throw error; continue; }

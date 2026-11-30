@@ -174,3 +174,43 @@ it("indexes bot-generated images and non-image conversation files (video, music,
     registerStoreThreadAttachments(undefined);
   }
 });
+
+it("keeps historical image pixels unloaded when inlineHistoricalPixels is false while keeping current attachments and reopenable metadata", async () => {
+  const fx = await fixture();
+  const oldPath = join(fx.cwd, "old-char.png"), curPath = join(fx.cwd, "cur-ref.png");
+  await writeFile(oldPath, png(16, 16));
+  await writeFile(curPath, png(16, 16));
+  fx.turn.images = [{ path: curPath, mime: "image/png", bytes: 100 }];
+  fx.turn.imageReferences = [
+    { image: { path: oldPath, mime: "image/png", bytes: 100 }, messageId: "m-old", position: 1, text: "旧角色图", current: false },
+    { image: { path: curPath, mime: "image/png", bytes: 100 }, messageId: "m-cur", position: 1, text: "新参考图", current: true },
+  ];
+  const context = createDoneBotImageContext(fx.turn, fx.cache, fx.controller.signal, { inlineHistoricalPixels: false });
+  const content = await context.userContent("总结昨天工作");
+  expect(imageParts(content)).toHaveLength(1);
+  const records = metadata(content);
+  const oldRec = records.find(r => r.messageId === "m-old");
+  const curRec = records.find(r => r.messageId === "m-cur");
+  expect(oldRec).toMatchObject({ originalPath: oldPath, pixels: "unloaded; reopen by ID" });
+  expect(curRec).toMatchObject({ originalPath: curPath, pixels: "shown below" });
+  const reopened = await context.tools.execute("attachment_read_image", { id: oldRec.id }, fx.controller.signal);
+  expect(reopened.images).toHaveLength(1);
+});
+
+it("unloads pixels for image references from compacted messages while preserving recent kept images", async () => {
+  const fx = await fixture();
+  const oldPath = join(fx.cwd, "folded.png"), recentPath = join(fx.cwd, "recent.png");
+  await writeFile(oldPath, png(16, 16));
+  await writeFile(recentPath, png(16, 16));
+  const refs = doneBotImageReferences([
+    { id: "m-folded", role: "bot", text: "旧图", attachments: [{ kind: "image", path: oldPath, mime: "image/png", name: "folded.png" }] },
+    { id: "m-recent", role: "bot", text: "新图", attachments: [{ kind: "image", path: recentPath, mime: "image/png", name: "recent.png" }] },
+  ], [], fx.cwd, new Set(["m-recent"]));
+  fx.turn.imageReferences = refs;
+  const context = fx.context();
+  const content = await context.userContent("继续");
+  expect(imageParts(content)).toHaveLength(1);
+  const records = metadata(content);
+  expect(records.find(r => r.messageId === "m-folded")).toMatchObject({ pixels: "unloaded; reopen by ID" });
+  expect(records.find(r => r.messageId === "m-recent")).toMatchObject({ pixels: "shown below" });
+});

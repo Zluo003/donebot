@@ -6,11 +6,26 @@ import { PET_BRIEF_CONTEXT } from "./pet-brief.ts";
 import { TeamModelRequestHeld } from "./team-model-gateway.ts";
 import type { TeamModelRequestContext } from "./team-requests.ts";
 
+export interface PrestartedPass1Result {
+  ok: boolean;
+  completion?: Completion;
+  mode?: "direct" | "plan";
+  text?: string;
+  emittedVisible: boolean;
+  error?: unknown;
+}
+
+export interface PrestartedPass1 {
+  promise: Promise<PrestartedPass1Result>;
+  abort(): void;
+}
+
 export interface CoordinatorTurnState {
   ackText?: string;
   userAnchorMessage?: OpenAIChatMessage;
   ordinalOffset: number;
   pass1Done: boolean;
+  prestartedPass1?: PrestartedPass1;
 }
 
 export interface CoordinatorTurnContext {
@@ -33,6 +48,11 @@ export const COORDINATOR_FAST_PASS_PROMPT = [
 export const COORDINATOR_BRIDGE_USER_PROMPT =
   "[系统内部衔接：上述简短接单回应已先行发送给用户。现在请使用深度推理完整理解用户指令，按规程核对或创建专员、配备技能并调用工具派发任务；请直接调用所需工具，不要重复开场接单寒暄。]";
 
+export const PASS1_MAX_HISTORY_MESSAGES = 6;
+export const PASS1_MAX_MESSAGE_CHARS = 1_200;
+export const PASS1_MAX_SYSTEM_CHARS = 12_000;
+export const PASS1_MAX_CURRENT_USER_CHARS = 4_000;
+const PASS1_ATTACHMENT_HINT = "\n[系统提示：用户本条消息附带了媒体附件，若需查看或处理请选择 <<PLAN>>]";
 const DIRECT_TAG = "<<DIRECT>>";
 const PLAN_TAG = "<<PLAN>>";
 const TAG_BUFFER_LIMIT = 16;
@@ -81,37 +101,84 @@ function stripPetBrief(text: string): string {
   return text.replaceAll(PET_BRIEF_CONTEXT, "").replaceAll(PET_BRIEF_TRIMMED, "");
 }
 
-function buildPass1Messages(messages: readonly OpenAIChatMessage[]): OpenAIChatMessage[] {
-  const result: OpenAIChatMessage[] = [];
-  for (const message of messages) {
-    if (message.role === "system" && typeof message.content === "string") {
-      const cleaned = stripPetBrief(message.content);
-      if (cleaned !== message.content) {
-        if (cleaned.trim()) result.push({ ...message, content: cleaned });
-      } else {
-        result.push(message);
-      }
+function clipPass1Text(text: string, maxChars: number): string {
+  const trimmed = text.trim();
+  return trimmed.length <= maxChars ? trimmed : `${trimmed.slice(0, maxChars)}…`;
+}
+
+function isAttachmentIndexPart(text: string): boolean {
+  const trimmed = text.trimStart();
+  if (trimmed.startsWith("Image attachment index") || trimmed.startsWith("Conversation file index")) return true;
+  if (trimmed.startsWith("{") && trimmed.includes("\"pixels\"") && trimmed.includes("\"id\"")) return true;
+  return false;
+}
+
+function extractPass1UserText(content: OpenAIChatMessage["content"]): { text: string; hasCurrentImage: boolean } {
+  if (typeof content === "string") {
+    return { text: stripPetBrief(content), hasCurrentImage: false };
+  }
+  if (!Array.isArray(content)) return { text: "", hasCurrentImage: false };
+  const texts: string[] = [];
+  let hasCurrentImage = false;
+  let sawIndexPart = false;
+  let sawImagePart = false;
+  for (const part of content) {
+    if (part.type === "image_url") {
+      sawImagePart = true;
       continue;
     }
-    if (message.role === "user") {
-      if (typeof message.content === "string" && message.content.includes(PET_BRIEF_TRIMMED)) {
-        result.push({ ...message, content: stripPetBrief(message.content) });
-        continue;
-      }
-      if (Array.isArray(message.content) && message.content.some(part => part.type === "text" && part.text.includes(PET_BRIEF_TRIMMED))) {
-        result.push({
-          ...message,
-          content: message.content.map(part => (part.type === "text" ? { ...part, text: stripPetBrief(part.text) } : part)),
-        });
-        continue;
-      }
+    if (part.type !== "text") continue;
+    if (isAttachmentIndexPart(part.text)) {
+      sawIndexPart = true;
+      if (part.text.includes("\"current\":true")) hasCurrentImage = true;
+      continue;
     }
-    result.push(message);
+    const cleaned = stripPetBrief(part.text).trim();
+    if (cleaned) texts.push(cleaned);
   }
-  const insertAt = result.findIndex(message => message.role !== "system");
-  const fastSystem: OpenAIChatMessage = { role: "system", content: COORDINATOR_FAST_PASS_PROMPT };
-  if (insertAt === -1) result.push(fastSystem);
-  else result.splice(insertAt, 0, fastSystem);
+  if (sawImagePart && !sawIndexPart) hasCurrentImage = true;
+  return { text: texts.join("\n"), hasCurrentImage };
+}
+
+export function buildPass1Messages(
+  messages: readonly OpenAIChatMessage[],
+  options?: { hasCurrentAttachments?: boolean },
+): OpenAIChatMessage[] {
+  const systemParts: string[] = [];
+  const dialog: OpenAIChatMessage[] = [];
+  for (const message of messages) {
+    if (message.role === "system" && typeof message.content === "string") {
+      const cleaned = stripPetBrief(message.content).trim();
+      if (cleaned) systemParts.push(cleaned);
+      continue;
+    }
+    if (message.role === "user" || message.role === "assistant") {
+      dialog.push(message);
+    }
+  }
+  const combinedSystem = systemParts.join("\n\n");
+  const boundedSystem = combinedSystem.length > PASS1_MAX_SYSTEM_CHARS
+    ? `${combinedSystem.slice(0, PASS1_MAX_SYSTEM_CHARS)}\n[…后续系统说明已为快速首响省略，需要执行任务时请选择 <<PLAN>>]`
+    : combinedSystem;
+  const result: OpenAIChatMessage[] = [
+    ...(boundedSystem ? [{ role: "system" as const, content: boundedSystem }] : []),
+    { role: "system" as const, content: COORDINATOR_FAST_PASS_PROMPT },
+  ];
+  const latestUserAt = lastUserIndex(dialog);
+  if (latestUserAt < 0) return result;
+  const history = dialog.slice(Math.max(0, latestUserAt - PASS1_MAX_HISTORY_MESSAGES), latestUserAt);
+  for (const entry of history) {
+    const extracted = extractPass1UserText(entry.content).text;
+    const clipped = clipPass1Text(extracted, PASS1_MAX_MESSAGE_CHARS);
+    if (clipped) result.push({ role: entry.role, content: clipped });
+  }
+  const latest = dialog[latestUserAt]!;
+  const current = extractPass1UserText(latest.content);
+  const currentText = clipPass1Text(current.text, PASS1_MAX_CURRENT_USER_CHARS);
+  const withAttachmentHint = current.hasCurrentImage || options?.hasCurrentAttachments
+    ? `${currentText}${PASS1_ATTACHMENT_HINT}`
+    : currentText;
+  result.push({ role: "user", content: withAttachmentHint });
   return result;
 }
 
@@ -215,6 +282,81 @@ class FastPassTagParser {
   }
 }
 
+export function startCoordinatorFastPass(input: {
+  complete: (req: CompletionTransportInput) => Promise<Completion>;
+  messages: readonly OpenAIChatMessage[];
+  model: string;
+  hasTools: boolean;
+  hasCurrentAttachments?: boolean;
+  teamExecution?: TeamModelRequestContext;
+  onVisibleDelta?: (chunk: string) => void;
+  timeoutMs?: number;
+}): PrestartedPass1 | undefined {
+  const lowEffort = lowestDoneBotReasoningEffort(input.model);
+  if (!lowEffort || !isInitialUserStep(input.messages)) return undefined;
+  const controller = new AbortController();
+  const timeoutMs = input.timeoutMs ?? 60_000;
+  let idleTimer: NodeJS.Timeout | null = setTimeout(() => {
+    controller.abort(new DOMException("Fast pass idle timeout elapsed", "AbortError"));
+  }, timeoutMs);
+  idleTimer.unref?.();
+  const resetIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      controller.abort(new DOMException("Fast pass idle timeout elapsed", "AbortError"));
+    }, timeoutMs);
+    idleTimer.unref?.();
+  };
+  const parser = new FastPassTagParser(input.hasTools, input.onVisibleDelta);
+  const promise: Promise<PrestartedPass1Result> = input.complete({
+    messages: buildPass1Messages(input.messages, { hasCurrentAttachments: input.hasCurrentAttachments }),
+    model: input.model,
+    tools: [],
+    stream: true,
+    variant: lowEffort,
+    signal: controller.signal,
+    replay: () => undefined,
+    onBytes: resetIdle,
+    teamExecution: shiftOrdinal(input.teamExecution, 0),
+    onDelta: (delta, kind) => {
+      if (kind === "assistant_text") parser.write(delta);
+    },
+  }).then(
+    (completion) => {
+      const parsed = parser.finish(completion.text);
+      return {
+        ok: true,
+        completion,
+        mode: parsed.mode,
+        text: parsed.text,
+        emittedVisible: parser.hasEmittedVisible,
+      };
+    },
+    (error) => ({
+      ok: false,
+      emittedVisible: parser.hasEmittedVisible,
+      error,
+    }),
+  ).finally(() => {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  });
+  return {
+    promise,
+    abort: () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      if (!controller.signal.aborted) {
+        controller.abort(new DOMException("Aborted", "AbortError"));
+      }
+    },
+  };
+}
+
 export function wrapCoordinatorAutoEffort(
   complete: (input: CompletionTransportInput) => Promise<Completion>,
   getContext: () => CoordinatorTurnContext | undefined,
@@ -265,38 +407,73 @@ export function wrapCoordinatorAutoEffort(
     }
 
     const hasTools = input.tools.length > 0;
-    const parser = new FastPassTagParser(
-      hasTools,
-      input.onDelta ? (chunk) => input.onDelta!(chunk, "assistant_text") : undefined,
-    );
-
     let pass1: Completion;
-    try {
-      pass1 = await complete({
-        ...input,
-        messages: buildPass1Messages(input.messages),
-        tools: [],
-        variant: lowEffort,
-        stream: input.stream,
-        teamExecution: shiftOrdinal(input.teamExecution, 0),
-        onDelta: (delta, kind) => {
-          if (kind === "assistant_text") parser.write(delta);
-        },
-      });
-    } catch (error) {
-      if (parser.hasEmittedVisible || input.signal.aborted || isAbortError(error) || error instanceof TeamModelRequestHeld) {
-        throw error;
+    let parsed: { mode: "direct" | "plan"; text: string };
+    let emittedVisible = false;
+
+    if (state.prestartedPass1) {
+      const prestarted = state.prestartedPass1;
+      state.prestartedPass1 = undefined;
+      const forwardAbort = () => prestarted.abort();
+      input.signal.addEventListener("abort", forwardAbort, { once: true });
+      if (input.signal.aborted) prestarted.abort();
+      let preResult: PrestartedPass1Result;
+      try {
+        preResult = await prestarted.promise;
+      } finally {
+        input.signal.removeEventListener("abort", forwardAbort);
       }
-      state.pass1Done = true;
-      if (input.teamExecution) state.ordinalOffset = 1;
-      return complete({
-        ...input,
-        ...(planning ? { variant: planning } : {}),
-        teamExecution: shiftOrdinal(input.teamExecution, state.ordinalOffset),
-      });
+      emittedVisible = preResult.emittedVisible;
+      // Mark openai-chat's outer retry guard as streamed without emitting a duplicate content.delta frame.
+      if (emittedVisible) input.onDelta?.("", "assistant_text");
+      if (!preResult.ok || !preResult.completion) {
+        const error = preResult.error ?? new Error("Fast pass failed");
+        if (emittedVisible || input.signal.aborted || isAbortError(error) || error instanceof TeamModelRequestHeld) {
+          throw error;
+        }
+        state.pass1Done = true;
+        if (input.teamExecution) state.ordinalOffset = 1;
+        return complete({
+          ...input,
+          ...(planning ? { variant: planning } : {}),
+          teamExecution: shiftOrdinal(input.teamExecution, state.ordinalOffset),
+        });
+      }
+      pass1 = preResult.completion;
+      parsed = { mode: preResult.mode ?? (hasTools ? "plan" : "direct"), text: preResult.text ?? "" };
+    } else {
+      const parser = new FastPassTagParser(
+        hasTools,
+        input.onDelta ? (chunk) => input.onDelta!(chunk, "assistant_text") : undefined,
+      );
+      try {
+        pass1 = await complete({
+          ...input,
+          messages: buildPass1Messages(input.messages),
+          tools: [],
+          variant: lowEffort,
+          stream: input.stream,
+          teamExecution: shiftOrdinal(input.teamExecution, 0),
+          onDelta: (delta, kind) => {
+            if (kind === "assistant_text") parser.write(delta);
+          },
+        });
+      } catch (error) {
+        if (parser.hasEmittedVisible || input.signal.aborted || isAbortError(error) || error instanceof TeamModelRequestHeld) {
+          throw error;
+        }
+        state.pass1Done = true;
+        if (input.teamExecution) state.ordinalOffset = 1;
+        return complete({
+          ...input,
+          ...(planning ? { variant: planning } : {}),
+          teamExecution: shiftOrdinal(input.teamExecution, state.ordinalOffset),
+        });
+      }
+      emittedVisible = parser.hasEmittedVisible;
+      parsed = parser.finish(pass1.text);
     }
 
-    const parsed = parser.finish(pass1.text);
     const strippedText = parsed.text;
     const directAnswer = (parsed.mode === "direct" || !hasTools) && (strippedText.trim().length > 0 || !hasTools);
     if (directAnswer) {
@@ -323,7 +500,7 @@ export function wrapCoordinatorAutoEffort(
               if (!chunk) return;
               if (!pass2TextEmitted) {
                 pass2TextEmitted = true;
-                if (parser.hasEmittedVisible && state.ackText) {
+                if (emittedVisible && state.ackText) {
                   input.onDelta!("\n\n", "assistant_text");
                 }
               }

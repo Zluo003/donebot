@@ -146,7 +146,7 @@ import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recal
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
 import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
-import { createSkillReview, turnToolSteps } from "./skill-review.ts";
+import { createSkillReview, turnToolSteps } from "./skill-review.ts"; import { createPostTurnSoftCompactor, maybeRollOverCoordinatorSession } from "./donebot/coordinator-session-rollover.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
@@ -5378,7 +5378,7 @@ const warmSummaries = createWarmSummaryHost({ store, instance: (id) => registry.
   fold: async ({ botId, threadId, instanceId }, idle) => { const bot = store.projectBotForTask(botId, threadId), model = store.taskByThread(botId, threadId)?.lastContextModel, instance = registry.get(instanceId), before = latestCompaction(store.activePath(threadId))?.id;
     if (bot && instance && model?.startsWith(`${instanceId}:`)) await compactConversation({ bot, threadId, generation: `idle:${randomUUID()}`, instance, model: model.slice(instanceId.length + 1), excludedIds: new Set(), manual: false, idle });
     return latestCompaction(store.activePath(threadId))?.id !== before; } });
-onThreadSeen((threadId) => warmSummaries.sawThread(threadId));
+onThreadSeen((threadId) => warmSummaries.sawThread(threadId)); const postTurnSoftCompactor = createPostTurnSoftCompactor({ store, enabled: () => cfg.context?.autoCompact !== false && process.env.DONEBOT_WARM_SUMMARY !== "0" && spendState(cfg, DATA_DIR)?.exceeded !== true, busy: (botId, threadId) => threadBusy(botId, threadId) || botHasActiveTurn(botId), awaitingTeammate: (threadId) => coordinator.awaitingTeammateThreads().has(threadId), compact: async ({ botId, threadId, instanceId, generation }, idle) => { const bot = store.projectBotForTask(botId, threadId), model = store.taskByThread(botId, threadId)?.lastContextModel, instance = registry.get(instanceId); if (bot && instance && model?.startsWith(`${instanceId}:`)) await compactConversation({ bot, threadId, generation, instance, model: model.slice(instanceId.length + 1), excludedIds: new Set(), manual: false, idle }); } });
 onConfigSaved((before, after) => {
   if (JSON.stringify(before.cacheKeepWarm ?? null) !== JSON.stringify(after.cacheKeepWarm ?? null)) setImmediate(() => cacheKeepWarm.refresh());
 });
@@ -5391,14 +5391,14 @@ bus.subscribe((event: RuntimeEvent) => {
       keepWarmContext.delete(event.threadId);
       const bot = keepWarmBotFor(event.threadId);
       if (bot && event.providerInstanceId) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId });
-      cacheKeepWarm.noteTurnStarted(event.threadId); warmSummaries.turnStarted(event.threadId);
+      cacheKeepWarm.noteTurnStarted(event.threadId); warmSummaries.turnStarted(event.threadId); postTurnSoftCompactor.noteTurnStarted(event.threadId);
     } else if (event.type === "turn.completed") {
       const target = keepWarmTargets.get(event.threadId);
       const contextTokens = keepWarmContext.get(event.threadId);
       keepWarmTargets.delete(event.threadId);
       keepWarmContext.delete(event.threadId);
       if (!target || routines?.runForThread(event.threadId)) return;
-      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens }); warmSummaries.turnCompleted(target, { ok: event.ok, contextTokens });
+      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens }); warmSummaries.turnCompleted(target, { ok: event.ok, contextTokens }); postTurnSoftCompactor.noteTurnCompleted(target, { ok: event.ok, contextTokens });
     }
   } catch (error) {
     console.warn(`cache keep-warm: ${(error as Error).message}`);
@@ -7886,8 +7886,8 @@ async function beginTurn(
       }
       await warmSummaries.beforeTurn(threadId, () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId));
       if (usesNativeImageInput && !opts?.compactOnly) turnImages.push(...await videoFramesWithin(turnImages.length, resolvedImages.videos));
-      await compactConversation({ bot, threadId, generation: dispatchClaimId, instance, model,
-        excludedIds: new Set([userMessage.id, ...(opts?.excludeMessageIds ?? [])]), manual: opts?.compactOnly === true });
+      const preTurnExcludedIds = new Set([userMessage.id, ...(opts?.excludeMessageIds ?? [])]); maybeRollOverCoordinatorSession({ bot, threadId, store, directContext, latestCompaction, personLine, excludedIds: preTurnExcludedIds, awaitingTeammate: coordinator.awaitingTeammateThreads().has(threadId) }); await compactConversation({ bot, threadId, generation: dispatchClaimId, instance, model,
+        excludedIds: preTurnExcludedIds, manual: opts?.compactOnly === true });
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during context setup");
       if (opts?.compactOnly) {
         clearDirectTurnDispatch(threadId, dispatchClaimId);
@@ -8546,7 +8546,7 @@ async function beginTurn(
         startupRecovery,
         text: withTurnClock(clock, withRecalled(recalled, attachmentsForBox(dispatchContext.turnText, cwd) + shareNote.text + devsReports.note(threadId, Boolean(integrations.agents)))),
         ...(recalled ? { recalled } : {}),
-        images: dispatchContext.images, ...(instance.driverKind === "donebot" ? { imageReferences: doneBotImageReferences(activeMessages, turnImages) } : {}),
+        images: dispatchContext.images, ...(instance.driverKind === "donebot" ? { imageReferences: doneBotImageReferences(activeMessages, turnImages, undefined, new Set(selection.representedIds)) } : {}),
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
         toolScope,
@@ -15804,7 +15804,7 @@ const gracefulShutdown = createGracefulShutdown({
       routines?.close(); void appTriggers.stop();
       calendarCalls?.stop(); botWaits.stop(); checkBacks.stop();
       memoryUpkeep.stop();
-      cacheKeepWarm.dispose(); warmSummaries.dispose();
+      cacheKeepWarm.dispose(); warmSummaries.dispose(); postTurnSoftCompactor.stop();
       skillReview.stop();
       webhookIngress?.server.close(); webhookIngress?.socketServer?.close();
       tunnelListener?.close(); void tailnetShare.close(); phoneRelay?.stop(); stopCloudHomeConnectedApps();

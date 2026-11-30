@@ -54,6 +54,11 @@ import {
   createMcpMarketAuthManager,
   type McpMarketAuthManager,
 } from "./mcp-market-auth.ts";
+import {
+  createCreativeMcpManager,
+  handleCreativeMcpMarketRoute,
+  type CreativeMcpManager,
+} from "./mcp-market-creative.ts";
 
 const SAFE_SLUG = /^[a-z][a-z0-9_-]{0,63}$/;
 const SAFE_SERVER_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -107,11 +112,16 @@ export interface DoneBotMcpMarketRouteDeps {
   detectOutboundIp?: () => Promise<string | undefined>;
   execPath?: string;
   authManager?: McpMarketAuthManager;
+  creativeManager?: CreativeMcpManager;
 }
 
 export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): RouteHandler {
   const client = createDoneBotMcpMarketClient(() => deps.gateway.collabCtx());
   const authManager = deps.authManager ?? createMcpMarketAuthManager();
+  const creativeManager = deps.creativeManager ?? createCreativeMcpManager({
+    dataDir: deps.dataDir,
+    tokenStore: authManager.tokenStore,
+  });
 
   const fetchCatalogMapBestEffort = async (bypassCache = false): Promise<{ map: Map<string, McpMarketItemSummary>; offline: boolean }> => {
     try {
@@ -175,6 +185,16 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
         );
         return json(res, 200, exchanged);
       }
+
+      const creativeHandled = await handleCreativeMcpMarketRoute(creativeManager, {
+        method,
+        reqPath,
+        url,
+        signal: reqAbort.signal,
+        readBody: (maxBytes) => readBody(req, maxBytes),
+        sendJson: (status, body) => { json(res, status, body); },
+      });
+      if (creativeHandled) return;
 
       if (method === "GET" && reqPath === "/api/donebot/mcp-market/items") {
         const params = new URLSearchParams();

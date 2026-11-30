@@ -1,4 +1,10 @@
 import type {
+  BlenderInstallAddonResponse,
+  CreativeLocalSlug,
+  DreaminaLoginStartRequest,
+  DreaminaLoginStartResponse,
+  DreaminaLoginStatusResponse,
+  LocalCreativeDetectResponse,
   McpMarketCategoriesResponse,
   McpMarketInstallRequest,
   McpMarketInstallResponse,
@@ -13,6 +19,11 @@ import type {
   McpMarketUninstallResponse,
   McpMarketUpdateRequest,
   McpMarketUpdateResponse,
+  McpOAuthManualExchangeRequest,
+  McpOAuthManualExchangeResponse,
+  McpOAuthStartRequest,
+  McpOAuthStartResponse,
+  McpOAuthStatusResponse,
   MijiaQrStartResponse,
   MijiaQrStatusResponse,
   QianchuanOAuthExchangeRequest,
@@ -124,6 +135,68 @@ export const mcpMarketApi = {
       method: "POST",
       body: JSON.stringify(payload),
       timeoutMs: 25_000,
+    });
+  },
+
+  startMcpOAuth(payload: McpOAuthStartRequest): Promise<McpOAuthStartResponse> {
+    return api<McpOAuthStartResponse>("/api/donebot/mcp-market/auth/oauth/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 25_000,
+    });
+  },
+
+  pollMcpOAuthStatus(sessionId: string): Promise<McpOAuthStatusResponse> {
+    return api<McpOAuthStatusResponse>(
+      `/api/donebot/mcp-market/auth/oauth/status?sessionId=${encodeURIComponent(sessionId)}`,
+      { timeoutMs: 12_000 },
+    );
+  },
+
+  exchangeMcpOAuthManual(
+    payload: McpOAuthManualExchangeRequest,
+  ): Promise<McpOAuthManualExchangeResponse> {
+    return api<McpOAuthManualExchangeResponse>("/api/donebot/mcp-market/auth/oauth/exchange", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 25_000,
+    });
+  },
+
+  detectLocalCreative(
+    slug: CreativeLocalSlug,
+    params: Record<string, string | undefined> = {},
+  ): Promise<LocalCreativeDetectResponse> {
+    const qs = new URLSearchParams({ slug });
+    for (const [key, val] of Object.entries(params)) {
+      if (val && val.trim()) qs.set(key, val.trim());
+    }
+    return api<LocalCreativeDetectResponse>(
+      `/api/donebot/mcp-market/setup/creative/detect?${qs.toString()}`,
+      { timeoutMs: 15_000 },
+    );
+  },
+
+  startDreaminaLogin(payload: DreaminaLoginStartRequest = {}): Promise<DreaminaLoginStartResponse> {
+    return api<DreaminaLoginStartResponse>("/api/donebot/mcp-market/auth/dreamina/login/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 25_000,
+    });
+  },
+
+  pollDreaminaLoginStatus(sessionId: string): Promise<DreaminaLoginStatusResponse> {
+    return api<DreaminaLoginStatusResponse>(
+      `/api/donebot/mcp-market/auth/dreamina/login/status?sessionId=${encodeURIComponent(sessionId)}`,
+      { timeoutMs: 12_000 },
+    );
+  },
+
+  installBlenderAddon(): Promise<BlenderInstallAddonResponse> {
+    return api<BlenderInstallAddonResponse>("/api/donebot/mcp-market/setup/blender/install-addon", {
+      method: "POST",
+      body: JSON.stringify({}),
+      timeoutMs: 15_000,
     });
   },
 };

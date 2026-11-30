@@ -36,7 +36,12 @@ export const BRIDGE_HEADERS_JSON_ENV = "MCP_BRIDGE_HEADERS_JSON";
 export const MCP_STATE_FILE_ENV = "MCP_STATE_FILE";
 export const MCP_STATE_KEY_ENV = "MCP_STATE_KEY";
 
-const STATEFUL_MANAGED_SLUGS = new Set(["qianchuan-ads", "mijia-smart-home"]);
+const STATEFUL_MANAGED_SLUGS = new Set([
+  "qianchuan-ads",
+  "mijia-smart-home",
+  "libtv-studio",
+  "tapnow-studio",
+]);
 
 export function needsEncryptedRuntimeState(slug: string): boolean {
   return STATEFUL_MANAGED_SLUGS.has(slug.trim().toLowerCase());

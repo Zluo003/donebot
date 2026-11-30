@@ -19,9 +19,15 @@ export function isEphemeralAuthTokenRef(value: string): boolean {
   return value.startsWith(TOKEN_PREFIX) && value.length > TOKEN_PREFIX.length + 8;
 }
 
+export type EphemeralTokenScope =
+  | "mijia"
+  | "qianchuan"
+  | "libtv-studio"
+  | "tapnow-studio";
+
 interface StoredEphemeralToken {
   value: string;
-  scope: "mijia" | "qianchuan";
+  scope: EphemeralTokenScope;
   expiresAt: number;
 }
 
@@ -45,7 +51,7 @@ export class EphemeralAuthTokenStore {
     }
   }
 
-  issue(scope: "mijia" | "qianchuan", value: string): string {
+  issue(scope: EphemeralTokenScope, value: string): string {
     this.prune();
     const ref = `${TOKEN_PREFIX}${randomUUID().replaceAll("-", "")}`;
     this.tokens.set(ref, { value, scope, expiresAt: this.now() + TOKEN_TTL_MS });

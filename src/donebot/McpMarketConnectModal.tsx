@@ -572,6 +572,7 @@ export function McpMarketConnectModal({
 
               <McpMarketAuthWidget
                 slug={item.slug}
+                modeId={activeMode?.id}
                 fields={fields}
                 savedSecretKeys={savedSecretKeys}
                 stagedServerName={stagedServerName}

@@ -330,3 +330,96 @@ export interface QianchuanOAuthExchangeResponse {
   accessTokenExpiresInSeconds?: number;
   refreshTokenExpiresInDays?: number;
 }
+
+export type McpOAuthProviderSlug = "libtv-studio" | "tapnow-studio";
+
+export interface McpOAuthStartRequest {
+  slug: McpOAuthProviderSlug;
+  /** 可选自定义官方 MCP 地址（如 TapNow .ai / .media 双区切换） */
+  mcpUrl?: string;
+}
+
+export interface McpOAuthStartResponse {
+  sessionId: string;
+  authUrl: string;
+  redirectUri: string;
+  mcpUrl: string;
+  expiresAt: number;
+}
+
+export interface McpOAuthStatusResponse {
+  status: "waiting" | "confirmed" | "expired" | "error";
+  /** 一次性内存凭据兑换码（包含 OAuth 2.1 access/refresh token 与 client_id，仅由服务端入库） */
+  tokenRef?: string;
+  expiresInSeconds?: number;
+  hasRefreshToken?: boolean;
+  scope?: string;
+  error?: string;
+}
+
+export interface McpOAuthManualExchangeRequest {
+  sessionId: string;
+  /** 浏览器跳转后的完整回调 URL（含 ?code=...&state=...）或裸授权码 */
+  callbackUrlOrCode: string;
+}
+
+export interface McpOAuthManualExchangeResponse {
+  ok: boolean;
+  tokenRef: string;
+  expiresInSeconds?: number;
+  hasRefreshToken?: boolean;
+  scope?: string;
+}
+
+export type CreativeLocalSlug =
+  | "dreamina-canvas"
+  | "jianying-draft"
+  | "davinci-resolve"
+  | "blender-3d";
+
+export interface LocalCreativeDetectResponse {
+  slug: CreativeLocalSlug;
+  platform: string;
+  available: boolean;
+  summary: string;
+  detail?: string;
+  path?: string;
+  version?: string;
+  loggedIn?: boolean;
+  accountSummary?: string;
+  portOpen?: boolean;
+  addonInstalled?: boolean;
+  detectedVersions?: string[];
+  extra?: Record<string, string | number | boolean>;
+}
+
+export interface DreaminaLoginStartRequest {
+  profile?: string;
+  region?: string;
+  cliPath?: string;
+  force?: boolean;
+}
+
+export interface DreaminaLoginStartResponse {
+  sessionId: string;
+  loginUrl?: string;
+  userCode?: string;
+  alreadyLoggedIn?: boolean;
+  accountSummary?: string;
+  expiresAt: number;
+}
+
+export interface DreaminaLoginStatusResponse {
+  status: "waiting" | "confirmed" | "expired" | "error";
+  accountSummary?: string;
+  error?: string;
+}
+
+export interface BlenderInstallAddonResponse {
+  ok: boolean;
+  installedPaths: string[];
+  fallbackPath?: string;
+  detectedVersions: string[];
+  addonFilename: string;
+  note: string;
+}

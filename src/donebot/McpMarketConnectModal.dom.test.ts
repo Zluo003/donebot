@@ -14,6 +14,13 @@ const fixture = vi.hoisted(() => ({
   startMijiaQr: vi.fn(),
   pollMijiaQrStatus: vi.fn(),
   exchangeQianchuanOAuth: vi.fn(),
+  startMcpOAuth: vi.fn(),
+  pollMcpOAuthStatus: vi.fn(),
+  exchangeMcpOAuthManual: vi.fn(),
+  detectLocalCreative: vi.fn(),
+  startDreaminaLogin: vi.fn(),
+  pollDreaminaLoginStatus: vi.fn(),
+  installBlenderAddon: vi.fn(),
   openExternalLink: vi.fn(),
   bots: [
     { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
@@ -49,6 +56,13 @@ vi.mock("./mcp-market-api", async (importOriginal) => {
       startMijiaQr: fixture.startMijiaQr,
       pollMijiaQrStatus: fixture.pollMijiaQrStatus,
       exchangeQianchuanOAuth: fixture.exchangeQianchuanOAuth,
+      startMcpOAuth: fixture.startMcpOAuth,
+      pollMcpOAuthStatus: fixture.pollMcpOAuthStatus,
+      exchangeMcpOAuthManual: fixture.exchangeMcpOAuthManual,
+      detectLocalCreative: fixture.detectLocalCreative,
+      startDreaminaLogin: fixture.startDreaminaLogin,
+      pollDreaminaLoginStatus: fixture.pollDreaminaLoginStatus,
+      installBlenderAddon: fixture.installBlenderAddon,
     },
   };
 });
@@ -625,5 +639,206 @@ describe("McpMarketConnectModal", () => {
 
     await act(async () => findButton("直播二店")!.click());
     expect(host.querySelector<HTMLInputElement>('input[name="QIANCHUAN_ADVERTISER_ID"]')!.value).toBe("176002");
+  });
+
+  it("renders LibTV OAuth 2.1 browser authorization widget and auto-fills tokenRef upon confirmation", async () => {
+    vi.useFakeTimers();
+    try {
+      const libtvDetail: McpMarketItemDetailResponse = {
+        item: {
+          ...MIAOSHOU_DETAIL.item,
+          id: "id-libtv",
+          slug: "libtv-studio",
+          name: "LibTV 无限画布",
+          icon_key: "libtv",
+          modes: [
+            {
+              id: "oauth-pkce",
+              label: "官方 OAuth 2.1 一键浏览器授权（推荐）",
+              recommended: true,
+              runtime_type: "managed_bundle",
+              fields: [
+                { key: "LIBTV_OAUTH_BUNDLE", label: "LibTV OAuth 授权凭据", required: true, secret: true, input_type: "password" },
+                { key: "LIBTV_MCP_URL", label: "LibTV 官方 MCP 地址", required: false, secret: false, default: "https://mcp.liblib.tv/mcp" },
+              ],
+            },
+            {
+              id: "access-key",
+              label: "Access Key 令牌模式",
+              runtime_type: "managed_bundle",
+              fields: [
+                { key: "LIBTV_ACCESS_KEY", label: "LibTV Access Key", required: true, secret: true, input_type: "password" },
+              ],
+            },
+          ],
+        },
+        installedInstances: [],
+      };
+
+      fixture.startMcpOAuth.mockResolvedValue({
+        sessionId: "oauth-libtv-1",
+        authUrl: "https://mcp.liblib.tv/authorize?client_id=abc",
+        redirectUri: "http://127.0.0.1:45678/oauth/callback",
+        mcpUrl: "https://mcp.liblib.tv/mcp",
+        expiresAt: Date.now() + 300_000,
+      });
+      fixture.pollMcpOAuthStatus.mockResolvedValue({
+        status: "confirmed",
+        tokenRef: "dmcp_tok_libtv_99887766",
+        hasRefreshToken: true,
+      });
+
+      await act(async () =>
+        root.render(
+          createElement(McpMarketConnectModal, {
+            slug: "libtv-studio",
+            initialDetail: libtvDetail,
+            onClose: vi.fn(),
+            onCompleted: vi.fn(),
+            onGoInstalled: vi.fn(),
+          }),
+        ),
+      );
+      await flush();
+
+      expect(host.textContent).toContain("LibTV 官方 OAuth 2.1 一键浏览器授权");
+      await act(async () => findButton("一键浏览器授权 LibTV")!.click());
+      await flush();
+
+      expect(fixture.startMcpOAuth).toHaveBeenCalledWith({
+        slug: "libtv-studio",
+        mcpUrl: "https://mcp.liblib.tv/mcp",
+      });
+      expect(fixture.openExternalLink).toHaveBeenCalledWith("https://mcp.liblib.tv/authorize?client_id=abc");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      await flush();
+
+      expect(host.querySelector<HTMLInputElement>('input[name="LIBTV_OAUTH_BUNDLE"]')!.value).toBe("dmcp_tok_libtv_99887766");
+      expect(host.textContent).toContain("自动续签");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders Blender 1-click addon installer and DaVinci Resolve unsafe script security banner", async () => {
+    fixture.detectLocalCreative.mockResolvedValueOnce({
+      slug: "blender-3d",
+      platform: "darwin",
+      available: true,
+      portOpen: false,
+      addonInstalled: false,
+      detectedVersions: ["5.2"],
+      summary: "已检测到本机 Blender 5.2，可一键安装插件",
+    }).mockResolvedValueOnce({
+      slug: "blender-3d",
+      platform: "darwin",
+      available: true,
+      portOpen: false,
+      addonInstalled: true,
+      detectedVersions: ["5.2"],
+      summary: "已检测到本机 Blender 5.2（已装 DoneBot Blender MCP 插件）",
+    });
+    fixture.installBlenderAddon.mockResolvedValue({
+      ok: true,
+      installedPaths: ["/Users/demo/Library/Application Support/Blender/5.2/scripts/addons/donebot_blender_mcp_addon.py"],
+      detectedVersions: ["5.2"],
+      addonFilename: "donebot_blender_mcp_addon.py",
+      note: "已将插件写入 Blender 5.2 插件目录。",
+    });
+
+    const blenderDetail: McpMarketItemDetailResponse = {
+      item: {
+        ...MIAOSHOU_DETAIL.item,
+        id: "id-blender",
+        slug: "blender-3d",
+        name: "Blender 3D",
+        icon_key: "blender",
+        modes: [
+          {
+            id: "local-socket",
+            label: "本机 Blender 插件直连",
+            recommended: true,
+            runtime_type: "managed_bundle",
+            fields: [
+              { key: "BLENDER_HOST", label: "Blender 监听地址", required: false, secret: false, default: "127.0.0.1" },
+              { key: "BLENDER_PORT", label: "Blender 监听端口", required: false, secret: false, default: "9876" },
+            ],
+          },
+        ],
+      },
+      installedInstances: [],
+    };
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "blender-3d",
+          initialDetail: blenderDetail,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    expect(host.textContent).toContain("已检测到本机 Blender 5.2");
+    await act(async () => findButton("一键安装 DoneBot 插件")!.click());
+    await flush();
+
+    expect(fixture.installBlenderAddon).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("donebot_blender_mcp_addon.py 已就绪");
+  });
+
+  it("renders DaVinci Resolve unsafe script security banner and local binary detection", async () => {
+    fixture.detectLocalCreative.mockResolvedValueOnce({
+      slug: "davinci-resolve",
+      platform: "darwin",
+      available: true,
+      path: "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Applications/ResolveMCP",
+      summary: "已检测到 DaVinci Resolve Studio 21.1+ 官方原生 ResolveMCP",
+    });
+
+    const davinciDetail: McpMarketItemDetailResponse = {
+      item: {
+        ...MIAOSHOU_DETAIL.item,
+        id: "id-davinci",
+        slug: "davinci-resolve",
+        name: "达芬奇 DaVinci Resolve 21+",
+        icon_key: "davinci",
+        modes: [
+          {
+            id: "official-resolve-mcp",
+            label: "达芬奇 Studio 21.1+ 官方原生 ResolveMCP",
+            recommended: true,
+            runtime_type: "managed_bundle",
+            fields: [
+              { key: "RESOLVE_MCP_PATH", label: "ResolveMCP 路径", required: false, secret: false },
+              { key: "RESOLVE_ALLOW_UNSAFE_SCRIPT", label: "是否允许高危系统脚本", required: false, secret: false, default: "false" },
+            ],
+          },
+        ],
+      },
+      installedInstances: [],
+    };
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "davinci-resolve",
+          initialDetail: davinciDetail,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    expect(host.textContent).toContain("run_script_unsafe");
+    expect(host.textContent).toContain("已检测到 DaVinci Resolve Studio 21.1+ 官方原生 ResolveMCP");
   });
 });

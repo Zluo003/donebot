@@ -5,6 +5,7 @@ import {
   Blocks,
   BookMarked,
   BookOpen,
+  Box,
   Briefcase,
   CalendarDays,
   ChefHat,
@@ -12,6 +13,7 @@ import {
   Coffee,
   Database,
   FileText,
+  Film,
   Flame,
   FolderOpen,
   GitBranch,
@@ -24,15 +26,19 @@ import {
   Megaphone,
   MessageSquare,
   Package,
+  Palette,
   PieChart,
   Plane,
+  Scissors,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   TrainFront,
   TrendingUp,
   Video,
+  Wand2,
   Webhook,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -75,6 +81,13 @@ type GlyphKind =
   | "academic"
   | "echarts"
   | "github"
+  | "dreamina"
+  | "libtv"
+  | "tapnow"
+  | "jianying"
+  | "davinci"
+  | "blender"
+  | "creative"
   | "travel"
   | "office"
   | "ecommerce"
@@ -119,6 +132,13 @@ function resolveTheme(iconKey?: string, slug?: string): IconTheme {
   if (key.includes("academic") || key.includes("paper")) return { tone: "accent", glyph: "academic" };
   if (key.includes("echarts") || key.includes("chart")) return { tone: "warning", glyph: "echarts" };
   if (key.includes("github")) return { tone: "neutral", glyph: "github" };
+  if (key.includes("dreamina")) return { tone: "accent", glyph: "dreamina" };
+  if (key.includes("libtv")) return { tone: "danger", glyph: "libtv" };
+  if (key.includes("tapnow")) return { tone: "accent", glyph: "tapnow" };
+  if (key.includes("jianying") || key.includes("capcut")) return { tone: "neutral", glyph: "jianying" };
+  if (key.includes("davinci") || key.includes("resolve")) return { tone: "danger", glyph: "davinci" };
+  if (key.includes("blender")) return { tone: "warning", glyph: "blender" };
+  if (key.includes("creative") || key.includes("palette")) return { tone: "accent", glyph: "creative" };
 
   if (key.includes("travel") || key.includes("map")) return { tone: "accent", glyph: "travel" };
   if (key.includes("office")) return { tone: "accent", glyph: "office" };
@@ -189,6 +209,20 @@ function Glyph({ kind, size }: { kind: GlyphKind; size: number }) {
       return <PieChart size={size} aria-hidden="true" />;
     case "github":
       return <GitBranch size={size} aria-hidden="true" />;
+    case "dreamina":
+      return <Wand2 size={size} aria-hidden="true" />;
+    case "libtv":
+      return <Film size={size} aria-hidden="true" />;
+    case "tapnow":
+      return <Sparkles size={size} aria-hidden="true" />;
+    case "jianying":
+      return <Scissors size={size} aria-hidden="true" />;
+    case "davinci":
+      return <SlidersHorizontal size={size} aria-hidden="true" />;
+    case "blender":
+      return <Box size={size} aria-hidden="true" />;
+    case "creative":
+      return <Palette size={size} aria-hidden="true" />;
     case "office":
       return <Briefcase size={size} aria-hidden="true" />;
     case "life":

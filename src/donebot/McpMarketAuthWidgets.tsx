@@ -13,6 +13,12 @@ import type { QianchuanAdvertiserSummary } from "../../shared/donebot-mcp-market
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { mcpMarketApi } from "./mcp-market-api";
+import {
+  BlenderAddonSetupWidget,
+  DreaminaCliSetupWidget,
+  LocalCreativeDetectWidget,
+  McpOAuthPkceWidget,
+} from "./McpMarketCreativeWidgets";
 
 export const EPHEMERAL_TOKEN_PREFIX = "dmcp_tok_";
 const DEFAULT_QIANCHUAN_REDIRECT_URI = "https://donebot.cn/oauth/callback";
@@ -403,12 +409,14 @@ function QianchuanOAuthWidget({
 
 export function McpMarketAuthWidget({
   slug,
+  modeId,
   fields,
   savedSecretKeys,
   stagedServerName,
   onFieldChange,
 }: {
   slug: string;
+  modeId?: string;
   fields: Record<string, string>;
   savedSecretKeys: ReadonlySet<string>;
   stagedServerName?: string | null;
@@ -434,6 +442,63 @@ export function McpMarketAuthWidget({
         currentTokenValue={fields.QIANCHUAN_TOKEN_BUNDLE ?? ""}
         onTokenExchanged={(ref) => onFieldChange("QIANCHUAN_TOKEN_BUNDLE", ref)}
         onSelectAdvertiser={(id) => onFieldChange("QIANCHUAN_ADVERTISER_ID", id)}
+      />
+    );
+  }
+  if (slug === "libtv-studio" && modeId !== "access-key") {
+    return (
+      <McpOAuthPkceWidget
+        slug="libtv-studio"
+        label="LibTV"
+        mcpUrl={fields.LIBTV_MCP_URL ?? ""}
+        hasSavedAuth={savedSecretKeys.has("LIBTV_OAUTH_BUNDLE")}
+        currentValue={fields.LIBTV_OAUTH_BUNDLE ?? ""}
+        onAuthorized={(ref) => onFieldChange("LIBTV_OAUTH_BUNDLE", ref)}
+      />
+    );
+  }
+  if (slug === "tapnow-studio") {
+    return (
+      <McpOAuthPkceWidget
+        slug="tapnow-studio"
+        label={modeId === "tapnow-media-oauth" ? "TapNow Media" : "TapNow"}
+        mcpUrl={fields.TAPNOW_MCP_URL ?? ""}
+        hasSavedAuth={savedSecretKeys.has("TAPNOW_OAUTH_BUNDLE")}
+        currentValue={fields.TAPNOW_OAUTH_BUNDLE ?? ""}
+        onAuthorized={(ref) => onFieldChange("TAPNOW_OAUTH_BUNDLE", ref)}
+      />
+    );
+  }
+  if (slug === "dreamina-canvas") {
+    return (
+      <DreaminaCliSetupWidget
+        profile={fields.DREAMINA_PROFILE ?? "default"}
+        region={fields.DREAMINA_REGION ?? "cn"}
+        cliPath={fields.DREAMINA_CLI_PATH ?? ""}
+      />
+    );
+  }
+  if (slug === "blender-3d") {
+    return (
+      <BlenderAddonSetupWidget
+        host={fields.BLENDER_HOST ?? "127.0.0.1"}
+        port={fields.BLENDER_PORT ?? "9876"}
+      />
+    );
+  }
+  if (slug === "davinci-resolve") {
+    return (
+      <LocalCreativeDetectWidget
+        slug="davinci-resolve"
+        queryParams={{ resolvePath: fields.RESOLVE_MCP_PATH }}
+      />
+    );
+  }
+  if (slug === "jianying-draft") {
+    return (
+      <LocalCreativeDetectWidget
+        slug="jianying-draft"
+        queryParams={{ draftRoot: fields.JIANYING_DRAFT_ROOT, edition: fields.JIANYING_EDITION }}
       />
     );
   }

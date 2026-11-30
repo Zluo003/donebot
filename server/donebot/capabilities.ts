@@ -280,6 +280,30 @@ export function nativeModel(id: string): NativeModel | undefined {
   return model ? structuredClone(model) : undefined;
 }
 
+const LOWEST_REASONING_ORDER = ["none", "disabled", "low", "LOW"] as const;
+const PLANNING_REASONING_ORDER = ["high", "HIGH", "enabled", "medium", "MEDIUM"] as const;
+
+export function resolveDoneBotReasoningVariant(modelId: string, requested: string | undefined): { field: string; value: string } | undefined {
+  const needle = requested?.trim().toLowerCase();
+  if (!needle) return undefined;
+  const reasoning = Object.hasOwn(MODELS, modelId) ? MODELS[modelId]?.reasoning : undefined;
+  if (!reasoning?.levels?.length) return undefined;
+  const canonical = reasoning.levels.find(level => level.toLowerCase() === needle);
+  return canonical ? { field: reasoning.field, value: canonical } : undefined;
+}
+
+export function lowestDoneBotReasoningEffort(modelId: string): string | undefined {
+  const levels = Object.hasOwn(MODELS, modelId) ? MODELS[modelId]?.reasoning?.levels : undefined;
+  if (!levels?.length) return undefined;
+  return LOWEST_REASONING_ORDER.find(candidate => levels.includes(candidate));
+}
+
+export function planningDoneBotReasoningEffort(modelId: string): string | undefined {
+  const levels = Object.hasOwn(MODELS, modelId) ? MODELS[modelId]?.reasoning?.levels : undefined;
+  if (!levels?.length) return undefined;
+  return PLANNING_REASONING_ORDER.find(candidate => levels.includes(candidate));
+}
+
 const record = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const strings = (value: unknown): string[] | undefined => Array.isArray(value) && value.every(item => typeof item === "string") ? value : undefined;
 const protocolInterfaces = { messages: "anthropic.messages", gemini: "gemini.generate_content", responses: "openai.responses", chat: "openai.chat_completions" } as const;

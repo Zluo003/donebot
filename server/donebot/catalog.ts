@@ -27,7 +27,8 @@ export function doneBotTextModels(catalog: DoneBotCatalog | null): ModelCatalog 
     if (!textModelProtocol(model, native)) return [];
     const window = model.capabilities?.context_window_tokens;
     const contextWindow = typeof window === "number" && Number.isSafeInteger(window) && window > 0 ? window : native?.contextWindow;
-    return [{ id: model.id, label: model.display_name || model.id, ...(contextWindow ? { contextWindow } : {}) }];
+    const variants = native?.reasoning?.levels?.length ? native.reasoning.levels.map(id => ({ id, label: id })) : undefined;
+    return [{ id: model.id, label: model.display_name || model.id, ...(contextWindow ? { contextWindow } : {}), ...(variants ? { variants } : {}) }];
   });
   return { default: options.find(model => model.id === catalog?.defaults.text)?.id ?? options[0]?.id ?? "", options };
 }

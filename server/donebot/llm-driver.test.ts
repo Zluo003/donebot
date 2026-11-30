@@ -387,4 +387,188 @@ describe("DoneBot driver using the existing platform tool loop", () => {
     expect(fx.request).not.toHaveBeenCalled();
     expect(await fx.instance.snapshot()).toMatchObject({ state: "unavailable" });
   });
+
+  it("maps native reasoning variants across all 4 DoneBot protocols and keeps unregistered models unchanged", async () => {
+    const cases: Array<{
+      model: string;
+      protocol: DoneBotLlmProtocol;
+      variant: string;
+      assertBody: (body: Record<string, unknown>) => void;
+    }> = [
+      {
+        model: "claude-fable-5-2",
+        protocol: "messages",
+        variant: "LOW",
+        assertBody: (body) => {
+          expect(body.output_config).toEqual({ effort: "low" });
+          expect(body).not.toHaveProperty("thinking");
+        },
+      },
+      {
+        model: "gemini-4-carbon",
+        protocol: "gemini",
+        variant: "high",
+        assertBody: (body) => {
+          expect(body.generationConfig).toEqual({ thinkingConfig: { thinkingLevel: "HIGH" } });
+        },
+      },
+      {
+        model: "gpt-6.1-terra",
+        protocol: "responses",
+        variant: "none",
+        assertBody: (body) => {
+          expect(body.reasoning).toEqual({ effort: "none" });
+        },
+      },
+      {
+        model: "gpt-6.2-astra",
+        protocol: "responses",
+        variant: "HIGH",
+        assertBody: (body) => {
+          expect(body.reasoning).toEqual({ effort: "high" });
+        },
+      },
+      {
+        model: "glm-5.3-flash",
+        protocol: "chat",
+        variant: "low",
+        assertBody: (body) => {
+          expect(body.reasoning_effort).toBe("low");
+          expect(body).not.toHaveProperty("thinking");
+        },
+      },
+      {
+        model: "deepseek-flash",
+        protocol: "chat",
+        variant: "DISABLED",
+        assertBody: (body) => {
+          expect(body.thinking).toEqual({ type: "disabled" });
+          expect(body).not.toHaveProperty("reasoning_effort");
+        },
+      },
+      {
+        model: "fixture",
+        protocol: "messages",
+        variant: "high",
+        assertBody: (body) => {
+          expect(body).not.toHaveProperty("output_config");
+          expect(body).not.toHaveProperty("thinking");
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      const cwd = await mkdtemp(join(tmpdir(), "donebot-variant-"));
+      directories.push(cwd);
+      const bodies: Record<string, unknown>[] = [];
+      const request = vi.fn(async (_path: string, init: RequestInit) => {
+        bodies.push(JSON.parse(init.body as string));
+        return reply(testCase.protocol, false);
+      });
+      const driver = createDoneBotLlmDriver({
+        imageCacheDir: join(cwd, "cache"),
+        toolUse: () => false,
+        request,
+        models: () => ({ default: testCase.model, options: [{ id: testCase.model, label: testCase.model }] }),
+        protocol: () => testCase.protocol,
+        authenticated: () => true,
+      });
+      const instance = await driver.create({ instanceId: "donebot-variant", displayName: "Variant", environment: {}, enabled: true, config: {} });
+      instances.push(instance);
+      const events: RuntimeEvent[] = [];
+      instance.adapter.onEvent((event) => events.push(event));
+      await instance.adapter.sendTurn({ threadId: "t-var", text: "Hello", cwd, approvalMode: "full", model: testCase.model, variant: testCase.variant });
+      await vi.waitFor(() => expect(events.some((one) => one.type === "turn.completed")).toBe(true), { timeout: 10_000 });
+      expect(bodies).toHaveLength(1);
+      testCase.assertBody(bodies[0]!);
+    }
+  });
+
+  it("runs 2-stage auto effort for user-direct system coordinator turns without affecting generateText or other bots", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "donebot-auto-effort-"));
+    directories.push(cwd);
+    const bodies: Record<string, unknown>[] = [];
+    const request = vi.fn(async (_path: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      bodies.push(body);
+      const args = { path: "receipt.txt", text: "coord ok" };
+      if (bodies.length === 1) {
+        return stream([
+          { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+          { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "<<PL" } },
+          { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "AN>>收到老板，马上处理。" } },
+          { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 10 } },
+          { type: "message_stop" },
+        ]);
+      }
+      if (bodies.length === 2) {
+        return json({
+          content: [
+            { type: "thinking", thinking: "plan", signature: "coord-sig" },
+            { type: "tool_use", id: "call-coord", name: "workspace_write", input: args },
+          ],
+          stop_reason: "tool_use",
+          usage: { input_tokens: 80, output_tokens: 20 },
+        });
+      }
+      return json({
+        content: [{ type: "text", text: "已处理完成。" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 120, output_tokens: 15 },
+      });
+    });
+
+    const driver = createDoneBotLlmDriver({
+      imageCacheDir: join(cwd, "cache"),
+      toolUse: () => true,
+      request,
+      models: () => ({ default: "claude-fable-5-2", options: [{ id: "claude-fable-5-2", label: "Claude Fable 5.2" }] }),
+      protocol: () => "messages",
+      authenticated: () => true,
+      coordinatorContext: (botId, threadId) => (botId === "chief" ? { role: threadId === "t-auto" ? "automated-coordinator" : "user-direct" } : undefined),
+    });
+    const instance = await driver.create({ instanceId: "donebot-coord", displayName: "DoneBot", environment: {}, enabled: true, config: {} });
+    instances.push(instance);
+    const events: RuntimeEvent[] = [];
+    instance.adapter.onEvent((event) => events.push(event));
+
+    await instance.adapter.sendTurn({
+      botId: "chief",
+      threadId: "t-direct",
+      text: "写个回执文件",
+      cwd,
+      approvalMode: "full",
+      toolScope: { allow: ["native:workspace_write"] },
+    });
+    await vi.waitFor(() => expect(events.some((one) => one.type === "turn.completed" && one.threadId === "t-direct")).toBe(true), { timeout: 10_000 });
+
+    expect(bodies).toHaveLength(3);
+    expect(bodies[0]!.output_config).toEqual({ effort: "low" });
+    expect(bodies[0]!).not.toHaveProperty("tools");
+    expect(bodies[1]!.output_config).toEqual({ effort: "high" });
+    expect(rows(bodies[1]!.tools).length).toBeGreaterThan(0);
+    expect(bodies[2]!.output_config).toEqual({ effort: "high" });
+    expect(JSON.stringify(rows(bodies[2]!.messages).slice(0, rows(bodies[1]!.messages).length))).toBe(JSON.stringify(rows(bodies[1]!.messages)));
+    expect(await readFile(join(cwd, "receipt.txt"), "utf8")).toBe("coord ok");
+
+    const helperOut = await instance.generateText!("Generate a title");
+    expect(helperOut).toBe("已处理完成。");
+    expect(bodies).toHaveLength(4);
+    expect(bodies[3]!).not.toHaveProperty("output_config");
+
+    await Promise.all([
+      instance.adapter.sendTurn({ botId: "chief", threadId: "t-auto", text: "汇总下属进度", cwd, approvalMode: "full" }),
+      instance.adapter.sendTurn({ botId: "specialist", threadId: "t-spec", text: "普通专员任务", cwd, approvalMode: "full" }),
+    ]);
+    await vi.waitFor(() => {
+      expect(events.some((one) => one.type === "turn.completed" && one.threadId === "t-auto")).toBe(true);
+      expect(events.some((one) => one.type === "turn.completed" && one.threadId === "t-spec")).toBe(true);
+    }, { timeout: 10_000 });
+    expect(bodies).toHaveLength(6);
+    const tailBodies = bodies.slice(4);
+    const autoBody = tailBodies.find(b => JSON.stringify(b.messages).includes("汇总下属进度"));
+    const specBody = tailBodies.find(b => JSON.stringify(b.messages).includes("普通专员任务"));
+    expect(autoBody?.output_config).toEqual({ effort: "high" });
+    expect(specBody).not.toHaveProperty("output_config");
+  });
 });

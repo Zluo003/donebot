@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FAKE_DONEBOT_CATALOG } from "../testing/fake-donebot-gateway.ts";
 import { modelCapabilities } from "./capabilities.ts";
-import { doneBotMediaModel, doneBotModelCapabilities, mediaModelSummary } from "./catalog.ts";
+import { doneBotMediaModel, doneBotModelCapabilities, doneBotTextModels, mediaModelSummary } from "./catalog.ts";
 
 describe("DoneBot media discovery and wrong-model recovery", () => {
   it("returns all model choices in a compact catalog with explicit effective availability", () => {
@@ -60,5 +60,35 @@ describe("DoneBot media discovery and wrong-model recovery", () => {
     expect(() => doneBotMediaModel(catalog, "gpt-image-2.5-flare", "image")).toThrow("No verified image model is currently available in this account");
     expect(() => doneBotMediaModel(null, "unknown", "video")).toThrow("No verified video model");
     expect(doneBotMediaModel(FAKE_DONEBOT_CATALOG, "gpt-image-2.5-flare", "image").id).toBe("gpt-image-2.5-flare");
+  });
+
+  it("exposes native reasoning levels as model variants on registered text models only", () => {
+    const catalog = {
+      ...FAKE_DONEBOT_CATALOG,
+      models: [
+        ...FAKE_DONEBOT_CATALOG.models,
+        { id: "claude-fable-5-2", display_name: "Claude Fable 5.2", media_types: ["text" as const], platforms: [], interfaces: ["anthropic.messages"] },
+        { id: "deepseek-flash", display_name: "DeepSeek Flash", media_types: ["text" as const], platforms: [], interfaces: ["openai.chat_completions"] },
+        { id: "gateway-public-text", display_name: "Public Text", media_types: ["text" as const], platforms: [], interfaces: ["openai.responses"] },
+      ],
+    };
+    const options = doneBotTextModels(catalog).options;
+    expect(options.find(m => m.id === "gemini-4-argon")?.variants).toEqual([
+      { id: "LOW", label: "LOW" },
+      { id: "MEDIUM", label: "MEDIUM" },
+      { id: "HIGH", label: "HIGH" },
+    ]);
+    expect(options.find(m => m.id === "claude-fable-5-2")?.variants).toEqual([
+      { id: "low", label: "low" },
+      { id: "medium", label: "medium" },
+      { id: "high", label: "high" },
+      { id: "xhigh", label: "xhigh" },
+      { id: "max", label: "max" },
+    ]);
+    expect(options.find(m => m.id === "deepseek-flash")?.variants).toEqual([
+      { id: "enabled", label: "enabled" },
+      { id: "disabled", label: "disabled" },
+    ]);
+    expect(options.find(m => m.id === "gateway-public-text")).not.toHaveProperty("variants");
   });
 });

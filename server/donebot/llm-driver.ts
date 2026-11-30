@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
@@ -8,6 +9,12 @@ import { guideDoneBotMedia } from "./media-guidance.ts";
 import { createWorkspaceTools } from "./workspace-tools.ts";
 import { createDoneBotImageContext } from "./image-context.ts";
 import { currentMarketBotId, runWithMarketBot } from "./market-installs.ts";
+import {
+  createCoordinatorTurnState,
+  wrapCoordinatorAutoEffort,
+  type CoordinatorTurnContext,
+  type CoordinatorTurnState,
+} from "./coordinator-auto-effort.ts";
 
 const MEDIA_CAPABILITY_TOOL = "mcp:agents:media_model_capabilities";
 const MEDIA_GENERATION_TOOLS = ["generate_image", "generate_video", "generate_audio"] as const;
@@ -31,6 +38,7 @@ export interface DoneBotLlmDependencies {
   mediaPreferences?(): DoneBotMediaPreferences;
   toolUse?(model: string): boolean;
   goalContext?(botId: string): string | undefined;
+  coordinatorContext?(botId: string, threadId: string): CoordinatorTurnContext | undefined;
   turnLimits?(): DoneBotTurnLimits;
 }
 
@@ -43,10 +51,15 @@ export function createDoneBotLlmDriver(deps: DoneBotLlmDependencies): ProviderDr
     defaultConfig: () => ({}),
     async create(input) {
       const contexts = new WeakMap<SendTurnInput, ReturnType<typeof createDoneBotImageContext>>();
-      const complete = createDoneBotCompletion(deps.request, model => {
+      const coordinatorTurnStorage = new AsyncLocalStorage<{ context: CoordinatorTurnContext; state: CoordinatorTurnState } | undefined>();
+      const rawComplete = createDoneBotCompletion(deps.request, model => {
         if (!deps.authenticated()) throw new Error("Sign in to DoneBot to use models");
         if (!deps.models().options.some(one => one.id === model)) throw new Error("This model is not available to your DoneBot account");
         return deps.protocol(model);
+      });
+      const complete = wrapCoordinatorAutoEffort(rawComplete, () => {
+        const active = coordinatorTurnStorage.getStore();
+        return active ? { ...active.context, state: active.state } : undefined;
       });
       const runtime = createOpenAIChatRuntime({ input, driverKind: "donebot", apiKey: "", apiUrl: "https://donebot.cn/v1", authenticated: deps.authenticated,
         models: deps.models, completionTransport: turn => {
@@ -80,9 +93,17 @@ export function createDoneBotLlmDriver(deps: DoneBotLlmDependencies): ProviderDr
         reasoning: true, billing: "metered", includeUsageInCompleted: true,
         nativeLog: { source: "donebot.native", outgoing: (_turn, messages, model, tools) => ({ model, messageCount: messages.length, tools: tools.map(({ function: fn }) => fn.name) }), incoming: ({ text, reasoning, usage }) => ({ textLength: text.length, reasoningLength: reasoning.length, usage }) },
       });
-      return { ...runtime, get models() { return runtime.models; }, adapter: { ...runtime.adapter,
-        sendTurn: turn => runWithMarketBot(turn.botId, () => runtime.adapter.sendTurn({ ...turn, toolScope: doneBotMediaToolScope(turn.toolScope) })),
-      } };
+      return { ...runtime, get models() { return runtime.models; },
+        ...(runtime.generateText ? {
+          generateText: (prompt, options) => coordinatorTurnStorage.run(undefined, () => runtime.generateText!(prompt, options)),
+        } : {}),
+        adapter: { ...runtime.adapter,
+          sendTurn: turn => {
+            const context = turn.botId ? deps.coordinatorContext?.(turn.botId, turn.threadId) : undefined;
+            const run = () => runWithMarketBot(turn.botId, () => runtime.adapter.sendTurn({ ...turn, toolScope: doneBotMediaToolScope(turn.toolScope) }));
+            return coordinatorTurnStorage.run(context ? { context, state: createCoordinatorTurnState() } : undefined, run);
+          },
+        } };
     },
   };
 }

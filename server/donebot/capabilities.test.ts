@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { DoneBotCatalog, DoneBotGatewayModel, DoneBotModelKind } from "../../shared/donebot.ts";
 import { doneBotMediaModel, doneBotProtocol, doneBotTextModels } from "./catalog.ts";
-import { modelCapabilities, nativeModel, validateMediaParameters } from "./capabilities.ts";
+import {
+  lowestDoneBotReasoningEffort,
+  modelCapabilities,
+  nativeModel,
+  planningDoneBotReasoningEffort,
+  resolveDoneBotReasoningVariant,
+  validateMediaParameters,
+} from "./capabilities.ts";
 import { mediaModelSchema } from "./media-model-schema.ts";
 
 const textModels = [
@@ -115,7 +122,12 @@ describe("DoneBot local model registration", () => {
       client: { implemented: true, input: ["text", "image"], operations: ["conversation", "tool_calling"], reasoningOverride: false, textAudioVideoInput: false },
       availability: { locallyVerified: true, usable: true },
     });
-    expect(doneBotTextModels(catalog([entry])).options).toEqual([{ id: "glm-5.3-flash", label: "glm-5.3-flash", contextWindow: 1_000_000 }]);
+    expect(doneBotTextModels(catalog([entry])).options).toEqual([{
+      id: "glm-5.3-flash",
+      label: "glm-5.3-flash",
+      contextWindow: 1_000_000,
+      variants: [{ id: "low", label: "low" }, { id: "high", label: "high" }, { id: "max", label: "max" }],
+    }]);
     expect(doneBotProtocol(entry.id, catalog([{ ...entry, interfaces: ["openai.responses"] }]))).toBe("responses");
     expect(doneBotTextModels(catalog([{ ...entry, interfaces: ["unsupported"] }])).options).toEqual([]);
   });
@@ -126,6 +138,35 @@ describe("DoneBot local model registration", () => {
     expect(nativeModel("gpt-6-astra")!.reasoning).not.toHaveProperty("default");
     expect(nativeModel("gpt-6.1-terra")!.reasoning!.levels).toContain("none");
     expect(nativeModel("gpt-6.1-sol")!.reasoning!.levels).not.toContain("none");
+  });
+
+  it("resolves native reasoning variants case-insensitively and picks lowest/planning levels per model", () => {
+    expect(resolveDoneBotReasoningVariant("claude-fable-5-2", "HIGH")).toEqual({ field: "output_config.effort", value: "high" });
+    expect(resolveDoneBotReasoningVariant("gemini-4-carbon", "low")).toEqual({ field: "generationConfig.thinkingConfig.thinkingLevel", value: "LOW" });
+    expect(resolveDoneBotReasoningVariant("gemini-4-hydrogen", "xhigh")).toEqual({ field: "generationConfig.thinkingConfig.thinkingLevel", value: "XHIGH" });
+    expect(resolveDoneBotReasoningVariant("gpt-6.1-terra", "NONE")).toEqual({ field: "reasoning.effort", value: "none" });
+    expect(resolveDoneBotReasoningVariant("gpt-6.1-sol", "none")).toBeUndefined();
+    expect(resolveDoneBotReasoningVariant("glm-5.3-flash", "MAX")).toEqual({ field: "reasoning_effort", value: "max" });
+    expect(resolveDoneBotReasoningVariant("deepseek-flash", "DISABLED")).toEqual({ field: "thinking.type", value: "disabled" });
+    expect(resolveDoneBotReasoningVariant("claude-fable-5-2", undefined)).toBeUndefined();
+    expect(resolveDoneBotReasoningVariant("claude-fable-5-2", "   ")).toBeUndefined();
+    for (const unknown of ["fixture", "unknown-model", "__proto__", "toString"]) {
+      expect(resolveDoneBotReasoningVariant(unknown, "high")).toBeUndefined();
+      expect(lowestDoneBotReasoningEffort(unknown)).toBeUndefined();
+      expect(planningDoneBotReasoningEffort(unknown)).toBeUndefined();
+    }
+    expect(lowestDoneBotReasoningEffort("gpt-6.1-terra")).toBe("none");
+    expect(lowestDoneBotReasoningEffort("deepseek-flash")).toBe("disabled");
+    expect(lowestDoneBotReasoningEffort("claude-fable-5-2")).toBe("low");
+    expect(lowestDoneBotReasoningEffort("gpt-6.2-astra")).toBe("low");
+    expect(lowestDoneBotReasoningEffort("glm-5.3-flash")).toBe("low");
+    expect(lowestDoneBotReasoningEffort("gemini-4-carbon")).toBe("LOW");
+
+    expect(planningDoneBotReasoningEffort("claude-fable-5-2")).toBe("high");
+    expect(planningDoneBotReasoningEffort("gpt-6.1-terra")).toBe("high");
+    expect(planningDoneBotReasoningEffort("glm-5.3-flash")).toBe("high");
+    expect(planningDoneBotReasoningEffort("gemini-4-carbon")).toBe("HIGH");
+    expect(planningDoneBotReasoningEffort("deepseek-flash")).toBe("enabled");
   });
 
   it("separates Gemini long decoding from one streaming request and current client support", () => {

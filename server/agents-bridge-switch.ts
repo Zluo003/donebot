@@ -44,6 +44,10 @@ function runsLocalModel(bot: { modelSelection?: { model?: unknown } } | null | u
   return engine?.driverKind === "openai-compat" && typeof url === "string" && onThisNetwork(url);
 }
 
+function runsDoneBotEngine(engine: BridgeEngine | null | undefined): boolean {
+  return engine?.driverKind === "donebot";
+}
+
 /** The engine a turn runs on, as far as the decision reads it. */
 export interface BridgeEngine {
   driverKind: string;
@@ -80,7 +84,7 @@ export interface EngineHost {
   managedPolicyFiles: readonly string[];
 }
 
-const CHAT_RUNTIME_DRIVERS: ReadonlySet<string> = new Set(["cerebras", "greenference", "modelgo", "grok", "groq", "meta", "minimax", "mistral", "openai-compat"]);
+const CHAT_RUNTIME_DRIVERS: ReadonlySet<string> = new Set(["cerebras", "donebot", "greenference", "modelgo", "grok", "groq", "meta", "minimax", "mistral", "openai-compat"]);
 
 /** Whether text may name the agents server: it contains `mcp__agents` (a server merely starting so counts
  * too) or `mcp__` then a wildcard. Security: plain substring tests; no pattern is ever built from config text. */
@@ -282,7 +286,10 @@ export function agentsToolBridgeRefusal(
   host?: EngineHost,
 ): string | null {
   try {
-    if (!agentsToolBridgeEnabled(cfg, env) && (env[TOOL_BRIDGE_ENV] === "0" || !runsLocalModel(bot, engine))) return "the switch is off";
+    const autoOn =
+      env[TOOL_BRIDGE_ENV] !== "0" &&
+      (runsLocalModel(bot, engine) || (runsDoneBotEngine(engine) && cfg.features?.agentsToolBridge !== false));
+    if (!agentsToolBridgeEnabled(cfg, env) && !autoOn) return "the switch is off";
     // Security: selection gates match the name in the call, so any selection, even one that permits
     // everything or cannot be read, means no bridge.
     const selection = bot ? parseToolScope(bot.toolScope) : undefined;

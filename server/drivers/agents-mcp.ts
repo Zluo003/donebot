@@ -2,6 +2,7 @@
 // harness sets for it (see agents-proxy.ts): the stdio proxy an engine starts and the HTTP endpoint an engine reaches
 // both answer through it.
 import { resolveAgentsCall } from "../../shared/agents-tool-names.ts";
+import { DONEBOT_MEDIA_TOOL_NAMES } from "../donebot/media-tools.ts";
 import { TOOL_BRIDGE_ENV, createToolBridge } from "./agents-bridge.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { callTool, capResult, toolCallContextFromEnv } from "./agents-call.ts";
@@ -9,10 +10,25 @@ import { sendToolReceipt } from "./agents-timing.ts";
 import type { Json } from "./agents-client.ts";
 import { capToolListResult, toolLimitFromEnv } from "../tool-count-limit.ts";
 
+export const DONEBOT_EXTRA_HOT_TOOLS: ReadonlySet<string> = new Set([
+  ...DONEBOT_MEDIA_TOOL_NAMES,
+  "create_bot",
+  "list_team_setup",
+  "propose_team_setup",
+  "skill_find",
+  "skill_import",
+  "skill_manage",
+  "skills_list",
+  "retry_thread",
+]);
+
 /** What the agents server lists for `env`, before any tool limit. */
 export function agentsToolList(env: NodeJS.ProcessEnv) {
-  const available = availableTools(catalogProfileFromEnv(env));
-  const bridge = env[TOOL_BRIDGE_ENV] === "1" ? createToolBridge(available) : undefined;
+  const profile = catalogProfileFromEnv(env);
+  const available = availableTools(profile);
+  const bridge = env[TOOL_BRIDGE_ENV] === "1"
+    ? createToolBridge(available, profile.donebotMedia ? DONEBOT_EXTRA_HOT_TOOLS : undefined)
+    : undefined;
   return { available, bridge, listed: bridge ? bridge.listed : available };
 }
 

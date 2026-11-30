@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactBudget } from "../context-budget.ts";
+import { COORDINATOR_SOFT_COMPACT_TOKENS, SPECIALIST_SOFT_COMPACT_TOKENS, compactBudget } from "../context-budget.ts";
 import type { BotRecord, Message } from "../store.ts";
 import { claudeCompactionDisabled, createConversationCompaction, foldBackstop, foldDue, type ConversationCompactionDeps } from "./conversation-compaction.ts";
 
@@ -56,6 +56,20 @@ describe("foldDue", () => {
     // Still never past the engine's own point.
     expect(foldDue({ ...claude, configuredCompactAt: 0.99, contextTokens: 180_000 })).toBe(true);
   });
+
+  it("applies softCapTokens on large windows when compactAt is unset and engine does not self-compact", () => {
+    const fed = { engineCompacts: false, estimatedBytes: 0, window: 1_000_000 };
+    expect(foldDue({ ...fed, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 47_999 })).toBe(false);
+    expect(foldDue({ ...fed, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 48_000 })).toBe(true);
+    expect(foldDue({ ...fed, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 40_800, idleFraction: 0.85 })).toBe(true);
+    expect(foldDue({ ...fed, softCapTokens: SPECIALIST_SOFT_COMPACT_TOKENS, contextTokens: 79_999 })).toBe(false);
+    expect(foldDue({ ...fed, softCapTokens: SPECIALIST_SOFT_COMPACT_TOKENS, contextTokens: 80_000 })).toBe(true);
+    // Explicit compactAt overrides softCapTokens.
+    expect(foldDue({ ...fed, configuredCompactAt: 120_000, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 119_999 })).toBe(false);
+    expect(foldDue({ ...fed, configuredCompactAt: 120_000, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 120_000 })).toBe(true);
+    // Self-compacting engines keep using foldBackstop when compactAt is unset.
+    expect(foldDue({ ...claude, softCapTokens: COORDINATOR_SOFT_COMPACT_TOKENS, contextTokens: 170_000 })).toBe(false);
+  });
 });
 
 describe("claudeCompactionDisabled", () => {
@@ -70,15 +84,17 @@ describe("claudeCompactionDisabled", () => {
 describe("compactConversation", () => {
   const bot = { id: "bot" } as BotRecord;
   const thread = "thread";
-  function setup(options: { tokens: number; nativeCompaction?: boolean; engineCompactionOn?: boolean; engineCompact?: boolean; compactAt?: number }) {
+  function setup(options: { tokens: number; window?: number; bot?: BotRecord; nativeCompaction?: boolean; engineCompactionOn?: boolean; engineCompact?: boolean; compactAt?: number; nativeCompactTokens?: number | null }) {
     const messages: Message[] = ["one", "two", "three", "four"].flatMap((word, index) => [
       { id: `u${index}`, role: "user", kind: "text", text: `ask ${word}`, at: index * 2 } as Message,
       { id: `b${index}`, role: "bot", kind: "text", text: `answer ${word}`, at: index * 2 + 1 } as Message,
     ]);
     const asked: string[] = [];
+    const targetBot = options.bot ?? bot;
+    const window = options.window ?? 200_000;
     const deps: ConversationCompactionDeps = {
       store: {
-        taskByThread: () => ({ lastContextModel: "engine:model", usage: { context: { tokens: options.tokens, window: 200_000 } }, resumeCursors: {} }) as never,
+        taskByThread: () => ({ lastContextModel: "engine:model", usage: { context: { tokens: options.tokens, window } }, resumeCursors: {} }) as never,
         activePath: () => messages,
         patchTask: () => undefined as never,
         appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -86,7 +102,7 @@ describe("compactConversation", () => {
       context: () => (options.compactAt === undefined ? undefined : { compactAt: options.compactAt }),
       directContext: (_bot, _thread, all) => all.filter((m) => m.kind === "text").map((m) => ({ id: m.id, role: m.role === "user" ? "user" as const : "assistant" as const, text: m.text ?? "" })),
       latestCompaction: () => undefined,
-      nativeCompactTokens: () => 200_000,
+      nativeCompactTokens: () => (options.nativeCompactTokens === null ? undefined : options.nativeCompactTokens ?? 200_000),
       engineCompactionOn: () => options.engineCompactionOn ?? true,
       engineCompact: async (target) => { asked.push(target.instanceId); return options.engineCompact ?? false; },
       generateText: () => undefined,
@@ -96,7 +112,7 @@ describe("compactConversation", () => {
       idleFraction: 0.85,
     };
     const instance = { instanceId: "engine", driverKind: "claudeAgent", adapter: { capabilities: { nativeCompaction: options.nativeCompaction ?? true } } };
-    const run = (manual: boolean, idle?: AbortSignal) => createConversationCompaction(deps)({ bot, threadId: thread, generation: "g", instance, model: "model", excludedIds: new Set(), manual, idle });
+    const run = (manual: boolean, idle?: AbortSignal) => createConversationCompaction(deps)({ bot: targetBot, threadId: thread, generation: "g", instance, model: "model", excludedIds: new Set(), manual, idle });
     const folds = () => messages.filter((m) => m.kind === "compaction");
     return { run, folds, asked, deps };
   }
@@ -165,5 +181,48 @@ describe("compactConversation", () => {
     await fed.run(true);
     expect(fed.asked).toEqual([]);
     expect(fed.folds()).toHaveLength(1);
+  });
+
+  it("uses the 48k soft cap for the System Coordinator and 80k for specialists and department coordinators on large windows", async () => {
+    const coordinator = { id: "chief", chiefOfStaff: true, defaultBot: {} } as BotRecord;
+    const deptCoordinator = { id: "dept-chief", chiefOfStaff: true, section: "Design" } as BotRecord;
+    const ownedChief = { id: "owned-chief", chiefOfStaff: true, defaultBot: { person: "alice@example.com" } } as BotRecord;
+    const specialist = { id: "spec" } as BotRecord;
+
+    const coordBelow = setup({ bot: coordinator, tokens: 47_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await coordBelow.run(false);
+    expect(coordBelow.folds()).toHaveLength(0);
+
+    const coordAtCap = setup({ bot: coordinator, tokens: 48_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await coordAtCap.run(false);
+    expect(coordAtCap.folds()).toHaveLength(1);
+
+    const ownedBelow = setup({ bot: ownedChief, tokens: 79_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await ownedBelow.run(false);
+    expect(ownedBelow.folds()).toHaveLength(0);
+
+    const specAt48k = setup({ bot: specialist, tokens: 48_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await specAt48k.run(false);
+    expect(specAt48k.folds()).toHaveLength(0);
+
+    const specAt80k = setup({ bot: specialist, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await specAt80k.run(false);
+    expect(specAt80k.folds()).toHaveLength(1);
+
+    const deptBelow = setup({ bot: deptCoordinator, tokens: 79_999, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await deptBelow.run(false);
+    expect(deptBelow.folds()).toHaveLength(0);
+
+    const deptAt80k = setup({ bot: deptCoordinator, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null });
+    await deptAt80k.run(false);
+    expect(deptAt80k.folds()).toHaveLength(1);
+
+    const explicit = setup({ bot: coordinator, tokens: 80_000, window: 1_000_000, nativeCompaction: false, nativeCompactTokens: null, compactAt: 120_000 });
+    await explicit.run(false);
+    expect(explicit.folds()).toHaveLength(0);
+
+    const smallWindow = setup({ bot: specialist, tokens: 25_600, window: 32_000, nativeCompaction: false, nativeCompactTokens: null });
+    await smallWindow.run(false);
+    expect(smallWindow.folds()).toHaveLength(1);
   });
 });

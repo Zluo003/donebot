@@ -144,9 +144,9 @@ export interface ToolBridge {
 }
 
 /** The bridge over one turn's profile: `tools` is the whole of what the turn may call. */
-export function createToolBridge(tools: readonly BridgeTool[]): ToolBridge {
+export function createToolBridge(tools: readonly BridgeTool[], extraHotNames?: ReadonlySet<string>): ToolBridge {
   const profile = new Set(tools.map((tool) => tool.name));
-  const hot = tools.filter((tool) => BRIDGE_HOT_TOOL_NAMES.has(tool.name) || calledByItsOwnName(tool.name));
+  const hot = tools.filter((tool) => BRIDGE_HOT_TOOL_NAMES.has(tool.name) || extraHotNames?.has(tool.name) === true || calledByItsOwnName(tool.name));
   const hotNames = new Set(hot.map((tool) => tool.name));
   const hidden = tools.filter((tool) => !hotNames.has(tool.name));
 

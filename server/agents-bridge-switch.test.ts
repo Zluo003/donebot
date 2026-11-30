@@ -97,7 +97,7 @@ describe("which engines a turn is bridged on", () => {
   // and everything else the engine reads about a tool's name can be read too.
   it.each([
     // the chat-completions runtime, by every driver that runs on it
-    ["openai-compat"], ["cerebras"], ["greenference"], ["modelgo"], ["grok"], ["groq"], ["meta"], ["minimax"], ["mistral"],
+    ["openai-compat"], ["donebot"], ["cerebras"], ["greenference"], ["modelgo"], ["grok"], ["groq"], ["meta"], ["minimax"], ["mistral"],
   ])("bridges %s", (driverKind) => {
     expect(engineBridgeRefusal(ON, { driverKind }, {}, HOST)).toBeNull();
     expect(agentsToolBridgeEnv(ON, bot, { driverKind }, {})).toEqual(on);
@@ -525,6 +525,34 @@ describe("a bot on a local model gets the bridge without the switch", () => {
     expect(agentsToolBridgeRefusal({}, { ...onOllama, toolScope: { allow: ["native:read"] } }, onServer("http://127.0.0.1:1234/v1"), {})).toBe("the bot has a tool selection");
     expect(agentsToolBridgeRefusal({}, onOllama, { driverKind: "codex" }, {})).toContain("Codex");
     expect(agentsToolBridgeRefusal({}, onOllama, { driverKind: "piAgent" }, {})).toContain("Pi");
+  });
+});
+
+describe("a bot on the DoneBot engine gets the bridge by default unless switched off", () => {
+  const DONEBOT: BridgeEngine = { driverKind: "donebot", instanceId: "donebot" };
+
+  it("bridges without the workspace switch while agentsToolBridgeEnabled itself stays false", () => {
+    expect(agentsToolBridgeEnabled({}, {})).toBe(false);
+    expect(agentsToolBridgeRefusal({}, bot, DONEBOT, {})).toBeNull();
+    expect(agentsToolBridgeEnv({}, bot, DONEBOT, {})).toEqual(on);
+    expect(agentsToolBridgeRefusal({ features: {} }, bot, DONEBOT, {})).toBeNull();
+    expect(agentsToolBridgeRefusal({}, bot, DONEBOT, { DONEBOT_AGENTS_TOOL_BRIDGE: "invalid" })).toBeNull();
+  });
+
+  it("stays off when explicitly disabled in config or environment, and lets env=1 override config=false", () => {
+    expect(agentsToolBridgeRefusal({ features: { agentsToolBridge: false } }, bot, DONEBOT, {})).toBe("the switch is off");
+    expect(agentsToolBridgeEnv({ features: { agentsToolBridge: false } }, bot, DONEBOT, {})).toEqual(off);
+    expect(agentsToolBridgeRefusal({}, bot, DONEBOT, { DONEBOT_AGENTS_TOOL_BRIDGE: "0" })).toBe("the switch is off");
+    expect(agentsToolBridgeRefusal(ON, bot, DONEBOT, { DONEBOT_AGENTS_TOOL_BRIDGE: "0" })).toBe("the switch is off");
+    expect(agentsToolBridgeRefusal({ features: { agentsToolBridge: false } }, bot, DONEBOT, { DONEBOT_AGENTS_TOOL_BRIDGE: "1" })).toBeNull();
+    expect(agentsToolBridgeEnv({ features: { agentsToolBridge: false } }, bot, DONEBOT, { DONEBOT_AGENTS_TOOL_BRIDGE: "1" })).toEqual(on);
+  });
+
+  it("still refuses when the bot has a tool selection or is missing", () => {
+    expect(agentsToolBridgeRefusal({}, { ...bot, toolScope: { allow: ["native:read"] } }, DONEBOT, {})).toBe("the bot has a tool selection");
+    expect(agentsToolBridgeRefusal({}, { ...bot, toolScope: {} }, DONEBOT, {})).toBe("the bot has a tool selection");
+    expect(agentsToolBridgeRefusal({}, null, DONEBOT, {})).toBe("the bot has a tool selection");
+    expect(agentsToolBridgeEnv({}, { ...bot, toolScope: { deny: ["mcp:agents:vm_exec"] } }, DONEBOT, {})).toEqual(off);
   });
 });
 

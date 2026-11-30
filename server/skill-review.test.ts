@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import {
   createSkillReview,
   frontmatterName,
   MAX_FAILED_REVIEWS,
+  MAX_LEARNED_SKILL_CHARS,
   MAX_REVIEW_CHANGES,
   parseSkillReview,
   REVIEW_TIMEOUT_MS,
@@ -99,8 +100,25 @@ describe("the review prompt", () => {
     expect(prompt).toContain('<skill name="weekly-report">');
     expect(prompt).not.toContain('<skill name="huge-skill">');
     expect(prompt).toContain("## When to Use");
-    expect(prompt).toContain("Be ACTIVE");
     expect(prompt).toContain("Never delete or rename a skill");
+    expect(prompt).not.toContain("Be ACTIVE");
+    expect(prompt).not.toContain("missed lesson");
+    expect(prompt).not.toContain("FIRST-CLASS skill signals");
+    expect(prompt).not.toContain("shorten it to make room");
+  });
+
+  it("enforces the three-layer learning boundary and 4,000-char size discipline", () => {
+    const prompt = skillReviewPrompt({ botName: "Scout", transcript: "Person: keep replies brief", skills });
+    expect(prompt).toContain("Layer 1 — Memory");
+    expect(prompt).toContain("Layer 2 — Roster & Department Instructions");
+    expect(prompt).toContain("Layer 3 — Skills");
+    expect(prompt).toContain("*-delegation");
+    expect(prompt).toContain("*-triage");
+    expect(prompt).toContain("*-rollout");
+    expect(prompt).toContain("*-status-briefing");
+    expect(prompt).toContain('{"changes": [], "note": "Nothing to save."}');
+    expect(prompt).toContain("4,000 characters");
+    expect(prompt).toContain("merge duplicate rules and tighten verbose prose");
   });
 });
 
@@ -156,6 +174,69 @@ describe("parsing a review", () => {
   it("treats junk and Nothing to save as no change", () => {
     expect(parseSkillReview("Nothing to save.", skills, shown).changes).toEqual([]);
     expect(parseSkillReview('{"changes": [], "note": "Nothing to save."}', skills, shown)).toEqual({ changes: [], note: "Nothing to save." });
+  });
+
+  it("blocks oversized creates while allowing creates right at MAX_LEARNED_SKILL_CHARS", () => {
+    const exactSkill = (name: string, targetLength: number, fill = "x") => {
+      const base = skillMd(name, "");
+      return `${base}${fill.repeat(Math.max(0, targetLength - base.length))}`;
+    };
+    const atCap = exactSkill("at-cap-skill", MAX_LEARNED_SKILL_CHARS);
+    const overCap = exactSkill("over-cap-skill", MAX_LEARNED_SKILL_CHARS + 1);
+    expect(atCap.length).toBe(MAX_LEARNED_SKILL_CHARS);
+    expect(overCap.length).toBe(MAX_LEARNED_SKILL_CHARS + 1);
+
+    const answer = JSON.stringify({
+      changes: [
+        { action: "create", skill_md: overCap, gist: "Too long." },
+        { action: "create", skill_md: atCap, gist: "Right at cap." },
+      ],
+    });
+    expect(parseSkillReview(answer, skills, shown).changes).toEqual([
+      expect.objectContaining({ action: "create", name: "at-cap-skill" }),
+    ]);
+  });
+
+  it("allows trimming an already oversized skill and rejects updates that grow past MAX_LEARNED_SKILL_CHARS", () => {
+    const exactSkill = (name: string, targetLength: number, fill = "a") => {
+      const base = skillMd(name, "");
+      return `${base}${fill.repeat(Math.max(0, targetLength - base.length))}`;
+    };
+    const oversizedBody = exactSkill("legacy-bloated", MAX_LEARNED_SKILL_CHARS + 2_000, "a");
+    const withLegacy: ReviewSkill[] = [
+      ...skills,
+      { name: "legacy-bloated", description: "Old bloated skill.", editable: true, enabled: true, sha256: "e".repeat(64), body: oversizedBody },
+    ];
+    const legacyShown = shownSkills(withLegacy, "legacy-bloated").shown;
+    expect(legacyShown.has("legacy-bloated")).toBe(true);
+
+    const normalGrow = exactSkill("weekly-report", MAX_LEARNED_SKILL_CHARS + 1, "b");
+    expect(parseSkillReview(JSON.stringify({
+      changes: [{ action: "update", skill_name: "weekly-report", skill_md: normalGrow, gist: "Bloated." }],
+    }), withLegacy, legacyShown).changes).toEqual([]);
+
+    const legacyGrow = exactSkill("legacy-bloated", oversizedBody.length + 100, "b");
+    const legacySameLen = exactSkill("legacy-bloated", oversizedBody.length, "b");
+    expect(parseSkillReview(JSON.stringify({
+      changes: [
+        { action: "update", skill_name: "legacy-bloated", skill_md: legacyGrow, gist: "Grew longer." },
+        { action: "update", skill_name: "legacy-bloated", skill_md: legacySameLen, gist: "Not shorter." },
+      ],
+    }), withLegacy, legacyShown).changes).toEqual([]);
+
+    const legacyTrimmedStillOver = exactSkill("legacy-bloated", MAX_LEARNED_SKILL_CHARS + 500, "c");
+    expect(parseSkillReview(JSON.stringify({
+      changes: [{ action: "update", skill_name: "legacy-bloated", skill_md: legacyTrimmedStillOver, gist: "Trimmed 1500 chars." }],
+    }), withLegacy, legacyShown).changes).toEqual([
+      expect.objectContaining({ action: "update", name: "legacy-bloated", baseSha256: "e".repeat(64) }),
+    ]);
+
+    const legacyWithinCap = exactSkill("legacy-bloated", MAX_LEARNED_SKILL_CHARS - 200, "d");
+    expect(parseSkillReview(JSON.stringify({
+      changes: [{ action: "update", skill_name: "legacy-bloated", skill_md: legacyWithinCap, gist: "Under cap now." }],
+    }), withLegacy, legacyShown).changes).toEqual([
+      expect.objectContaining({ action: "update", name: "legacy-bloated", baseSha256: "e".repeat(64) }),
+    ]);
   });
 });
 
@@ -414,5 +495,63 @@ describe("the scheduler", () => {
     noEngine.review.noteTurn(BOT.id, "gone", 3);
     expect(await noEngine.review.run(BOT.id, "gone")).toMatchObject({ state: "skipped" });
     expect(noEngine.review.status(BOT.id, "gone").steps).toBe(0);
+  });
+
+  it("excludes ineligible bots from counting, persistence, and review while clearing stale counters", async () => {
+    const excluded = harness({ eligible: () => false });
+    excluded.review.noteTurn(BOT.id, "thread-a", 5);
+    expect(excluded.review.status(BOT.id, "thread-a").steps).toBe(0);
+    expect(existsSync(statePath)).toBe(false);
+    excluded.review.botSettled(BOT.id);
+    await excluded.review.idle();
+    expect(excluded.state.prompts).toEqual([]);
+    expect(excluded.state.applied).toEqual([]);
+    excluded.review.stop();
+
+    const seeded = harness({ eligible: () => true });
+    seeded.review.noteTurn(BOT.id, "thread-stale", 4);
+    expect(seeded.review.status(BOT.id, "thread-stale").steps).toBe(4);
+    seeded.review.stop();
+    expect(JSON.parse(readFileSync(statePath, "utf8")).counters).toEqual([
+      expect.objectContaining({ botId: BOT.id, threadId: "thread-stale", steps: 4 }),
+    ]);
+
+    const afterExcluded = harness({ eligible: () => false });
+    expect(afterExcluded.review.status(BOT.id, "thread-stale").steps).toBe(4);
+    expect(await afterExcluded.review.run(BOT.id, "thread-stale")).toEqual({
+      state: "skipped",
+      applied: [],
+      note: "bot excluded from automatic skill review",
+    });
+    expect(afterExcluded.state.prompts).toEqual([]);
+    expect(afterExcluded.state.applied).toEqual([]);
+    expect(afterExcluded.review.status(BOT.id, "thread-stale").steps).toBe(0);
+    expect(JSON.parse(readFileSync(statePath, "utf8")).counters).toEqual([]);
+    afterExcluded.review.stop();
+  });
+
+  it("drops a deferred review without applying if the bot becomes ineligible before settling", async () => {
+    let eligible = true;
+    let release: (answer: string) => void = () => {};
+    const { review, state, nextCall } = harness({
+      eligible: () => eligible,
+      answer: () => new Promise<string>((resolve) => { release = resolve; }),
+    });
+    review.noteTurn(BOT.id, "thread-a", 3);
+    const called = nextCall();
+    review.botSettled(BOT.id);
+    await called;
+    state.busy = true;
+    release(createAnswer);
+    await review.idle();
+    expect(review.status(BOT.id, "thread-a")).toMatchObject({ waiting: true });
+
+    eligible = false;
+    state.busy = false;
+    review.botSettled(BOT.id);
+    await expect.poll(() => review.status(BOT.id, "thread-a").waiting).toBe(false);
+    expect(state.applied).toEqual([]);
+    expect(review.status(BOT.id, "thread-a").steps).toBe(0);
+    review.stop();
   });
 });

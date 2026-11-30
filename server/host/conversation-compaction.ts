@@ -1,9 +1,17 @@
 import { draftSummary, foldPoint } from "../compaction-summary.ts";
-import { compactBudget, compactionReading, contextWindowFor, shouldCompact } from "../context-budget.ts";
+import {
+  COORDINATOR_SOFT_COMPACT_TOKENS,
+  SPECIALIST_SOFT_COMPACT_TOKENS,
+  compactBudget,
+  compactionReading,
+  contextWindowFor,
+  shouldCompact,
+} from "../context-budget.ts";
 import { MAX_SUMMARY_BYTES, selectReplay } from "../context-rebuild.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import type { ContextMessage } from "../delta-context.ts";
 import { sinceFreshStart } from "../fresh-start.ts";
+import { isSystemCoordinator } from "../peer-roster.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
 const positive = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
@@ -25,14 +33,14 @@ export function foldBackstop(window: number, nativeCompactAt?: number): number {
  * is only the guard for a session its engine left uncompacted. `context.compactAt` set by the person applies to every engine. */
 export function foldDue(input: {
   engineCompacts: boolean; configuredCompactAt?: number; contextTokens?: number; estimatedBytes: number;
-  window: number; nativeCompactAt?: number; floor?: number; idleFraction?: number;
+  window: number; nativeCompactAt?: number; floor?: number; idleFraction?: number; softCapTokens?: number;
 }): boolean {
   const { window, nativeCompactAt } = input;
   if (input.engineCompacts && !positive(input.configuredCompactAt)) {
     return positive(input.contextTokens) && input.contextTokens >= foldBackstop(window, nativeCompactAt);
   }
   return shouldCompact({ contextTokens: input.contextTokens, estimatedBytes: input.estimatedBytes,
-    budget: compactBudget(window, input.configuredCompactAt, nativeCompactAt) * (input.idleFraction ?? 1), floor: input.floor, window, nativeCompactAt });
+    budget: compactBudget(window, input.configuredCompactAt, nativeCompactAt, input.softCapTokens) * (input.idleFraction ?? 1), floor: input.floor, window, nativeCompactAt });
 }
 
 interface CompactionInstance {
@@ -94,8 +102,9 @@ export function createConversationCompaction(deps: ConversationCompactionDeps) {
       store.patchTask(bot.id, threadId, { contextFloor: floor });
     }
     const engineCompacts = instance.adapter.capabilities.nativeCompaction === true && deps.engineCompactionOn(instance);
+    const softCapTokens = isSystemCoordinator(bot) ? COORDINATOR_SOFT_COMPACT_TOKENS : SPECIALIST_SOFT_COMPACT_TOKENS;
     if (!manual && !foldDue({ engineCompacts, configuredCompactAt: settings?.compactAt, contextTokens: measurement?.tokens, estimatedBytes: bytes,
-      window, nativeCompactAt: deps.nativeCompactTokens(instance), floor, idleFraction: idle ? deps.idleFraction : 1 })) return;
+      window, nativeCompactAt: deps.nativeCompactTokens(instance), floor, idleFraction: idle ? deps.idleFraction : 1, softCapTokens })) return;
     const fold = manual ? { folded: history, firstKeptId: "" } : foldPoint(history);
     if (!fold) return;
     const foldedThroughId = manual

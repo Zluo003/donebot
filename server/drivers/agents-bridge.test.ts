@@ -10,6 +10,8 @@ import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { READ_ONLY_ANNOTATIONS } from "../agent-tool-policy.ts";
 import { toolDetailPreview } from "../tool-summary.ts";
 import { availableTools, catalogProfileFromEnv, type CatalogProfile } from "./agents-catalog.ts";
+import { DONEBOT_MEDIA_TOOL_NAMES } from "../donebot/media-tools.ts";
+import { DONEBOT_EXTRA_HOT_TOOLS, agentsToolList } from "./agents-mcp.ts";
 import {
   BRIDGE_HOT_TOOL_NAMES,
   BRIDGE_NAMES_MAX_CHARS,
@@ -242,6 +244,64 @@ describe("what a bridged turn is listed", () => {
     const everyName = new Set(everyProfile().flatMap(({ profile: turn }) => names(availableTools(turn))));
     expect(everyName.has(FIND_TOOL)).toBe(false);
     expect(everyName.has(USE_TOOL)).toBe(false);
+  });
+
+  it("promotes extraHotNames that belong to the turn's profile and ignores ones outside it", async () => {
+    const chiefTools = availableTools(profile(FULL_CHIEF)) as BridgeTool[];
+    const extra = new Set(["create_bot", "skill_manage", "not_in_catalog"]);
+    const bridge = createToolBridge(chiefTools, extra);
+    expect(names(bridge.listed)).toEqual(expect.arrayContaining(["create_bot", "skill_manage"]));
+    expect(names(bridge.listed)).not.toContain("not_in_catalog");
+    expect(names(bridge.hidden)).not.toContain("create_bot");
+    expect(names(bridge.hidden)).not.toContain("skill_manage");
+    expect(names(bridge.listed).slice(-2)).toEqual([FIND_TOOL, USE_TOOL]);
+    const findAnswer = await bridge.find({ query: "create_bot" });
+    expect(findAnswer.isError).toBeFalsy();
+    expect(findAnswer.text).toBe("create_bot is in your tool list: call it directly.");
+
+    const plainTools = availableTools(profile()) as BridgeTool[];
+    const plainBridge = createToolBridge(plainTools, extra);
+    expect(names(plainBridge.listed)).not.toContain("create_bot");
+    expect(names(plainBridge.listed)).not.toContain("skill_manage");
+    expect(names(plainBridge.listed)).toEqual(names(createToolBridge(plainTools, undefined).listed));
+  });
+
+  it("hot-lists DoneBot media and coordinator/skill tools in agentsToolList only when DONEBOT_MEDIA=1", () => {
+    const baseEnv = {
+      DONEBOT_BOT_ID: "bot-donebot",
+      DONEBOT_AGENTS_TOOL_BRIDGE: "1",
+      DONEBOT_CHIEF_OF_STAFF: "1",
+      DONEBOT_SKILL_AUTHORING_ENABLED: "1",
+      DONEBOT_COMPUTER_SELECTION: "1",
+    };
+    const withoutMedia = agentsToolList(baseEnv);
+    expect(names(withoutMedia.listed)).not.toContain("create_bot");
+    expect(names(withoutMedia.listed)).not.toContain("skill_manage");
+    expect(names(withoutMedia.bridge!.hidden)).toEqual(expect.arrayContaining(["create_bot", "list_team_setup", "propose_team_setup", "skill_manage", "retry_thread"]));
+
+    const withMedia = agentsToolList({ ...baseEnv, DONEBOT_MEDIA: "1" });
+    const listedNames = names(withMedia.listed);
+    const hiddenNames = names(withMedia.bridge!.hidden);
+    for (const toolName of DONEBOT_EXTRA_HOT_TOOLS) {
+      expect(listedNames, toolName).toContain(toolName);
+      expect(hiddenNames, toolName).not.toContain(toolName);
+    }
+    for (const mediaTool of DONEBOT_MEDIA_TOOL_NAMES) expect(listedNames, mediaTool).toContain(mediaTool);
+    expect(hiddenNames).toEqual(expect.arrayContaining(["trigger", "session_search", "manage_room", "propose_bot_deletion"]));
+    expect(listedNames.slice(-2)).toEqual([FIND_TOOL, USE_TOOL]);
+
+    const nonChiefWithMedia = agentsToolList({
+      ...baseEnv,
+      DONEBOT_CHIEF_OF_STAFF: "0",
+      DONEBOT_SKILL_AUTHORING_ENABLED: "0",
+      DONEBOT_MEDIA: "1",
+    });
+    const nonChiefListed = names(nonChiefWithMedia.listed);
+    for (const mediaTool of DONEBOT_MEDIA_TOOL_NAMES) expect(nonChiefListed, mediaTool).toContain(mediaTool);
+    for (const disallowed of ["create_bot", "list_team_setup", "propose_team_setup", "retry_thread", "skill_find", "skill_import", "skill_manage", "skills_list"]) {
+      expect(nonChiefListed, disallowed).not.toContain(disallowed);
+      expect(names(nonChiefWithMedia.bridge!.hidden), disallowed).not.toContain(disallowed);
+    }
   });
 });
 

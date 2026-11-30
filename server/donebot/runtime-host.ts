@@ -17,6 +17,7 @@ import { cloudCredentialStore } from "./cloud-credential.ts";
 import { DoneBotInstallationIdentity } from "./installation-identity.ts";
 import { doneBotDeviceName } from "./device-name.ts";
 import { createDoneBotLlmDriver } from "./llm-driver.ts";
+import type { CoordinatorTurnContext } from "./coordinator-auto-effort.ts";
 import type { DeciderJob } from "../decider/types.ts";
 import type { ExtractSeam } from "../extractor/types.ts";
 import {
@@ -89,6 +90,7 @@ export function createDoneBotRuntimeHost(dataDir: string, config: () => AppConfi
   }
   const marketInstalls = new DoneBotMarketInstallStore(join(dataDir, "donebot", "bot-market-installs.json"));
   let goalContextProvider: ((botId: string) => string | undefined) | null = null;
+  let coordinatorContextProvider: ((botId: string, threadId: string) => CoordinatorTurnContext | undefined) | null = null;
   gateway.bindMediaPreferences(() => mediaPreferences.get(gateway.scope()?.accountId));
   const driver = createDoneBotLlmDriver({
     imageCacheDir: join(dataDir, "donebot", "model-images"),
@@ -99,6 +101,7 @@ export function createDoneBotRuntimeHost(dataDir: string, config: () => AppConfi
       return team ? team.request(path, reqInit, context) : gateway.request(path, reqInit);
     },
     goalContext: botId => goalContextProvider?.(botId),
+    coordinatorContext: (botId, threadId) => coordinatorContextProvider?.(botId, threadId),
     models: () => doneBotTextModels(catalog()), catalog,
     mediaPreferences: () => gateway.mediaPreferences(),
     protocol: id => doneBotProtocol(id, catalog()), authenticated, requiresExecutionContext: Boolean(team),
@@ -191,6 +194,7 @@ export function createDoneBotRuntimeHost(dataDir: string, config: () => AppConfi
       return scope && asr ? { scope, model: asr.id } : null;
     },
     setGoalContextProvider(fn: ((botId: string) => string | undefined) | null) { goalContextProvider = fn; },
+    setCoordinatorContextProvider(fn: ((botId: string, threadId: string) => CoordinatorTurnContext | undefined) | null) { coordinatorContextProvider = fn; },
     onChange(listener: () => void) {
       const unsubGateway = gateway.onChange(listener);
       teamListeners.add(listener);

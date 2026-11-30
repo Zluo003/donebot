@@ -335,8 +335,7 @@ export function createPetTtsPlayer(deps?: {
             if (token !== mine || controller.signal.aborted) return { ok: false, interrupted: true };
           }
 
-          // Prefer zero-buffer streaming PCM for uncached replies so first audio starts quickly and barge-in aborts upstream immediately.
-          if (preferStream && !(chunks.length === 1 && chunk.length <= 24)) {
+          if (preferStream) {
             const streamed = await requestAndPlayStream(chunk, opts.voiceId, controller.signal);
             if (streamed) continue;
             if (token !== mine || controller.signal.aborted) return { ok: false, interrupted: true };

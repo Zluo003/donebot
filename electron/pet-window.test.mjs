@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createDesktopPrefs, DEFAULT_PET_PREFS, parsePetPrefs } from "./desktop-prefs.mjs";
 import {
@@ -6,6 +9,7 @@ import {
   encodeAvatarPosition,
   installDesktopPet,
   isPetWindow,
+  loadLocalKwsAssets,
   PET_AVATAR_SIZE,
   resolveAvatarBounds,
   shouldShowPet,
@@ -99,14 +103,16 @@ describe("desktop pet prefs & geometry", () => {
     expect(parsePetPrefs({ wakeWord: "一".repeat(40) }).wakeWord).toBe("一".repeat(24));
   });
 
-  it("enforces macOS-only & hidden-while-main-visible rule", () => {
+  it("enforces macOS/Windows support & hidden-while-main-visible rule", () => {
     const base = { platform: "darwin", enabled: true, mainVisible: false, startupBusy: false, shuttingDown: false, temporarilyHidden: false };
     expect(shouldShowPet(base)).toBe(true);
+    expect(shouldShowPet({ ...base, platform: "win32" })).toBe(true);
+    expect(shouldShowPet({ ...base, platform: "linux" })).toBe(false);
     expect(shouldShowPet({ ...base, mainVisible: true })).toBe(false);
     expect(shouldShowPet({ ...base, enabled: false })).toBe(false);
-    expect(shouldShowPet({ ...base, platform: "win32" })).toBe(false);
     expect(shouldShowPet({ ...base, startupBusy: true })).toBe(false);
     expect(shouldShowPet({ ...base, temporarilyHidden: true })).toBe(false);
+    expect(shouldShowPet({ ...base, systemSleeping: true })).toBe(false);
   });
 
   it("clamps avatar positions and restores across displays", () => {
@@ -188,12 +194,23 @@ describe("installDesktopPet lifecycle and guards", () => {
       removeListener: vi.fn(),
     };
 
+    const powerListeners = new Map();
+    const powerMonitor = {
+      on: (ev, fn) => {
+        if (!powerListeners.has(ev)) powerListeners.set(ev, new Set());
+        powerListeners.get(ev).add(fn);
+      },
+      removeListener: (ev, fn) => { powerListeners.get(ev)?.delete(fn); },
+      emit: (ev) => { for (const fn of Array.from(powerListeners.get(ev) ?? [])) fn(); },
+    };
+
     const speech = { start: vi.fn(), stop: vi.fn(), finish: vi.fn() };
     const pet = installDesktopPet({
       ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
       BrowserWindow: FakeBrowserWindow,
       Menu: { buildFromTemplate: vi.fn(() => ({ popup: vi.fn() })) },
       screen,
+      powerMonitor,
       platform: "darwin",
       appleSpeech: true,
       speech,
@@ -247,6 +264,20 @@ describe("installDesktopPet lifecycle and guards", () => {
     pet.skin("midnight");
     expect(avatarWin.sent.filter(([ch]) => ch === "desktop-pet:skin")).toHaveLength(avatarSkinBefore + 1);
 
+    // Screen lock / system sleep immediately hides pet & sends desktop-pet:active=false to stop voice capture.
+    const sentBeforeLock = avatarWin.sent.length;
+    powerMonitor.emit("lock-screen");
+    await Promise.resolve();
+    expect(avatarWin.isVisible()).toBe(false);
+    expect(avatarWin.sent.slice(sentBeforeLock)).toContainEqual(["desktop-pet:active", false]);
+    expect(avatarWin.sent.at(-1)).toMatchObject(["desktop-pet:state", { visible: false }]);
+
+    // Unlock restores pet while main window is still hidden.
+    powerMonitor.emit("unlock-screen");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(avatarWin.isVisible()).toBe(true);
+
     // Main window comes back -> pet hides automatically.
     mainVisible = true;
     mainWin.emit("show");
@@ -257,5 +288,103 @@ describe("installDesktopPet lifecycle and guards", () => {
     pet.close();
     expect(avatarWin.isDestroyed()).toBe(true);
     expect(popoverWin.isDestroyed()).toBe(true);
+    expect(powerListeners.get("lock-screen")?.size ?? 0).toBe(0);
+  });
+
+  it("supports Windows desktop pet without macOS-only window flags and guards desktop-pet:kws-assets IPC", async () => {
+    const tmpKwsDir = mkdtempSync(path.join(os.tmpdir(), "donebot-kws-test-"));
+    try {
+      writeFileSync(path.join(tmpKwsDir, "kws.wasm"), new Uint8Array([0, 97, 115, 109]));
+      writeFileSync(path.join(tmpKwsDir, "encoder.onnx"), new Uint8Array([1, 2, 3]));
+      writeFileSync(path.join(tmpKwsDir, "decoder.onnx"), new Uint8Array([4, 5, 6]));
+      writeFileSync(path.join(tmpKwsDir, "joiner.onnx"), new Uint8Array([7, 8, 9]));
+      writeFileSync(path.join(tmpKwsDir, "tokens.txt"), "<blk> 0\nn 1\nǐ 2\n", "utf8");
+
+      const handlers = new Map();
+      const createdOpts = [];
+      const createdWindows = [];
+      let mainVisible = false;
+      let stored = null;
+      const prefs = createDesktopPrefs({
+        read: () => stored,
+        write: (next) => { stored = next; },
+      });
+      prefs.setPet({ enabled: true, hideInFullscreen: false });
+
+      const primary = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+      const mainWin = fakeWindow({ x: 100, y: 100, width: 1200, height: 800 });
+
+      class FakeWinBrowserWindow {
+        constructor(opts) {
+          createdOpts.push(opts);
+          const win = fakeWindow({ x: opts.x ?? 0, y: opts.y ?? 0, width: opts.width, height: opts.height });
+          createdWindows.push(win);
+          return win;
+        }
+        static getAllWindows() {
+          return [mainWin, ...createdWindows].filter((w) => !w.isDestroyed());
+        }
+        static fromWebContents(sender) {
+          return FakeWinBrowserWindow.getAllWindows().find((w) => w.webContents === sender) ?? null;
+        }
+      }
+
+      const screen = {
+        getPrimaryDisplay: () => primary,
+        getAllDisplays: () => [primary],
+        getDisplayMatching: () => primary,
+        getDisplayNearestPoint: () => primary,
+        on: vi.fn(),
+        removeListener: vi.fn(),
+      };
+
+      const pet = installDesktopPet({
+        ipcMain: { handle: (ch, fn) => handlers.set(ch, fn) },
+        BrowserWindow: FakeWinBrowserWindow,
+        Menu: { buildFromTemplate: vi.fn(() => ({ popup: vi.fn() })) },
+        screen,
+        platform: "win32",
+        appleSpeech: false,
+        speech: null,
+        kwsDirs: [tmpKwsDir],
+        prefs: () => prefs,
+        preload: "/preload.cjs",
+        rendererArgs: () => [],
+        localOrigin: () => "http://127.0.0.1:18899",
+        pageGuard: (_ch, fn) => fn,
+        openMainWindow: vi.fn(),
+        openWorkbench: vi.fn(),
+        openSettings: vi.fn(),
+        quitApp: vi.fn(),
+        isMainVisible: () => mainVisible,
+      });
+
+      expect(pet.available).toBe(true);
+      await pet.syncVisibility();
+      expect(createdWindows).toHaveLength(1);
+      const [avatarWin] = createdWindows;
+      const [avatarOpts] = createdOpts;
+      expect(avatarWin.isVisible()).toBe(true);
+      expect(avatarOpts.type).toBeUndefined();
+      expect(avatarOpts.hiddenInMissionControl).toBeUndefined();
+      expect(avatarOpts.acceptFirstMouse).toBeUndefined();
+      expect(avatarWin.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
+      expect(avatarWin.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
+
+      // KWS assets IPC is strictly pet-only and returns all 5 local files without network.
+      expect(() => handlers.get("desktop-pet:kws-assets")({ sender: mainWin.webContents })).toThrow();
+      const assets = await handlers.get("desktop-pet:kws-assets")({ sender: avatarWin.webContents });
+      expect(assets).not.toBeNull();
+      expect(assets.wasmBinary).toBeInstanceOf(Uint8Array);
+      expect(assets.wasmBinary.byteLength).toBe(4);
+      expect(assets.tokens).toContain("<blk> 0");
+
+      // Missing dir resolves cleanly to null.
+      expect(await loadLocalKwsAssets([path.join(tmpKwsDir, "does-not-exist")])).toBeNull();
+
+      pet.close();
+    } finally {
+      rmSync(tmpKwsDir, { recursive: true, force: true });
+    }
   });
 });

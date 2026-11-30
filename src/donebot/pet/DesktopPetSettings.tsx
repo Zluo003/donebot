@@ -154,7 +154,7 @@ export function DesktopPetSettings({ simple = false }: { simple?: boolean }) {
   const rows = (
     <>
       <SettingRow
-        title="桌面宠物（macOS）"
+        title="桌面宠物"
         subtitle="关闭或最小化主窗口时保持主协调助手在桌面待命，外观自动同步主协调助手。"
       >
         <Switch
@@ -237,8 +237,8 @@ export function DesktopPetSettings({ simple = false }: { simple?: boolean }) {
           <SettingRow
             title={`语音唤醒（喊「${wakePhrase}」）`}
             subtitle={
-              `开启后无需点击桌宠，直接喊「${wakePhrase}」即可唤醒并秒回「${userTitle}，我在。」（忙时回应「${userTitle}，我在忙呢，你有什么事啊？」），点击桌宠仍可弹出输入栏。`
-              + (cloudAsrEnabled ? " 已启用云端实时语音，支持播报中随时插话打断，待机静音不耗流量。" : "")
+              `开启后无需点击桌宠，直接喊「${wakePhrase}」即可唤醒并秒回「${userTitle}，我在。」（忙时回应「${userTitle}，我在忙呢，你有什么事啊？」），点击桌宠仍可弹出输入栏。待机唤醒由内置离线引擎在本机运行（不消耗云端 ASR）。`
+              + (cloudAsrEnabled ? " 已启用云端实时语音，支持播报中随时插话打断。" : "")
             }
           >
             <Switch

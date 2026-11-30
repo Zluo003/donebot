@@ -71,6 +71,17 @@ export function float32ToPcm16(samples: Float32Array): Uint8Array<ArrayBuffer> {
   return new Uint8Array(buffer);
 }
 
+/** Decodes 16-bit signed little-endian mono PCM bytes back into normalized Float32 [-1, 1] samples. */
+export function pcm16ToFloat32(pcm: Uint8Array): Float32Array<ArrayBuffer> {
+  const sampleCount = Math.floor(pcm.byteLength / ASR_BYTES_PER_SAMPLE);
+  const out = new Float32Array(new ArrayBuffer(sampleCount * 4));
+  const view = new DataView(pcm.buffer, pcm.byteOffset, sampleCount * ASR_BYTES_PER_SAMPLE);
+  for (let i = 0; i < sampleCount; i += 1) {
+    out[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return out;
+}
+
 /** Splits arbitrary PCM byte slices into uniform chunks (default 80ms = 2560 bytes at 16kHz). */
 export class PcmChunker {
   private readonly chunkBytes: number;

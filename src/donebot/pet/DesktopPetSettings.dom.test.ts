@@ -94,7 +94,7 @@ async function mount(simple = false) {
 describe("DesktopPetSettings", () => {
   it("renders dynamic wake word and user title when enabled, without pet avatar/color pickers", async () => {
     await mount();
-    expect(host.textContent).toContain("桌面宠物（macOS）");
+    expect(host.textContent).toContain("桌面宠物");
     expect(host.textContent).toContain("外观自动同步主协调助手");
     expect(host.textContent).not.toContain("桌宠默认回复方式");
 

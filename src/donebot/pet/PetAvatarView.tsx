@@ -58,7 +58,7 @@ const IDLE_VOICE: PetVoiceState = {
 
 export function PetAvatarView() {
   const festival = useFestivalDress();
-  const [active, setActive] = useState(true);
+  const [active, setActive] = useState(false);
   const [petState, setPetState] = useState<DesktopPetState | null>(null);
   const [coordinator, setCoordinator] = useState<PetCoordinatorSnapshot | null>(null);
   const [profileName, setProfileName] = useState<string>("");
@@ -85,7 +85,7 @@ export function PetAvatarView() {
   const bubbleRef = useRef<PetBubbleState | null>(null);
   const ttsReadyRef = useRef(true);
   const cloudAsrRef = useRef<{ available: boolean; wsPath?: string }>({ available: false });
-  const activeRef = useRef(true);
+  const activeRef = useRef(false);
   const bubbleIdRef = useRef(0);
   const bubbleHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const knownReportIdsRef = useRef<Set<string> | null>(null);
@@ -140,7 +140,7 @@ export function PetAvatarView() {
       reports: reportsRef.current,
       reportsLoading: reportsLoadingRef.current,
       ttsReady: ttsReadyRef.current,
-      speechAvailable: Boolean(asrOn || window.ogb?.desktopPet?.speechStart),
+      speechAvailable: Boolean(asrOn || (window.ogb?.platform === "darwin" && window.ogb?.desktopPet?.speechStart)),
       cloudAsrReady: asrOn,
       bargeInEnabled: asrOn,
     };
@@ -439,12 +439,10 @@ export function PetAvatarView() {
       bridge: () => {
         const pet = window.ogb?.desktopPet;
         if (!pet) return undefined;
+        const native = window.ogb?.platform === "darwin";
         return {
-          speechStart: pet.speechStart,
-          speechStop: pet.speechStop,
-          speechFinish: pet.speechFinish,
-          onSpeechTranscript: pet.onSpeechTranscript,
-          onSpeechEnd: pet.onSpeechEnd,
+          ...(native ? { speechStart: pet.speechStart, speechStop: pet.speechStop, speechFinish: pet.speechFinish, onSpeechTranscript: pet.onSpeechTranscript, onSpeechEnd: pet.onSpeechEnd } : {}),
+          loadKwsAssets: pet.loadKwsAssets,
           callActive: window.ogb?.callActive,
         };
       },
@@ -495,10 +493,8 @@ export function PetAvatarView() {
     const ctrl = voiceCtrlRef.current;
     if (!ctrl) return;
     ctrl.setCloudAsr(cloudAsr);
-    if (!active) {
-      ctrl.suspend();
-      return;
-    }
+    if (!active) { ctrl.suspend(); return; }
+    ctrl.resume();
     ctrl.setBotName(coordinator?.name || "多宝"); ctrl.setWakeWord(petState?.wakeWord ?? "");
     ctrl.setWakeEnabled(petState?.voiceMode === true);
   }, [active, petState?.voiceMode, petState?.wakeWord, coordinator?.name, cloudAsr]);
@@ -511,26 +507,24 @@ export function PetAvatarView() {
     const bridge = window.ogb?.desktopPet;
     if (!bridge) return;
     void bridge.state().then((initial) => {
-      petStateRef.current = initial;
-      setPetState(initial);
-      setActive(initial.visible);
+      petStateRef.current = initial; setPetState(initial);
+      activeRef.current = initial.visible; setActive(initial.visible);
+      if (!initial.visible) voiceCtrlRef.current?.suspend();
     }).catch(() => {});
 
     const offState = bridge.onState((next) => {
-      petStateRef.current = next;
-      setPetState(next);
+      petStateRef.current = next; setPetState(next);
       if (next.muted) ttsPlayerRef.current?.stop();
+      if (!next.visible && activeRef.current) {
+        activeRef.current = false; setActive(false); ttsPlayerRef.current?.stop(); voiceCtrlRef.current?.suspend();
+      } else if (next.visible && !activeRef.current) {
+        activeRef.current = true; setActive(true);
+      }
     });
     const offActive = bridge.onActive((isActive) => {
-      activeRef.current = isActive;
-      setActive(isActive);
-      if (!isActive) {
-        ttsPlayerRef.current?.stop();
-        voiceCtrlRef.current?.suspend();
-      } else {
-        void actionsRef.current.refreshBotsAndConfig();
-        void actionsRef.current.refreshReports({ announceNew: false });
-      }
+      activeRef.current = isActive; setActive(isActive);
+      if (!isActive) { ttsPlayerRef.current?.stop(); voiceCtrlRef.current?.suspend(); }
+      else { void actionsRef.current.refreshBotsAndConfig(); void actionsRef.current.refreshReports({ announceNew: false }); }
     });
     const offMessage = bridge.onMessage((raw) => {
       if (!raw || typeof raw !== "object") return;
@@ -550,7 +544,7 @@ export function PetAvatarView() {
             reports: reportsRef.current,
             reportsLoading: reportsLoadingRef.current,
             ttsReady: ttsReadyRef.current,
-            speechAvailable: Boolean(asrOn || window.ogb?.desktopPet?.speechStart),
+            speechAvailable: Boolean(asrOn || (window.ogb?.platform === "darwin" && window.ogb?.desktopPet?.speechStart)),
             cloudAsrReady: asrOn,
             bargeInEnabled: asrOn,
           };

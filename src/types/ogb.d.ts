@@ -497,7 +497,7 @@ const __APP_VERSION__: string;
         seen?(): Promise<void>;
         onState(cb: (s: UpdaterState) => void): () => void;
       };
-      /** macOS desktop pet companion controller & settings bridge. */
+      /** Cross-platform desktop pet (macOS & Windows) companion controller & settings bridge. */
       desktopPet?: {
         state(): Promise<DesktopPetState>;
         set(patch: Partial<DesktopPetConfig>): Promise<DesktopPetState>;
@@ -517,6 +517,13 @@ const __APP_VERSION__: string;
         speechStart(options?: { endpointMs?: number }): Promise<void>;
         speechStop(): Promise<void>;
         speechFinish(): Promise<void>;
+        loadKwsAssets?(): Promise<{
+          wasmBinary: Uint8Array;
+          encoder: Uint8Array;
+          decoder: Uint8Array;
+          joiner: Uint8Array;
+          tokens: string;
+        } | null>;
         onSpeechTranscript(cb: (line: { text: string; final: boolean }) => void): () => void;
         onSpeechEnd(cb: (info: { code: number | null; reason?: string; message?: string }) => void): () => void;
         onMessage(cb: (payload: unknown) => void): () => void;

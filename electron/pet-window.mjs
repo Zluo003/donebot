@@ -1,9 +1,15 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import skins from "./skin-overlay.cjs";
 
 export const PET_PATH = "/pet";
 export const PET_AVATAR_SIZE = 140;
 export const PET_DEFAULT_MARGIN = 28;
 export const PET_POPOVER_GAP = 10;
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const KWS_REQUIRED_FILES = Object.freeze(["kws.wasm", "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"]);
 
 export const PET_POPOVER_DEFAULTS = Object.freeze({
   composer: { width: 348, height: 148, focusable: true, autoBlurClose: true },
@@ -19,8 +25,41 @@ export function isPetWindow(win) {
   return Boolean(win && petWindows.has(win));
 }
 
-export function shouldShowPet({ platform, enabled, mainVisible, startupBusy, shuttingDown, temporarilyHidden }) {
-  return platform === "darwin" && enabled === true && !mainVisible && !startupBusy && !shuttingDown && !temporarilyHidden;
+export function isSupportedPetPlatform(platform) {
+  return platform === "darwin" || platform === "win32";
+}
+
+export function shouldShowPet({ platform, enabled, mainVisible, startupBusy, shuttingDown, temporarilyHidden, systemSleeping = false }) {
+  return isSupportedPetPlatform(platform) && enabled === true && !mainVisible && !startupBusy && !shuttingDown && !temporarilyHidden && !systemSleeping;
+}
+
+export async function loadLocalKwsAssets(dirs) {
+  const candidates = Array.isArray(dirs) ? dirs : [dirs];
+  for (const dir of candidates) {
+    if (!dir || typeof dir !== "string") continue;
+    try {
+      const [wasmBinary, encoder, decoder, joiner, tokens] = await Promise.all([
+        readFile(path.join(dir, KWS_REQUIRED_FILES[0])),
+        readFile(path.join(dir, KWS_REQUIRED_FILES[1])),
+        readFile(path.join(dir, KWS_REQUIRED_FILES[2])),
+        readFile(path.join(dir, KWS_REQUIRED_FILES[3])),
+        readFile(path.join(dir, KWS_REQUIRED_FILES[4]), "utf8"),
+      ]);
+      if (!wasmBinary.byteLength || !encoder.byteLength || !decoder.byteLength || !joiner.byteLength || !tokens.trim()) {
+        continue;
+      }
+      return {
+        wasmBinary: new Uint8Array(wasmBinary.buffer, wasmBinary.byteOffset, wasmBinary.byteLength),
+        encoder: new Uint8Array(encoder.buffer, encoder.byteOffset, encoder.byteLength),
+        decoder: new Uint8Array(decoder.buffer, decoder.byteOffset, decoder.byteLength),
+        joiner: new Uint8Array(joiner.buffer, joiner.byteOffset, joiner.byteLength),
+        tokens,
+      };
+    } catch {
+      // Try next candidate directory.
+    }
+  }
+  return null;
 }
 
 export function clampAvatarPosition(x, y, workArea, size = PET_AVATAR_SIZE) {
@@ -124,7 +163,7 @@ function live(win) {
 }
 
 /**
- * Installs the macOS desktop pet dual-window controller and its IPC bridge.
+ * Installs the cross-platform (macOS & Windows) desktop pet dual-window controller and its IPC bridge.
  * `avatarWin` is the always-on-top mascot & runtime host; `popoverWin` is a focus-capable
  * companion sheet for input, brief bubbles, voice captions, workbench approvals and previews.
  */
@@ -133,9 +172,11 @@ export function installDesktopPet({
   BrowserWindow,
   Menu,
   screen,
+  powerMonitor = null,
   platform = process.platform,
   appleSpeech = false,
   speech = null,
+  kwsDirs = null,
   prefs,
   preload,
   rendererArgs,
@@ -152,7 +193,14 @@ export function installDesktopPet({
   initialSkin = null,
   log = () => {},
 }) {
-  const available = platform === "darwin";
+  const isMac = platform === "darwin";
+  const available = isSupportedPetPlatform(platform);
+  const resolvedKwsDirs = kwsDirs ?? [
+    ...(typeof process.resourcesPath === "string" && process.resourcesPath
+      ? [path.join(process.resourcesPath, "kws")]
+      : []),
+    path.join(REPO_ROOT, "dist-native", "kws"),
+  ];
   let avatarWin = null;
   let popoverWin = null;
   let loadedOrigin = null;
@@ -160,6 +208,7 @@ export function installDesktopPet({
   let popoverSize = null;
   let popoverVisible = false;
   let temporarilyHidden = false;
+  let systemSleeping = false;
   let shuttingDown = false;
   let pendingReportCount = 0;
   let currentSkin = initialSkin;
@@ -186,6 +235,9 @@ export function installDesktopPet({
   const applyWorkspacePolicy = (win) => {
     if (!live(win)) return;
     const hideInFullscreen = currentSettings().hideInFullscreen;
+    const level = isMac ? "floating" : (hideInFullscreen ? "floating" : "screen-saver");
+    try { win.setAlwaysOnTop(true, level); } catch {}
+    if (!isMac) return;
     try {
       win.setVisibleOnAllWorkspaces(true, {
         visibleOnFullScreen: !hideInFullscreen,
@@ -223,8 +275,8 @@ export function installDesktopPet({
         try { win.webContents.send("desktop-pet:skin", currentSkin); } catch {}
       }
       try { win.webContents.send("desktop-pet:state", stateSnapshot()); } catch {}
-      if (role === "avatar" && win.isVisible()) {
-        try { win.webContents.send("desktop-pet:active", true); } catch {}
+      if (role === "avatar") {
+        try { win.webContents.send("desktop-pet:active", win.isVisible()); } catch {}
       }
       if (role === "popover" && popoverMode) {
         try { win.webContents.send("desktop-pet:popover-mode", popoverMode); } catch {}
@@ -247,7 +299,7 @@ export function installDesktopPet({
     const primary = screen.getPrimaryDisplay();
     const bounds = resolveAvatarBounds(currentSettings().position, screen.getAllDisplays(), primary, PET_AVATAR_SIZE);
     const win = new BrowserWindow({
-      type: "panel",
+      ...(isMac ? { type: "panel", acceptFirstMouse: true, hiddenInMissionControl: true } : {}),
       ...bounds,
       frame: false,
       transparent: true,
@@ -261,8 +313,6 @@ export function installDesktopPet({
       maximizable: false,
       fullscreenable: false,
       show: false,
-      acceptFirstMouse: true,
-      hiddenInMissionControl: true,
       webPreferences: {
         contextIsolation: true,
         sandbox: true,
@@ -273,8 +323,7 @@ export function installDesktopPet({
       },
     });
     petWindows.add(win);
-    win.excludedFromShownWindowsMenu = true;
-    win.setAlwaysOnTop(true, "floating");
+    if (isMac) win.excludedFromShownWindowsMenu = true;
     applyWorkspacePolicy(win);
     configureWebContents(win, "avatar");
     win.on("closed", () => {
@@ -288,6 +337,7 @@ export function installDesktopPet({
 
   function createPopoverWindow(origin) {
     const win = new BrowserWindow({
+      ...(isMac ? { acceptFirstMouse: true, hiddenInMissionControl: true } : {}),
       width: PET_POPOVER_DEFAULTS.composer.width,
       height: PET_POPOVER_DEFAULTS.composer.height,
       frame: false,
@@ -302,8 +352,6 @@ export function installDesktopPet({
       maximizable: false,
       fullscreenable: false,
       show: false,
-      acceptFirstMouse: true,
-      hiddenInMissionControl: true,
       webPreferences: {
         contextIsolation: true,
         sandbox: true,
@@ -314,8 +362,7 @@ export function installDesktopPet({
       },
     });
     petWindows.add(win);
-    win.excludedFromShownWindowsMenu = true;
-    win.setAlwaysOnTop(true, "floating");
+    if (isMac) win.excludedFromShownWindowsMenu = true;
     applyWorkspacePolicy(win);
     configureWebContents(win, "popover");
     win.on("blur", () => {
@@ -404,6 +451,7 @@ export function installDesktopPet({
       startupBusy: isStartupBusy(),
       shuttingDown,
       temporarilyHidden,
+      systemSleeping,
     });
     if (!show) {
       hideWindows();
@@ -418,6 +466,7 @@ export function installDesktopPet({
       startupBusy: isStartupBusy(),
       shuttingDown,
       temporarilyHidden,
+      systemSleeping,
     });
     if (!stillShow) {
       hideWindows();
@@ -632,6 +681,7 @@ export function installDesktopPet({
   ipcMain.handle("desktop-pet:speech-finish", petOnly("desktop-pet:speech-finish", (event) => {
     if (appleSpeech && speech) speech.finish(BrowserWindow.fromWebContents(event.sender));
   }));
+  ipcMain.handle("desktop-pet:kws-assets", petOnly("desktop-pet:kws-assets", () => loadLocalKwsAssets(resolvedKwsDirs)));
 
   let displayListenersAttached = false;
   const clampOnDisplayChange = () => {
@@ -646,6 +696,23 @@ export function installDesktopPet({
     screen.on("display-metrics-changed", clampOnDisplayChange);
     screen.on("display-removed", clampOnDisplayChange);
   };
+
+  let powerListenersAttached = false;
+  const onSystemSleep = () => {
+    systemSleeping = true;
+    hideWindows();
+  };
+  const onSystemWake = () => {
+    systemSleeping = false;
+    void syncVisibility();
+  };
+  if (available && powerMonitor && typeof powerMonitor.on === "function") {
+    powerListenersAttached = true;
+    powerMonitor.on("lock-screen", onSystemSleep);
+    powerMonitor.on("suspend", onSystemSleep);
+    powerMonitor.on("unlock-screen", onSystemWake);
+    powerMonitor.on("resume", onSystemWake);
+  }
 
   return {
     available,
@@ -683,6 +750,13 @@ export function installDesktopPet({
         displayListenersAttached = false;
         screen.removeListener("display-metrics-changed", clampOnDisplayChange);
         screen.removeListener("display-removed", clampOnDisplayChange);
+      }
+      if (powerListenersAttached && typeof powerMonitor?.removeListener === "function") {
+        powerListenersAttached = false;
+        powerMonitor.removeListener("lock-screen", onSystemSleep);
+        powerMonitor.removeListener("suspend", onSystemSleep);
+        powerMonitor.removeListener("unlock-screen", onSystemWake);
+        powerMonitor.removeListener("resume", onSystemWake);
       }
       if (live(popoverWin)) popoverWin.destroy();
       if (live(avatarWin)) avatarWin.destroy();

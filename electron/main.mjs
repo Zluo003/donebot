@@ -2383,7 +2383,7 @@ const desktopPet = installDesktopPet({
   ipcMain,
   BrowserWindow,
   Menu,
-  screen,
+  screen, powerMonitor,
   platform: process.platform,
   appleSpeech: nativeActions.appleSpeech,
   speech: { start: startSpeech, stop: stopSpeech, finish: finishSpeech },

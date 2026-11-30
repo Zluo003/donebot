@@ -775,6 +775,7 @@ const bridge = {
     speechStart: (options) => ipcRenderer.invoke("desktop-pet:speech-start", options),
     speechStop: () => ipcRenderer.invoke("desktop-pet:speech-stop"),
     speechFinish: () => ipcRenderer.invoke("desktop-pet:speech-finish"),
+    loadKwsAssets: () => ipcRenderer.invoke("desktop-pet:kws-assets"),
     onSpeechTranscript: (cb) => {
       const handler = (_event, line) => cb(line);
       ipcRenderer.on("speech:transcript", handler);

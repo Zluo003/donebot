@@ -32,6 +32,25 @@ function auxiliaryPages(): Plugin {
   };
 }
 
+/** KWS WASM is shipped via Electron extraResources (`Resources/kws/kws.wasm`) and injected via IPC into `kws-worker.ts`. */
+function stripDuplicateKwsWasm(): Plugin {
+  return {
+    name: "strip-duplicate-kws-wasm",
+    apply: "build",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.includes("@sherpaw/kws") && !id.includes("@sherpaw+kws")) return null;
+      if (!code.includes("./prebuilt/kws.wasm")) return null;
+      return {
+        code: code
+          .replaceAll('new URL("./prebuilt/kws.wasm", import.meta.url).toString()', '"https://kws.local/kws.wasm"')
+          .replaceAll('new URL("./prebuilt/kws.wasm", import.meta.url).href', '"https://kws.local/kws.wasm"'),
+        map: null,
+      };
+    },
+  };
+}
+
 const include = [
   "evals/**/*.test.ts",
   "server/**/*.test.ts",
@@ -47,6 +66,13 @@ const include = [
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), auxiliaryPages()],
+  optimizeDeps: {
+    exclude: ["@sherpaw/kws"],
+  },
+  worker: {
+    format: "es",
+    plugins: () => [stripDuplicateKwsWasm()],
+  },
   build: {
     rollupOptions: { input: { index: page("./index.html"), rail: page("./rail.html"), pet: page("./pet.html") } },
   },

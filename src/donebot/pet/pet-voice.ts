@@ -3,9 +3,10 @@ import {
   type CloudSpeechBridge,
 } from "@/donebot/voice/cloud-speech-bridge";
 import {
-  createWakeStandbySession,
-  type WakeStandbySession,
-} from "@/donebot/voice/wake-standby";
+  createLocalKwsStandbySession,
+  type LocalKwsAssets,
+  type LocalKwsStandbySession,
+} from "@/donebot/voice/local-kws-standby";
 import { buildWakePhrase, matchWakeWord, sanitizeWakeWord, type PetVoicePhase, type PetVoiceState } from "./pet-protocol";
 
 const COMMAND_ENDPOINT_MS = 950;
@@ -30,14 +31,16 @@ export interface PetVoiceController {
   setBotName(name: string): void;
   /** Updates the user's custom wake word (empty string restores default `你好 <botName>`). */
   setWakeWord(wakeWord: string): void;
-  /** Enables/disables cloud streaming ASR (with zero-cost local VAD standby & quasi-full-duplex barge-in). */
+  /** Enables/disables cloud streaming ASR for active conversations & speaking barge-in (never used during standby). */
   setCloudAsr(config: PetCloudAsrConfig): void;
   /** Manually starts command listening (e.g., clicking mic in composer). */
   startCommandListening(options?: { adoptBargeIn?: boolean; initialHeard?: string }): void;
   /** Stops active conversation/listening; returns to wake standby if wakeEnabled is true. */
   stopConversation(): void;
-  /** Suspends all microphone capture (when pet hides or shutting down). */
+  /** Suspends all microphone capture (when pet hides, screen locks, or shutting down). */
   suspend(): void;
+  /** Resumes from a suspended state once the pet window becomes visible and active again. */
+  resume(): void;
   /** Marks that wake word hit and fast greeting TTS is playing (barge-in armed in cloud mode; mic off in native mode). */
   markWaking(): void;
   markWorking(): void;
@@ -54,6 +57,7 @@ export interface SpeechBridgeLike {
   speechFinish?: () => Promise<void> | void;
   onSpeechTranscript?: (cb: (line: { text?: string; final?: boolean; partial?: boolean }) => void) => () => void;
   onSpeechEnd?: (cb: (info: { code?: number | null; reason?: string; message?: string }) => void) => () => void;
+  loadKwsAssets?: () => Promise<LocalKwsAssets | null>;
   callActive?: (active: boolean) => Promise<void> | void;
 }
 
@@ -78,7 +82,7 @@ const SPEECH_ERROR_TEXT: Record<string, { text: string; needsMicSettings?: boole
     fatal: true,
   },
   "unsupported-platform": {
-    text: "当前系统暂不支持原生语音识别。",
+    text: "当前系统暂不支持原生语音识别，请登录 DoneBot 账号使用云端语音对话。",
     fatal: true,
   },
   "mic-failed": {
@@ -101,7 +105,7 @@ export function createPetVoiceController(deps: {
   initialWakeWord?: string;
   initialCloudAsr?: PetCloudAsrConfig;
   cloudBridge?: CloudSpeechBridge;
-  createWakeStandby?: typeof createWakeStandbySession;
+  createLocalKwsStandby?: typeof createLocalKwsStandbySession;
   currentSpokenText?: () => string;
   onChange: (state: PetVoiceState) => void;
   /** Fired immediately when `你好 <botName>` is detected. */
@@ -112,7 +116,7 @@ export function createPetVoiceController(deps: {
   onUtterance: (text: string) => void;
 }): PetVoiceController {
   const cloudBridge = deps.cloudBridge ?? createCloudSpeechBridge();
-  const makeWakeStandby = deps.createWakeStandby ?? createWakeStandbySession;
+  const createLocalKwsStandby = deps.createLocalKwsStandby ?? createLocalKwsStandbySession;
 
   let cloudAsr: PetCloudAsrConfig = {
     available: deps.initialCloudAsr?.available === true,
@@ -126,6 +130,9 @@ export function createPetVoiceController(deps: {
   let suspended = false;
   let disposed = false;
   let consecutiveFastFails = 0;
+  let kwsUnavailable = false;
+  let cachedKwsAssets: LocalKwsAssets | null = null;
+  let cachedKwsPromise: Promise<LocalKwsAssets | null> | null = null;
 
   let state: PetVoiceState = {
     active: false,
@@ -138,7 +145,7 @@ export function createPetVoiceController(deps: {
   let sessionToken = 0;
   let unsubTranscript: (() => void) | null = null;
   let unsubEnd: (() => void) | null = null;
-  let wakeStandbySession: WakeStandbySession | null = null;
+  let localKwsSession: LocalKwsStandbySession | null = null;
   let bargeInStop: (() => void) | null = null;
   let endpointTimer: ReturnType<typeof setTimeout> | null = null;
   let maxTimer: ReturnType<typeof setTimeout> | null = null;
@@ -194,22 +201,38 @@ export function createPetVoiceController(deps: {
     bargeInStop = null;
   };
 
-  const stopWakeStandby = () => {
-    wakeStandbySession?.stop();
-    wakeStandbySession = null;
-  };
-
   const stopCaptureNow = (options?: { preserveCloudBargeInHandoff?: boolean }) => {
     sessionToken += 1;
     wakeHitRemainder = null;
     clearTimers();
     detachListeners();
-    stopWakeStandby();
     stopBargeInMonitor();
+    if (localKwsSession) {
+      const prev = localKwsSession;
+      localKwsSession = null;
+      prev.stop();
+    }
     void deps.bridge()?.speechStop?.();
     if (!options?.preserveCloudBargeInHandoff) {
       void cloudBridge.speechStop();
     }
+  };
+
+  const loadKwsAssetsCached = async (): Promise<LocalKwsAssets | null> => {
+    if (cachedKwsAssets) return cachedKwsAssets;
+    const loader = deps.bridge()?.loadKwsAssets;
+    if (!loader) return null;
+    if (!cachedKwsPromise) {
+      cachedKwsPromise = loader()
+        .then((assets) => {
+          if (!disposed && !suspended && assets) cachedKwsAssets = assets;
+          return assets;
+        })
+        .finally(() => {
+          cachedKwsPromise = null;
+        });
+    }
+    return cachedKwsPromise;
   };
 
   const scheduleWakeStandby = (delayMs = WAKE_RESTART_DELAY_MS) => {
@@ -232,61 +255,6 @@ export function createPetVoiceController(deps: {
     emit({ active: true, phase: "waking", heard: immediateCommand, error: null });
     void deps.bridge()?.callActive?.(true);
     deps.onWakeDetected({ immediateCommand });
-  };
-
-  const beginCloudWakeStandby = () => {
-    stopCaptureNow();
-    const token = sessionToken;
-    emit({ active: false, wakeEnabled: true, phase: "wake-standby", heard: "", error: null, needsMicSettings: false });
-
-    wakeStandbySession = makeWakeStandby({
-      wsPath: cloudAsr.wsPath,
-      botName,
-      wakeWord: customWakeWord,
-      matchWakeWord,
-      onWakeHit: ({ remainder, final }) => {
-        if (token !== sessionToken || disposed || suspended || state.phase !== "wake-standby") return;
-        if (!remainder) {
-          fireWakeHit(token, "");
-          return;
-        }
-        wakeHitRemainder = remainder;
-        emit({ heard: remainder });
-        if (endpointTimer) clearTimeout(endpointTimer);
-        if (final) {
-          fireWakeHit(token, remainder);
-        } else {
-          endpointTimer = setTimeout(() => {
-            if (token !== sessionToken) return;
-            fireWakeHit(token, wakeHitRemainder ?? "");
-          }, WAKE_REMAINDER_SETTLE_MS);
-        }
-      },
-      onError: ({ code, message, fatal }) => {
-        if (token !== sessionToken || disposed) return;
-        const mapped = SPEECH_ERROR_TEXT[code];
-        if (code === "asr_unavailable") {
-          // Smoothly fall back to native dictation if cloud ASR is unavailable at runtime.
-          stopWakeStandby();
-          if (deps.bridge()?.speechStart) {
-            beginNativeWakeStandby();
-            return;
-          }
-        }
-        if (fatal || mapped?.fatal) {
-          wakeEnabled = false;
-          stopCaptureNow();
-          emit({
-            active: false,
-            wakeEnabled: false,
-            phase: "idle",
-            heard: "",
-            error: mapped?.text ?? message,
-            needsMicSettings: mapped?.needsMicSettings,
-          });
-        }
-      },
-    });
   };
 
   const beginNativeWakeStandby = () => {
@@ -408,10 +376,83 @@ export function createPetVoiceController(deps: {
     }
   };
 
+  const beginLocalKwsWakeStandby = () => {
+    stopCaptureNow();
+    const token = sessionToken;
+    emit({ active: false, wakeEnabled: true, phase: "wake-standby", heard: "", error: null, needsMicSettings: false });
+    localKwsSession = createLocalKwsStandby({
+      botName,
+      wakeWord: customWakeWord,
+      loadAssets: loadKwsAssetsCached,
+      onWakeHit: () => {
+        if (token !== sessionToken || disposed || suspended || state.phase !== "wake-standby") return;
+        fireWakeHit(token, "");
+      },
+      onError: ({ code, message, fatal }) => {
+        if (token !== sessionToken || disposed) return;
+        if (localKwsSession) {
+          const prev = localKwsSession;
+          localKwsSession = null;
+          prev.stop();
+        }
+        if (code === "kws-unavailable") {
+          kwsUnavailable = true;
+          cachedKwsAssets = null;
+          const bridge = deps.bridge();
+          if (bridge?.speechStart && bridge.onSpeechTranscript && bridge.onSpeechEnd) {
+            beginNativeWakeStandby();
+            return;
+          }
+          wakeEnabled = false;
+          emit({
+            active: false,
+            wakeEnabled: false,
+            phase: "idle",
+            heard: "",
+            error: message || "离线唤醒模型不可用。",
+            needsMicSettings: false,
+          });
+          return;
+        }
+        if (code === "kws-invalid-keyword" || fatal || SPEECH_ERROR_TEXT[code]?.fatal) {
+          const mapped = SPEECH_ERROR_TEXT[code];
+          wakeEnabled = false;
+          emit({
+            active: false,
+            wakeEnabled: false,
+            phase: "idle",
+            heard: "",
+            error: mapped?.text ?? message,
+            needsMicSettings: mapped?.needsMicSettings === true || code === "microphone-blocked",
+          });
+          return;
+        }
+        consecutiveFastFails += 1;
+        if (consecutiveFastFails >= MAX_CONSECUTIVE_FAST_FAILS) {
+          wakeEnabled = false;
+          const mapped = SPEECH_ERROR_TEXT[code];
+          emit({
+            active: false,
+            wakeEnabled: false,
+            phase: "idle",
+            heard: "",
+            error: mapped?.text ?? message ?? "离线语音唤醒未能正常启动，请检查麦克风权限后重试。",
+            needsMicSettings: code === "microphone-blocked" || code === "mic-failed",
+          });
+          return;
+        }
+        const delay = BACKOFF_MS[Math.min(consecutiveFastFails - 1, BACKOFF_MS.length - 1)] ?? 5_000;
+        scheduleWakeStandby(delay);
+      },
+    });
+  };
+
+  // Always keep passive wake-word standby on 100% local on-device recognition (Sherpa-ONNX WASM first,
+  // macOS native speech fallback); never call cloud ASR until explicitly activated.
   const beginWakeStandby = () => {
     if (disposed || suspended || !wakeEnabled) return;
-    if (useCloudMode()) {
-      beginCloudWakeStandby();
+    if (!kwsUnavailable && deps.bridge()?.loadKwsAssets) {
+      beginLocalKwsWakeStandby();
       return;
     }
     beginNativeWakeStandby();
@@ -557,11 +598,13 @@ export function createPetVoiceController(deps: {
   return {
     setWakeEnabled(enabled) {
       const nextEnabled = enabled === true;
-      if (nextEnabled) consecutiveFastFails = 0;
+      if (nextEnabled) {
+        consecutiveFastFails = 0;
+        if (!wakeEnabled) kwsUnavailable = false;
+      }
       wakeEnabled = nextEnabled;
-      suspended = false;
       emit({ wakeEnabled });
-      if (disposed) return;
+      if (disposed || suspended) return;
       if (wakeEnabled) {
         if (!state.active && state.phase === "idle") {
           scheduleWakeStandby(350);
@@ -576,27 +619,21 @@ export function createPetVoiceController(deps: {
       const trimmed = name.trim();
       if (trimmed) {
         botName = trimmed;
-        wakeStandbySession?.setBotName(trimmed);
+        localKwsSession?.setBotName(trimmed);
       }
     },
 
     setWakeWord(next) {
       const cleaned = sanitizeWakeWord(next);
-      if (cleaned === customWakeWord) return;
-      customWakeWord = cleaned;
-      wakeStandbySession?.setWakeWord(cleaned);
+      if (cleaned !== customWakeWord) {
+        customWakeWord = cleaned;
+        localKwsSession?.setWakeWord(cleaned);
+      }
     },
 
     setCloudAsr(config) {
-      const nextAvailable = config.available === true;
-      const nextWsPath = config.wsPath;
-      const changed = nextAvailable !== cloudAsr.available || nextWsPath !== cloudAsr.wsPath;
-      cloudAsr = { available: nextAvailable, wsPath: nextWsPath };
-      if (nextWsPath) cloudBridge.setWsPath(nextWsPath);
-      if (!changed || disposed || suspended) return;
-      if (state.phase === "wake-standby" && wakeEnabled) {
-        beginWakeStandby();
-      }
+      cloudAsr = { available: config.available === true, wsPath: config.wsPath };
+      if (config.wsPath) cloudBridge.setWsPath(config.wsPath);
     },
 
     startCommandListening(options) {
@@ -615,12 +652,23 @@ export function createPetVoiceController(deps: {
 
     suspend() {
       suspended = true;
+      cachedKwsAssets = null;
+      cachedKwsPromise = null;
       stopCaptureNow();
       void deps.bridge()?.callActive?.(false);
       emit({ active: false, phase: "idle", heard: "" });
     },
 
+    resume() {
+      if (disposed || !suspended) return;
+      suspended = false;
+      if (wakeEnabled && !state.active && state.phase === "idle") {
+        scheduleWakeStandby(350);
+      }
+    },
+
     markWaking() {
+      if (disposed || suspended) return;
       stopCaptureNow();
       emit({ active: true, phase: "waking" });
       if (useCloudMode()) {
@@ -640,8 +688,8 @@ export function createPetVoiceController(deps: {
       if (state.active) {
         emit({ phase: "speaking" });
       }
-      // In cloud streaming ASR mode, keep AEC barge-in armed during TTS playback instead of muting the mic.
-      if (useCloudMode() && (state.active || wakeEnabled)) {
+      // Only arm cloud ASR barge-in during an active voice conversation, never for passive background announcements.
+      if (useCloudMode() && state.active) {
         armSpeakingBargeIn();
       }
     },
@@ -673,6 +721,8 @@ export function createPetVoiceController(deps: {
     dispose() {
       disposed = true;
       suspended = true;
+      cachedKwsAssets = null;
+      cachedKwsPromise = null;
       stopCaptureNow();
       void deps.bridge()?.callActive?.(false);
     },

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import type {
@@ -43,8 +44,16 @@ import {
 import {
   buildMarketMcpSpec,
   managedBundlePath,
+  managedStateFilePath,
+  MCP_STATE_KEY_ENV,
+  needsEncryptedRuntimeState,
   persistManagedBundle,
+  removeManagedStateFiles,
 } from "./mcp-market-runner.ts";
+import {
+  createMcpMarketAuthManager,
+  type McpMarketAuthManager,
+} from "./mcp-market-auth.ts";
 
 const SAFE_SLUG = /^[a-z][a-z0-9_-]{0,63}$/;
 const SAFE_SERVER_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -76,6 +85,13 @@ const updateSchema = z.object({
   acknowledgeHighRisk: z.boolean().optional(),
 }).strict();
 
+const qianchuanExchangeSchema = z.object({
+  appId: z.string().trim().min(1).max(64),
+  appSecret: z.string().trim().max(256).optional(),
+  serverName: z.string().trim().regex(SAFE_SERVER_NAME).optional(),
+  authCodeOrUrl: z.string().trim().min(1).max(2048),
+}).strict();
+
 export interface DoneBotMcpMarketRouteDeps {
   dataDir: string;
   gateway: DoneBotGateway;
@@ -90,10 +106,12 @@ export interface DoneBotMcpMarketRouteDeps {
   runtimeMode?: "local" | "cloud" | "team_cloud";
   detectOutboundIp?: () => Promise<string | undefined>;
   execPath?: string;
+  authManager?: McpMarketAuthManager;
 }
 
 export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): RouteHandler {
   const client = createDoneBotMcpMarketClient(() => deps.gateway.collabCtx());
+  const authManager = deps.authManager ?? createMcpMarketAuthManager();
 
   const fetchCatalogMapBestEffort = async (bypassCache = false): Promise<{ map: Map<string, McpMarketItemSummary>; offline: boolean }> => {
     try {
@@ -123,6 +141,39 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
       if (method === "GET" && reqPath === "/api/donebot/mcp-market/categories") {
         const bypassCache = url.searchParams.get("refresh") === "1";
         return json(res, 200, await client.listCategories({ bypassCache }));
+      }
+
+      if (method === "POST" && reqPath === "/api/donebot/mcp-market/auth/mijia/qr/start") {
+        const started = await authManager.startMijiaQrSession(reqAbort.signal);
+        return json(res, 200, started);
+      }
+
+      if (method === "GET" && reqPath === "/api/donebot/mcp-market/auth/mijia/qr/status") {
+        const sessionId = (url.searchParams.get("sessionId") ?? "").trim();
+        if (!sessionId) return json(res, 400, { error: "缺少扫码会话标识 sessionId。" });
+        return json(res, 200, authManager.getMijiaQrStatus(sessionId));
+      }
+
+      if (method === "POST" && reqPath === "/api/donebot/mcp-market/auth/qianchuan/exchange") {
+        const body = await readBody(req, 64 * 1024);
+        const parsed = qianchuanExchangeSchema.safeParse(body);
+        if (!parsed.success) {
+          return json(res, 400, { error: "换取千川 Token 参数无效，请核对 App ID 与授权链接。" });
+        }
+        let appSecret = parsed.data.appSecret ?? "";
+        if (!appSecret && parsed.data.serverName) {
+          const existing = deps.installs.get(parsed.data.serverName);
+          const secId = existing?.vaultSecretIds.QIANCHUAN_APP_SECRET;
+          if (secId) appSecret = deps.vault.secret(secId)?.value ?? "";
+        }
+        if (!appSecret) {
+          return json(res, 400, { error: "请先填写巨量开放平台 App Secret。" });
+        }
+        const exchanged = await authManager.exchangeQianchuanOAuth(
+          { appId: parsed.data.appId, appSecret, authCodeOrUrl: parsed.data.authCodeOrUrl },
+          reqAbort.signal,
+        );
+        return json(res, 200, exchanged);
       }
 
       if (method === "GET" && reqPath === "/api/donebot/mcp-market/items") {
@@ -214,7 +265,10 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
           return json(res, 409, { error: `「${item.name}」已连接，请前往「已连接」管理凭据或先卸载后再重新安装。` });
         }
 
-        const validated = validateAndSplitFields(mode, input.fields);
+        const resolvedInput = authManager.tokenStore.resolveFields(input.fields);
+        if (!resolvedInput.ok) return json(res, 400, { error: resolvedInput.error });
+
+        const validated = validateAndSplitFields(mode, resolvedInput.fields);
         if (!validated.ok) return json(res, 400, { error: validated.error });
 
         const existingNames = new Set([
@@ -248,13 +302,18 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
 
         const createdSecretIds: string[] = [];
         const vaultSecretIds: Record<string, string> = {};
+        const useEncryptedState = mode.runtime_type === "managed_bundle" && needsEncryptedRuntimeState(item.slug);
+        const stateFile = useEncryptedState ? managedStateFilePath(deps.dataDir, serverName) : undefined;
+        let stateKeyVaultId: string | undefined;
         const rollbackSecrets = () => {
           for (const id of createdSecretIds) {
             try { deps.vault.removeSecret(id); } catch {}
           }
+          if (useEncryptedState) removeManagedStateFiles(deps.dataDir, serverName);
         };
 
         try {
+          const allSecretsForCheck = Object.values(validated.newSecrets);
           for (const [key, value] of Object.entries(validated.newSecrets)) {
             const saved = deps.vault.saveSecret({
               name: vaultSecretLabel(serverName, key),
@@ -266,14 +325,30 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
             createdSecretIds.push(saved.id);
             vaultSecretIds[key] = saved.id;
           }
+          if (useEncryptedState) {
+            const stateKey = randomBytes(32).toString("hex");
+            allSecretsForCheck.push(stateKey);
+            const savedStateKey = deps.vault.saveSecret({
+              name: vaultSecretLabel(serverName, MCP_STATE_KEY_ENV),
+              value: stateKey,
+              source: "settings",
+              bots: botScopeRes.bots,
+              refOnly: true,
+            });
+            createdSecretIds.push(savedStateKey.id);
+            vaultSecretIds[MCP_STATE_KEY_ENV] = savedStateKey.id;
+            stateKeyVaultId = savedStateKey.id;
+          }
 
           const spec = buildMarketMcpSpec({
             dataDir: deps.dataDir,
             mode,
             publicFields: validated.publicFields,
             vaultSecretIds,
-            secretValuesForAssertion: Object.values(validated.newSecrets),
+            secretValuesForAssertion: allSecretsForCheck,
             bundlePath,
+            stateFile,
+            stateKeyVaultId,
             enabled: false,
             execPath: deps.execPath,
           });
@@ -387,6 +462,7 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
             lastProbe: probe,
           };
           deps.installs.set(record);
+          for (const ref of resolvedInput.refsUsed) authManager.tokenStore.consume(ref);
 
           void client.reportEvent(item.slug, { event_type: "probe_ok", version: installedVersion });
           void client.reportEvent(item.slug, { event_type: "install", version: installedVersion });
@@ -471,12 +547,17 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
           let nextVaultIds: Record<string, string> = { ...record.vaultSecretIds };
           let nextPublicFields: Record<string, string> = { ...record.fieldKeys };
 
+          let consumedAuthRefs: string[] = [];
           if (needsSpecRebuild) {
             catalogItem = await client.getItem(record.slug, { bypassCache: Boolean(input.upgradeBundle) });
             const mode = pickMode(catalogItem, input.modeId ?? record.modeId);
             if (!mode) return json(res, 400, { error: "指定的连接模式不存在。" });
 
-            const validated = validateAndSplitFields(mode, input.fields ?? {}, {
+            const resolvedUpdate = authManager.tokenStore.resolveFields(input.fields ?? {});
+            if (!resolvedUpdate.ok) return json(res, 400, { error: resolvedUpdate.error });
+            consumedAuthRefs = resolvedUpdate.refsUsed;
+
+            const validated = validateAndSplitFields(mode, resolvedUpdate.fields, {
               vaultSecretIds: record.vaultSecretIds,
               fieldKeys: record.fieldKeys,
               vault: deps.vault,
@@ -559,6 +640,36 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
               }
             }
 
+            const useEncryptedState = mode.runtime_type === "managed_bundle" && needsEncryptedRuntimeState(catalogItem.slug);
+            let stateFile: string | undefined;
+            let stateKeyVaultId: string | undefined;
+            if (useEncryptedState) {
+              stateFile = managedStateFilePath(deps.dataDir, serverName);
+              const existingStateId = record.vaultSecretIds[MCP_STATE_KEY_ENV];
+              const existingStateSec = existingStateId ? deps.vault.secret(existingStateId) : undefined;
+              if (existingStateId && existingStateSec) {
+                if (targetBots !== undefined) deps.vault.updateSecret(existingStateId, { bots: targetBots });
+                updatedVaultIds[MCP_STATE_KEY_ENV] = existingStateId;
+                allSecretValues.push(existingStateSec.value);
+                stateKeyVaultId = existingStateId;
+              } else {
+                const newKey = randomBytes(32).toString("hex");
+                allSecretValues.push(newKey);
+                const savedStateKey = deps.vault.saveSecret({
+                  name: vaultSecretLabel(serverName, MCP_STATE_KEY_ENV),
+                  value: newKey,
+                  source: "settings",
+                  bots: botsForSecret,
+                  refOnly: true,
+                });
+                updatedVaultIds[MCP_STATE_KEY_ENV] = savedStateKey.id;
+                stateKeyVaultId = savedStateKey.id;
+              }
+              if (Object.keys(validated.newSecrets).length > 0) {
+                removeManagedStateFiles(deps.dataDir, serverName);
+              }
+            }
+
             const existingRaw = deps.cfg.mcpServers?.[serverName];
             const existingParsed = existingRaw ? parseStoredMcpServer(serverName, existingRaw) : null;
             const targetEnabled = input.enabled ?? (existingParsed?.ok ? existingParsed.server.enabled : false);
@@ -570,6 +681,8 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
               vaultSecretIds: updatedVaultIds,
               secretValuesForAssertion: allSecretValues,
               bundlePath,
+              stateFile,
+              stateKeyVaultId,
               enabled: targetEnabled,
               execPath: deps.execPath,
             });
@@ -659,6 +772,7 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
             ...(probe ? { lastProbe: probe } : {}),
           };
           deps.installs.set(nextRecord);
+          for (const ref of consumedAuthRefs) authManager.tokenStore.consume(ref);
           if (needsSpecRebuild) {
             void client.reportEvent(record.slug, { event_type: "update", version: nextVersion });
           }
@@ -694,6 +808,7 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
           }
 
           deps.installs.delete(serverName);
+          removeManagedStateFiles(deps.dataDir, serverName);
           void client.reportEvent(record.slug, { event_type: "uninstall", version: record.installedVersion });
 
           const response: McpMarketUninstallResponse = {

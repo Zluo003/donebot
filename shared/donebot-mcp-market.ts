@@ -290,3 +290,43 @@ export interface McpMarketUninstallResponse {
   serverName: string;
   deletedSecretCount: number;
 }
+
+export interface MijiaQrStartResponse {
+  sessionId: string;
+  qrDataUrl?: string;
+  loginUrl: string;
+  expiresAt: number;
+}
+
+export interface MijiaQrStatusResponse {
+  status: "waiting" | "confirmed" | "expired" | "error";
+  userIdMasked?: string;
+  /** 一次性内存凭据兑换码（仅由本机/专属云服务端兑换入保险箱，前端不接触明文凭据） */
+  tokenRef?: string;
+  error?: string;
+}
+
+export interface QianchuanAdvertiserSummary {
+  advertiser_id: string;
+  advertiser_name?: string;
+  advertiser_role?: number;
+  is_valid?: boolean;
+}
+
+export interface QianchuanOAuthExchangeRequest {
+  appId: string;
+  /** 编辑已安装实例且保留保险箱密钥时可留空并传 serverName */
+  appSecret?: string;
+  serverName?: string;
+  /** 支持直接粘贴完整回调 URL（含 ?auth_code=...）或裸 auth_code */
+  authCodeOrUrl: string;
+}
+
+export interface QianchuanOAuthExchangeResponse {
+  ok: boolean;
+  /** 一次性内存凭据兑换码（包含 access_token + refresh_token，仅由服务端兑换入保险箱） */
+  tokenRef: string;
+  advertisers: QianchuanAdvertiserSummary[];
+  accessTokenExpiresInSeconds?: number;
+  refreshTokenExpiresInDays?: number;
+}

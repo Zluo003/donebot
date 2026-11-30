@@ -13,6 +13,10 @@ import type {
   McpMarketUninstallResponse,
   McpMarketUpdateRequest,
   McpMarketUpdateResponse,
+  MijiaQrStartResponse,
+  MijiaQrStatusResponse,
+  QianchuanOAuthExchangeRequest,
+  QianchuanOAuthExchangeResponse,
 } from "../../shared/donebot-mcp-market";
 import { api } from "@/state/api";
 
@@ -96,6 +100,31 @@ export const mcpMarketApi = {
         timeoutMs: 25_000,
       },
     );
+  },
+
+  startMijiaQr(): Promise<MijiaQrStartResponse> {
+    return api<MijiaQrStartResponse>("/api/donebot/mcp-market/auth/mijia/qr/start", {
+      method: "POST",
+      body: JSON.stringify({}),
+      timeoutMs: 20_000,
+    });
+  },
+
+  pollMijiaQrStatus(sessionId: string): Promise<MijiaQrStatusResponse> {
+    return api<MijiaQrStatusResponse>(
+      `/api/donebot/mcp-market/auth/mijia/qr/status?sessionId=${encodeURIComponent(sessionId)}`,
+      { timeoutMs: 12_000 },
+    );
+  },
+
+  exchangeQianchuanOAuth(
+    payload: QianchuanOAuthExchangeRequest,
+  ): Promise<QianchuanOAuthExchangeResponse> {
+    return api<QianchuanOAuthExchangeResponse>("/api/donebot/mcp-market/auth/qianchuan/exchange", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 25_000,
+    });
   },
 };
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { McpMarketMode } from "../../shared/donebot-mcp-market.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -33,6 +33,43 @@ const TEMPLATE_PLACEHOLDER = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/gu;
 export const BRIDGE_URL_TEMPLATE_ENV = "MCP_BRIDGE_URL_TEMPLATE";
 export const BRIDGE_TRANSPORT_ENV = "MCP_BRIDGE_TRANSPORT";
 export const BRIDGE_HEADERS_JSON_ENV = "MCP_BRIDGE_HEADERS_JSON";
+export const MCP_STATE_FILE_ENV = "MCP_STATE_FILE";
+export const MCP_STATE_KEY_ENV = "MCP_STATE_KEY";
+
+const STATEFUL_MANAGED_SLUGS = new Set(["qianchuan-ads", "mijia-smart-home"]);
+
+export function needsEncryptedRuntimeState(slug: string): boolean {
+  return STATEFUL_MANAGED_SLUGS.has(slug.trim().toLowerCase());
+}
+
+function assertUnderStateRoot(dataDir: string, targetPath: string): string {
+  const root = resolve(join(dataDir, "donebot", "mcp-state"));
+  const full = resolve(targetPath);
+  const rel = relative(root, full);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error("非法的 MCP 状态文件路径，已阻止目录穿越。");
+  }
+  return full;
+}
+
+export function managedStateFilePath(dataDir: string, serverName: string): string {
+  if (!SAFE_SLUG.test(serverName)) {
+    throw new Error(`非法的 MCP 实例名：${serverName}`);
+  }
+  const target = assertUnderStateRoot(dataDir, join(dataDir, "donebot", "mcp-state", `${serverName}.enc`));
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+  return target;
+}
+
+export function removeManagedStateFiles(dataDir: string, serverName: string): void {
+  if (!SAFE_SLUG.test(serverName)) return;
+  try {
+    const encPath = assertUnderStateRoot(dataDir, join(dataDir, "donebot", "mcp-state", `${serverName}.enc`));
+    rmSync(encPath, { force: true });
+    rmSync(`${encPath}.lock`, { force: true });
+    rmSync(`${encPath}.tmp`, { force: true });
+  } catch {}
+}
 
 export function computeBundleSha256(content: string | Buffer): string {
   return createHash("sha256").update(content).digest("hex");
@@ -119,6 +156,8 @@ export interface BuildMarketMcpSpecInput {
   /** 仅用于最终安全断言，确保绝不泄露到 config.json；绝不写入 spec。 */
   secretValuesForAssertion?: readonly string[];
   bundlePath?: string;
+  stateFile?: string;
+  stateKeyVaultId?: string;
   enabled?: boolean;
   execPath?: string;
   /** 显式覆盖 Electron 环境检测（默认按 process.versions.electron 自动判断） */
@@ -177,6 +216,10 @@ export function buildMarketMcpSpec(input: BuildMarketMcpSpecInput): StoredMcpSer
         const val = input.publicFields[field.key] ?? field.default ?? "";
         if (val.trim()) env[field.key] = val.trim();
       }
+    }
+    if (input.stateFile && input.stateKeyVaultId) {
+      env[MCP_STATE_FILE_ENV] = input.stateFile;
+      env[MCP_STATE_KEY_ENV] = vaultPointer(input.stateKeyVaultId);
     }
     const spec: StoredStdioMcpServer = {
       command: execPath,

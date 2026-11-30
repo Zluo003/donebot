@@ -16,10 +16,12 @@ import {
   FolderOpen,
   GitBranch,
   GraduationCap,
+  Home,
   Hotel,
   Landmark,
   Layers,
   MapPin,
+  Megaphone,
   MessageSquare,
   Package,
   PieChart,
@@ -49,6 +51,8 @@ type GlyphKind =
   | "amap"
   | "feishu"
   | "miaoshou"
+  | "qianchuan"
+  | "mijia"
   | "fliggy"
   | "rollinggo"
   | "kuaidi100"
@@ -91,6 +95,8 @@ function resolveTheme(iconKey?: string, slug?: string): IconTheme {
   if (key.includes("amap") || key.includes("gaode")) return { tone: "accent", glyph: "amap" };
   if (key.includes("feishu") || key.includes("lark")) return { tone: "accent", glyph: "feishu" };
   if (key.includes("miaoshou") || key.includes("erp")) return { tone: "warning", glyph: "miaoshou" };
+  if (key.includes("qianchuan")) return { tone: "danger", glyph: "qianchuan" };
+  if (key.includes("mijia") || key.includes("xiaomi")) return { tone: "success", glyph: "mijia" };
   if (key.includes("fliggy") || key.includes("flyai")) return { tone: "warning", glyph: "fliggy" };
   if (key.includes("rollinggo")) return { tone: "accent", glyph: "rollinggo" };
   if (key.includes("kuaidi")) return { tone: "warning", glyph: "kuaidi100" };
@@ -135,6 +141,10 @@ function Glyph({ kind, size }: { kind: GlyphKind; size: number }) {
     case "miaoshou":
     case "ecommerce":
       return <ShoppingBag size={size} aria-hidden="true" />;
+    case "qianchuan":
+      return <Megaphone size={size} aria-hidden="true" />;
+    case "mijia":
+      return <Home size={size} aria-hidden="true" />;
     case "fliggy":
       return <Plane size={size} aria-hidden="true" />;
     case "rollinggo":

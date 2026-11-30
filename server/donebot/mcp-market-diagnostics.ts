@@ -33,8 +33,12 @@ export function scrubSecretsFromText(text: string, secrets: readonly string[] = 
     if (out.includes(form)) out = out.split(form).join("[REDACTED]");
   }
   out = out.replace(
-    /([?&](?:key|api_key|apikey|token|access_token|secret|app_secret|sign|signature|auth)=)[^&\s"'<>]+/giu,
+    /([?&](?:key|api_key|apikey|token|access_token|refresh_token|secret|app_secret|sign|signature|auth|passToken|serviceToken|ssecurity)=)[^&\s"'<>]+/giu,
     "$1[REDACTED]",
+  );
+  out = out.replace(
+    /("(?:access_token|refresh_token|passToken|serviceToken|ssecurity|app_secret|appSecret|secret)"\s*:\s*")[^"]+(")/giu,
+    "$1[REDACTED]$2",
   );
   out = out.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/giu, "$1[REDACTED]");
   return redactSecretsInText(out).trim();
@@ -151,23 +155,24 @@ export function translateProbeDiagnostic(
     httpStatus === 401
     || probe.reason === "keys"
     || probe.auth === "required"
-    || /appnotfound|invalid_user_key|invalid[\s_-]?(?:api[\s_-]?)?(?:key|token|secret|app_secret|credential)|unauthori[sz]ed|authentication\s+(?:failed|required)|app_secret|99991663|99991661|\b10001\b|\b10002\b|\b10009\b|\b10014\b|密钥无效|无效.*key|鉴权失败|认证失败|应用不存在/i.test(safeCombined)
+    || /appnotfound|invalid_user_key|invalid[\s_-]?(?:api[\s_-]?)?(?:key|token|secret|app_secret|credential)|unauthori[sz]ed|authentication\s+(?:failed|required)|app_secret|99991663|99991661|\b40102\b|\b40105\b|\b40007\b|\b10001\b|\b10002\b|\b10009\b|\b10014\b|servicetoken|passtoken|ssecurity|登录已失效|重新扫码|密钥无效|无效.*key|鉴权失败|认证失败|应用不存在/i.test(safeCombined)
   ) {
     return makeFailure(
       "auth_invalid",
-      "密钥无效或应用未通过审核",
-      `${service}拒绝了当前填写的凭据（${httpStatus ? `HTTP ${httpStatus}` : "鉴权未通过"}）。`,
+      "密钥无效、授权已过期或应用未审核",
+      `${service}拒绝了当前凭据（${httpStatus ? `HTTP ${httpStatus}` : "鉴权未通过"}）。`,
       [
-        "请检查填写的 API Key / App ID / App Secret 或专属链接是否正确，确认前后无多余空格或换行。",
-        "若该开放平台需要应用审核（如妙手 ERP），请确认应用状态已变为「可用」而非「审核中」。",
-        "若服务商区分密钥类型（例如高德需选择「Web 服务」Key），请确认创建了对应类型的 Key。",
+        "请检查填写的 API Key / App ID / App Secret、扫码授权或 OAuth Token 是否有效且无多余空格。",
+        "若接入巨量千川等 OAuth 服务，refresh_token 失效后请重新点击官方授权链接换取新 Token。",
+        "若接入米家智能家居，请重新使用米家 App 扫码完成授权。",
+        "若服务商需要应用审核（如妙手 ERP），请确认应用状态已变为「可用」。",
       ],
     );
   }
 
   if (
     httpStatus === 403
-    || /appnopermission|forbidden|permission[\s_-]?denied|insufficient|scope|无权限|权限不足|未开通|未授权|99991672/i.test(safeCombined)
+    || /appnopermission|forbidden|permission[\s_-]?denied|insufficient|scope|无权限|权限不足|未开通|未授权|99991672|\b40002\b/i.test(safeCombined)
   ) {
     return makeFailure(
       "permission_denied",

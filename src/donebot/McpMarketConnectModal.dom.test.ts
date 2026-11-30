@@ -11,6 +11,9 @@ const fixture = vi.hoisted(() => ({
   getItem: vi.fn(),
   install: vi.fn(),
   update: vi.fn(),
+  startMijiaQr: vi.fn(),
+  pollMijiaQrStatus: vi.fn(),
+  exchangeQianchuanOAuth: vi.fn(),
   openExternalLink: vi.fn(),
   bots: [
     { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
@@ -43,6 +46,9 @@ vi.mock("./mcp-market-api", async (importOriginal) => {
       getItem: fixture.getItem,
       install: fixture.install,
       update: fixture.update,
+      startMijiaQr: fixture.startMijiaQr,
+      pollMijiaQrStatus: fixture.pollMijiaQrStatus,
+      exchangeQianchuanOAuth: fixture.exchangeQianchuanOAuth,
     },
   };
 });
@@ -185,6 +191,9 @@ beforeEach(() => {
   fixture.getItem.mockReset();
   fixture.install.mockReset();
   fixture.update.mockReset();
+  fixture.startMijiaQr.mockReset();
+  fixture.pollMijiaQrStatus.mockReset();
+  fixture.exchangeQianchuanOAuth.mockReset();
   fixture.openExternalLink.mockReset();
   host = document.createElement("div");
   document.body.append(host);
@@ -465,5 +474,156 @@ describe("McpMarketConnectModal", () => {
       enabled: true,
       retest: true,
     });
+  });
+
+  it("renders Mijia QR auth widget with lock write-ban notice and auto-fills tokenRef on scan confirmation", async () => {
+    vi.useFakeTimers();
+    try {
+      const mijiaDetail: McpMarketItemDetailResponse = {
+        item: {
+          ...MIAOSHOU_DETAIL.item,
+          id: "id-mijia",
+          slug: "mijia-smart-home",
+          category_slug: "life",
+          category_name: "生活服务",
+          name: "米家智能家居",
+          icon_key: "mijia",
+          threshold_level: "L2_OAUTH",
+          max_risk_level: "L1_WRITE",
+          has_high_risk_tools: false,
+          modes: [
+            {
+              id: "mijia-qr-cloud",
+              label: "米家 App 扫码直连",
+              recommended: true,
+              runtime_type: "managed_bundle",
+              fields: [
+                { key: "MIJIA_AUTH_JSON", label: "米家扫码授权凭据", required: true, secret: true, input_type: "password" },
+                { key: "MIJIA_REGION", label: "米家服务器区域", required: false, secret: false, default: "cn" },
+              ],
+            },
+          ],
+          tools: [],
+        },
+        installedInstances: [],
+      };
+
+      fixture.startMijiaQr.mockResolvedValue({
+        sessionId: "qr-sess-1",
+        qrDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        loginUrl: "https://account.xiaomi.com/login",
+        expiresAt: Date.now() + 180_000,
+      });
+      fixture.pollMijiaQrStatus.mockResolvedValue({
+        status: "confirmed",
+        userIdMasked: "12****90",
+        tokenRef: "dmcp_tok_mijia1234567890",
+      });
+
+      await act(async () =>
+        root.render(
+          createElement(McpMarketConnectModal, {
+            slug: "mijia-smart-home",
+            initialDetail: mijiaDetail,
+            onClose: vi.fn(),
+            onCompleted: vi.fn(),
+            onGoInstalled: vi.fn(),
+          }),
+        ),
+      );
+      await flush();
+
+      expect(host.textContent).toContain("禁止对智能门锁执行任何写入或开锁操作");
+      await act(async () => findButton("生成米家登录二维码")!.click());
+      await flush();
+
+      expect(fixture.startMijiaQr).toHaveBeenCalledOnce();
+      expect(host.querySelector('img[alt="米家 App 登录二维码"]')).toBeTruthy();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2100);
+      });
+      await flush();
+
+      expect(fixture.pollMijiaQrStatus).toHaveBeenCalledWith("qr-sess-1");
+      expect(host.textContent).toContain("12****90");
+      expect(host.textContent).toContain("已通过授权助手自动填入");
+      expect(host.querySelector<HTMLInputElement>('input[name="MIJIA_AUTH_JSON"]')!.value).toBe("dmcp_tok_mijia1234567890");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders Qianchuan OAuth exchange helper and lets user pick an authorized advertiser", async () => {
+    const qcDetail: McpMarketItemDetailResponse = {
+      item: {
+        ...MIAOSHOU_DETAIL.item,
+        id: "id-qc",
+        slug: "qianchuan-ads",
+        name: "巨量千川",
+        icon_key: "qianchuan",
+        modes: [
+          {
+            id: "self-built-oauth",
+            label: "企业自研应用",
+            recommended: true,
+            runtime_type: "managed_bundle",
+            fields: [
+              { key: "QIANCHUAN_APP_ID", label: "App ID", required: true, secret: false },
+              { key: "QIANCHUAN_APP_SECRET", label: "App Secret", required: true, secret: true, input_type: "password" },
+              { key: "QIANCHUAN_TOKEN_BUNDLE", label: "OAuth 授权凭据", required: true, secret: true, input_type: "password" },
+              { key: "QIANCHUAN_ADVERTISER_ID", label: "默认千川广告主 ID", required: false, secret: false },
+            ],
+          },
+        ],
+      },
+      installedInstances: [],
+    };
+
+    fixture.exchangeQianchuanOAuth.mockResolvedValue({
+      ok: true,
+      tokenRef: "dmcp_tok_qc9876543210",
+      advertisers: [
+        { advertiser_id: "176001", advertiser_name: "女装旗舰店" },
+        { advertiser_id: "176002", advertiser_name: "直播二店" },
+      ],
+      accessTokenExpiresInSeconds: 86400,
+      refreshTokenExpiresInDays: 30,
+    });
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "qianchuan-ads",
+          initialDetail: qcDetail,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="QIANCHUAN_APP_ID"]')!, "180001");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="QIANCHUAN_APP_SECRET"]')!, "sec_qc_999");
+      const authInput = Array.from(host.querySelectorAll<HTMLInputElement>("input")).find((i) =>
+        i.placeholder.includes("auth_code"),
+      )!;
+      setInputValue(authInput, "https://donebot.cn/oauth/callback?auth_code=abc777");
+    });
+
+    await act(async () => findButton("一键换取 Token")!.click());
+    await flush();
+
+    expect(fixture.exchangeQianchuanOAuth).toHaveBeenCalledWith({
+      appId: "180001",
+      appSecret: "sec_qc_999",
+      authCodeOrUrl: "https://donebot.cn/oauth/callback?auth_code=abc777",
+    });
+    expect(host.querySelector<HTMLInputElement>('input[name="QIANCHUAN_TOKEN_BUNDLE"]')!.value).toBe("dmcp_tok_qc9876543210");
+
+    await act(async () => findButton("直播二店")!.click());
+    expect(host.querySelector<HTMLInputElement>('input[name="QIANCHUAN_ADVERTISER_ID"]')!.value).toBe("176002");
   });
 });

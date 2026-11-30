@@ -36,6 +36,7 @@ import {
   McpConnectDoneStep,
   McpConnectProbeStep,
 } from "./McpMarketConnectSteps";
+import { isEphemeralTokenValue, McpMarketAuthWidget } from "./McpMarketAuthWidgets";
 import { useNativeModalDialog } from "./mcp-market-dialog";
 import { McpMarketIcon } from "./McpMarketIcon";
 import "./mcp-market.css";
@@ -569,6 +570,22 @@ export function McpMarketConnectModal({
                 </div>
               )}
 
+              <McpMarketAuthWidget
+                slug={item.slug}
+                fields={fields}
+                savedSecretKeys={savedSecretKeys}
+                stagedServerName={stagedServerName}
+                onFieldChange={(key, nextVal) => {
+                  setFields((prev) => ({ ...prev, [key]: nextVal }));
+                  setFieldErrors((prev) => {
+                    if (!prev[key]) return prev;
+                    const next = { ...prev };
+                    delete next[key];
+                    return next;
+                  });
+                }}
+              />
+
               <div className="space-y-3.5">
                 {(activeMode?.fields ?? []).length === 0 ? (
                   <div className="flex items-start gap-2.5 rounded-xl border border-success/25 bg-success/8 px-3.5 py-3 text-[12px] leading-relaxed text-ink">
@@ -615,7 +632,12 @@ export function McpMarketConnectModal({
                             </span>
                           )}
                         </label>
-                        {hasSaved && (
+                        {isEphemeralTokenValue(value) ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
+                            <ShieldCheck size={11} aria-hidden="true" />
+                            已通过授权助手自动填入
+                          </span>
+                        ) : hasSaved && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
                             <ShieldCheck size={11} aria-hidden="true" />
                             保险箱已保存（留空不改）

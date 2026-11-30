@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt, chiefTidies, EVERYONE_ON_THE_MAP } from "./chief-of-staff.ts";
+import {
+  chiefOfStaffSystemPrompt,
+  chiefTidies,
+  EVERYONE_ON_THE_MAP,
+  HIERARCHICAL_ROSTER_THRESHOLD,
+} from "./chief-of-staff.ts";
 
 describe("chiefTidies", () => {
   const chief = { id: "chief", name: "Chief", section: "Work", chiefOfStaff: true };
@@ -177,17 +182,187 @@ describe("chiefOfStaffSystemPrompt", () => {
 });
 
 describe("an @everyone line from the Team map", () => {
-  const team = [{ id: "chief", name: "Clive", chiefOfStaff: true }, { id: "mail", name: "Mail" }, { id: "books", name: "Books" }];
+  const sysTeam = [{ id: "chief", name: "Clive", chiefOfStaff: true }, { id: "mail", name: "Mail" }, { id: "books", name: "Books" }];
+  const ownerTeam = [
+    { id: "chief", name: "Clive", chiefOfStaff: true, createdBy: "ada@example.test" },
+    { id: "mail", name: "Mail", createdBy: "ada@example.test" },
+    { id: "books", name: "Books", createdBy: "ada@example.test" },
+  ];
 
-  it("tells the Chief it alone gets the line and passes it only to the bots it concerns", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", team, true);
+  it("tells a non-system Chief it alone gets the line and passes it only to the bots it concerns", () => {
+    const prompt = chiefOfStaffSystemPrompt("chief", ownerTeam, true);
     expect(prompt).toContain(EVERYONE_ON_THE_MAP);
     expect(EVERYONE_ON_THE_MAP).toContain("never to all of them by default");
   });
 
+  it("gives the System Coordinator a dispatch-only @everyone rule without self-execution", () => {
+    const prompt = chiefOfStaffSystemPrompt("chief", sysTeam, true);
+    expect(prompt).toContain("When the person writes to @everyone on the Team map, it comes to you alone as the System Coordinator");
+    expect(prompt).toContain("never to all of them by default");
+    expect(prompt).not.toContain("do the part that is yours");
+  });
+
   it("says nothing of it to a Chief that cannot hand work on, or to a DoneBot that only holds the tools", () => {
-    expect(chiefOfStaffSystemPrompt("chief", team, false)).not.toContain(EVERYONE_ON_THE_MAP);
-    const maus = [{ id: "maus", name: "DoneBot", defaultBot: { person: "ada@example.test" } }, ...team.slice(1)];
+    expect(chiefOfStaffSystemPrompt("chief", sysTeam, false)).not.toContain("@everyone on the Team map");
+    expect(chiefOfStaffSystemPrompt("chief", ownerTeam, false)).not.toContain(EVERYONE_ON_THE_MAP);
+    const maus = [{ id: "maus", name: "DoneBot", defaultBot: { person: "ada@example.test" } }, ...sysTeam.slice(1)];
     expect(chiefOfStaffSystemPrompt("maus", maus, true)).not.toContain(EVERYONE_ON_THE_MAP);
+    expect(chiefOfStaffSystemPrompt("maus", maus, true)).not.toContain("@everyone on the Team map");
+  });
+});
+
+describe("System Coordinator dispatch-only rule", () => {
+  it("enforces dispatch-only execution and create-equip-dispatch when sysCoordinator && canDelegate", () => {
+    const prompt = chiefOfStaffSystemPrompt("sys", [
+      { id: "sys", name: "多宝", chiefOfStaff: true, defaultBot: {} },
+      { id: "lead", name: "掌镜", section: "短剧部", chiefOfStaff: true },
+    ], true);
+
+    expect(prompt).toContain("Dispatch-only rule (System Coordinator): NEVER execute specialist or domain production work yourself");
+    expect(prompt).toContain("immediately create the specialist (or department) with create_bot or propose_team_setup, equip it with matching professional skill(s) using the mandatory 3-tier skill workflow, and dispatch the task to it with coordinate_bots");
+    expect(prompt).not.toContain("Do the work yourself");
+    expect(prompt).not.toContain("do the part that is yours");
+  });
+
+  it("keeps the existing self-execution rule for Department Coordinators, Team Cloud Chiefs, non-Chiefs, and non-delegating engines", () => {
+    const deptPrompt = chiefOfStaffSystemPrompt("lead", [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      { id: "lead", name: "掌镜", section: "短剧部", chiefOfStaff: true },
+      { id: "writer", name: "笔客", section: "短剧部" },
+    ], true);
+    expect(deptPrompt).toContain("Do the work yourself, bring in a teammate when one fits the job");
+    expect(deptPrompt).not.toContain("Dispatch-only rule (System Coordinator)");
+
+    const noDelegateSys = chiefOfStaffSystemPrompt("sys", [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      { id: "writer", name: "笔客", section: "短剧部" },
+    ], false);
+    expect(noDelegateSys).toContain("Do the work yourself, bring in a teammate when one fits the job");
+    expect(noDelegateSys).not.toContain("Dispatch-only rule (System Coordinator)");
+    expect(noDelegateSys).not.toContain("coordinate_bots");
+
+    const ownerChief = chiefOfStaffSystemPrompt("ada-chief", [
+      { id: "ada-chief", name: "Ada Chief", chiefOfStaff: true, createdBy: "ada@acme.test" },
+      { id: "seo", name: "SEO", createdBy: "ada@acme.test" },
+    ], true);
+    expect(ownerChief).toContain("Do the work yourself, bring in a teammate when one fits the job");
+    expect(ownerChief).not.toContain("Dispatch-only rule (System Coordinator)");
+  });
+});
+
+describe("hierarchical roster compression for System Coordinator", () => {
+  it("exports threshold 12 and keeps full roster unchanged when team.length <= 12", () => {
+    expect(HIERARCHICAL_ROSTER_THRESHOLD).toBe(12);
+    const bots = [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      { id: "lead-drama", name: "掌镜", title: "短剧总监", description: "统筹短剧制作", section: "短剧部", chiefOfStaff: true },
+      ...Array.from({ length: 11 }, (_, i) => ({
+        id: `d${i}`,
+        name: `编剧${i}`,
+        title: "编剧",
+        description: `负责短剧脚本第${i}组`,
+        section: "短剧部",
+      })),
+    ];
+    // team.length === 12 (lead-drama + 11 specialists)
+    const prompt = chiefOfStaffSystemPrompt("sys", bots, true);
+    expect(prompt).not.toContain("Department specialists managed via their Department Coordinators");
+    expect(prompt).toContain("编剧0 — 编剧 (短剧部): 负责短剧脚本第0组 [id: d0]");
+    expect(prompt).toContain("编剧10 — 编剧 (短剧部): 负责短剧脚本第10组 [id: d10]");
+  });
+
+  it("keeps full roster unchanged when team.length > 12 but no department has a Department Coordinator", () => {
+    const bots = [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      ...Array.from({ length: 13 }, (_, i) => ({
+        id: `b${i}`,
+        name: `专员${i}`,
+        title: "专员",
+        description: `职责说明${i}`,
+        section: i < 7 ? "短剧部" : "电商部",
+      })),
+    ];
+    const prompt = chiefOfStaffSystemPrompt("sys", bots, true);
+    expect(prompt).not.toContain("Department specialists managed via their Department Coordinators");
+    expect(prompt).toContain("专员0 — 专员 (短剧部): 职责说明0 [id: b0]");
+    expect(prompt).toContain("专员12 — 专员 (电商部): 职责说明12 [id: b12]");
+  });
+
+  it("does not emit an empty summary when led departments have zero ordinary specialists", () => {
+    const bots = [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      { id: "lead-drama", name: "掌镜", title: "总监", section: "短剧部", chiefOfStaff: true },
+      ...Array.from({ length: 12 }, (_, i) => ({
+        id: `u${i}`,
+        name: `直属${i}`,
+        title: "助理",
+        description: `直属描述${i}`,
+      })),
+    ];
+    const prompt = chiefOfStaffSystemPrompt("sys", bots, true);
+    expect(prompt).not.toContain("Department specialists managed via their Department Coordinators");
+    expect(prompt).toContain("直属11 — 助理 (General): 直属描述11 [id: u11]");
+    expect(prompt).toContain("掌镜 — 总监 (短剧部) [Department Coordinator] [id: lead-drama]");
+  });
+
+  it("compresses led department specialists while rendering direct reports, leads, and unled departments in full", () => {
+    const bots = [
+      { id: "sys", name: "多宝", chiefOfStaff: true },
+      { id: "solo", name: "独立助手", title: "通用助理", description: "处理跨部门杂项" },
+      { id: "lead-drama", name: "掌镜", title: "短剧总监", description: "统筹短剧全流程", section: "短剧部", chiefOfStaff: true },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: `d${i}`,
+        name: `编剧${i}`,
+        title: "编剧",
+        description: `短剧保密细节${i}`,
+        section: "短剧部",
+      })),
+      { id: "lead-ecom", name: "掌柜", title: "电商总监", description: "统筹全店增长", section: "电商部", chiefOfStaff: true },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `e${i}`,
+        name: `运营${i}`,
+        title: "店铺运营",
+        description: `电商明细描述${i}`,
+        section: "电商部",
+      })),
+      { id: "lead-legal", name: "法务长", title: "法务总监", description: "合同把关", section: "法务部", chiefOfStaff: true },
+      { id: "l0", name: "合规专员", title: "合规", description: "隐藏合规明细", section: "法务部" },
+      { id: "u1", name: "外包甲", title: "设计师", description: "负责单次海报", section: "未设主管组" },
+    ];
+    const prompt = chiefOfStaffSystemPrompt("sys", bots, true);
+
+    expect(prompt).toContain("- 独立助手 — 通用助理 (General): 处理跨部门杂项 [id: solo]");
+    expect(prompt).toContain("- 掌镜 — 短剧总监 (短剧部) [Department Coordinator]: 统筹短剧全流程 [id: lead-drama]");
+    expect(prompt).toContain("- 掌柜 — 电商总监 (电商部) [Department Coordinator]: 统筹全店增长 [id: lead-ecom]");
+    expect(prompt).toContain("- 法务长 — 法务总监 (法务部) [Department Coordinator]: 合同把关 [id: lead-legal]");
+    expect(prompt).toContain("- 外包甲 — 设计师 (未设主管组): 负责单次海报 [id: u1]");
+
+    expect(prompt).not.toContain("编剧0 —");
+    expect(prompt).not.toContain("短剧保密细节0");
+    expect(prompt).not.toContain("运营0 —");
+    expect(prompt).not.toContain("电商明细描述0");
+    expect(prompt).not.toContain("合规专员 —");
+    expect(prompt).not.toContain("隐藏合规明细");
+
+    expect(prompt).toContain("Department specialists managed via their Department Coordinators (use list_bots when you need individual member details):");
+    expect(prompt).toContain("短剧部 (6 specialists under 掌镜)");
+    expect(prompt).toContain("电商部 (5 specialists under 掌柜)");
+    expect(prompt).toContain("法务部 (1 specialist under 法务长)");
+  });
+
+  it("does not compress the roster for a Department Coordinator even with > 12 teammates", () => {
+    const bots = [
+      { id: "lead-drama", name: "掌镜", section: "短剧部", chiefOfStaff: true },
+      ...Array.from({ length: 14 }, (_, i) => ({
+        id: `d${i}`,
+        name: `编剧${i}`,
+        title: "编剧",
+        description: `职责${i}`,
+        section: "短剧部",
+      })),
+    ];
+    const prompt = chiefOfStaffSystemPrompt("lead-drama", bots, true);
+    expect(prompt).not.toContain("Department specialists managed via their Department Coordinators");
+    expect(prompt).toContain("编剧13 — 编剧: 职责13 [id: d13]");
   });
 });

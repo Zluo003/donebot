@@ -38,6 +38,10 @@ import {
 } from "./McpMarketConnectSteps";
 import { isEphemeralTokenValue, McpMarketAuthWidget } from "./McpMarketAuthWidgets";
 import { useNativeModalDialog } from "./mcp-market-dialog";
+import {
+  resolveDefaultMcpBotSelection,
+  sameMcpBotSelection,
+} from "./mcp-market-bot-scope";
 import { McpMarketIcon } from "./McpMarketIcon";
 import "./mcp-market.css";
 
@@ -151,14 +155,11 @@ export function McpMarketConnectModal({
     editingInstance ?? null,
   );
 
-  const [botScope, setBotScope] = useState<"all" | "selected">(() => {
-    if (editingInstance) return editingInstance.botScope;
-    if (initialDetail?.item.supports_multi_instance) return "selected";
-    return "all";
-  });
-  const [selectedBotIds, setSelectedBotIds] = useState<string[]>(
-    () => editingInstance?.authorizedBotIds ?? [],
+  const botSelectionTouchedRef = useRef(false);
+  const [botSelection, setBotSelection] = useState(() =>
+    resolveDefaultMcpBotSelection(state.bots ?? [], initialDetail?.item, editingInstance),
   );
+  const { botScope, selectedBotIds } = botSelection;
   const [riskAck, setRiskAck] = useState(false);
   const [savingAuth, setSavingAuth] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -185,9 +186,6 @@ export function McpMarketConnectModal({
         setModeId(nextModeId);
         const nextMode = res.item.modes.find((m) => m.id === nextModeId);
         setFields(buildInitialFields(nextMode, editingInstance));
-        if (!editingInstance && res.item.supports_multi_instance) {
-          setBotScope("selected");
-        }
       })
       .catch((cause) => {
         if (alive) {
@@ -216,6 +214,12 @@ export function McpMarketConnectModal({
     () => (state.bots ?? []).filter((b) => !b.hidden),
     [state.bots],
   );
+
+  useEffect(() => {
+    if (editingInstance || botSelectionTouchedRef.current || step === "done") return;
+    const next = resolveDefaultMcpBotSelection(visibleBots, item, editingInstance);
+    setBotSelection((prev) => (sameMcpBotSelection(prev, next) ? prev : next));
+  }, [editingInstance, item, visibleBots, step]);
   const fundsTools = useMemo(
     () => (item?.tools ?? []).filter((t) => t.risk_level === "L2_FUNDS"),
     [item],
@@ -335,9 +339,13 @@ export function McpMarketConnectModal({
   };
 
   const handleToggleBot = (botId: string) => {
-    setSelectedBotIds((prev) =>
-      prev.includes(botId) ? prev.filter((id) => id !== botId) : [...prev, botId],
-    );
+    botSelectionTouchedRef.current = true;
+    setBotSelection((prev) => ({
+      ...prev,
+      selectedBotIds: prev.selectedBotIds.includes(botId)
+        ? prev.selectedBotIds.filter((id) => id !== botId)
+        : [...prev.selectedBotIds, botId],
+    }));
     setAuthError("");
   };
 
@@ -835,17 +843,18 @@ export function McpMarketConnectModal({
               riskAck={riskAck}
               authError={authError}
               onScopeChange={(scope) => {
-                setBotScope(scope);
+                botSelectionTouchedRef.current = true;
+                setBotSelection((prev) => ({ ...prev, botScope: scope }));
                 setAuthError("");
               }}
               onToggleBot={handleToggleBot}
-              onSelectAllBots={() =>
-                setSelectedBotIds(
-                  selectedBotIds.length === visibleBots.length
-                    ? []
-                    : visibleBots.map((b) => b.id),
-                )
-              }
+              onSelectAllBots={() => {
+                botSelectionTouchedRef.current = true;
+                setBotSelection((prev) => ({
+                  ...prev,
+                  selectedBotIds: prev.selectedBotIds.length === visibleBots.length ? [] : visibleBots.map((b) => b.id),
+                }));
+              }}
               onRiskAckChange={(checked) => {
                 setRiskAck(checked);
                 setAuthError("");

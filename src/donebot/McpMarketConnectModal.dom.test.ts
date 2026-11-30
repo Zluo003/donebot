@@ -25,7 +25,16 @@ const fixture = vi.hoisted(() => ({
   bots: [
     { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
     { id: "bot-ops", name: "办公助理", title: "飞书协同", color: "blue", hidden: false },
-  ],
+  ] as Array<{
+    id: string;
+    name: string;
+    title: string;
+    color: string;
+    hidden: boolean;
+    chiefOfStaff?: boolean;
+    section?: string;
+    defaultBot?: { person?: string };
+  }>,
 }));
 
 vi.mock("@/state/store", () => ({
@@ -209,6 +218,10 @@ beforeEach(() => {
   fixture.pollMijiaQrStatus.mockReset();
   fixture.exchangeQianchuanOAuth.mockReset();
   fixture.openExternalLink.mockReset();
+  fixture.bots = [
+    { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
+    { id: "bot-ops", name: "办公助理", title: "飞书协同", color: "blue", hidden: false },
+  ];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -840,5 +853,264 @@ describe("McpMarketConnectModal", () => {
 
     expect(host.textContent).toContain("run_script_unsafe");
     expect(host.textContent).toContain("已检测到 DaVinci Resolve Studio 21.1+ 官方原生 ResolveMCP");
+  });
+
+  it("excludes the System Coordinator by default on Step 3 and submits only specialist bot IDs", async () => {
+    fixture.bots = [
+      { id: "bot-sys", name: "多宝", title: "总协调", color: "chrome", hidden: false, chiefOfStaff: true, defaultBot: {} },
+      { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
+      { id: "bot-ops", name: "办公助理", title: "飞书协同", color: "blue", hidden: false, section: "办公部", chiefOfStaff: true },
+    ];
+    fixture.install.mockResolvedValueOnce({
+      ok: true,
+      serverName: "feishu",
+      instance: {
+        serverName: "feishu",
+        slug: "feishu",
+        name: "飞书",
+        modeId: "self-built",
+        runtimeType: "managed_bundle",
+        installedVersion: "1.0.0",
+        updateAvailable: false,
+        enabled: false,
+        secretKeys: ["FEISHU_APP_SECRET"],
+        publicFields: { FEISHU_APP_ID: "cli_123" },
+        botScope: "selected",
+        authorizedBotIds: [],
+        health: "healthy",
+        installedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+      probe: { ok: true, code: "ok", title: "连通正常", message: "ok", suggestions: [], toolCount: 2, probedAt: Date.now() },
+    });
+    fixture.update.mockResolvedValueOnce({
+      ok: true,
+      instance: {
+        serverName: "feishu",
+        slug: "feishu",
+        name: "飞书",
+        modeId: "self-built",
+        runtimeType: "managed_bundle",
+        installedVersion: "1.0.0",
+        updateAvailable: false,
+        enabled: true,
+        secretKeys: ["FEISHU_APP_SECRET"],
+        publicFields: { FEISHU_APP_ID: "cli_123" },
+        botScope: "selected",
+        authorizedBotIds: ["bot-sales", "bot-ops"],
+        health: "healthy",
+        installedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    });
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "feishu",
+          initialDetail: FEISHU_DETAIL,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="FEISHU_APP_ID"]')!, "cli_123");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="FEISHU_APP_SECRET"]')!, "sec_123");
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+
+    await act(async () => findButton("下一步：授权 Bot")!.click());
+    await flush();
+
+    const selectedRadio = host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="selected"]')!;
+    const allRadio = host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="all"]')!;
+    expect(selectedRadio.checked).toBe(true);
+    expect(allRadio.checked).toBe(false);
+
+    const checkboxes = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    expect(checkboxes).toHaveLength(3);
+    expect(checkboxes[0]!.checked).toBe(false);
+    expect(checkboxes[1]!.checked).toBe(true);
+    expect(checkboxes[2]!.checked).toBe(true);
+
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step3-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+
+    expect(fixture.update).toHaveBeenCalledWith("feishu", {
+      alias: undefined,
+      botIds: ["bot-sales", "bot-ops"],
+      enabled: true,
+      retest: false,
+      acknowledgeHighRisk: undefined,
+    });
+  });
+
+  it("does not overwrite manual botScope or checkbox changes when bots refresh asynchronously", async () => {
+    fixture.bots = [
+      { id: "bot-sys", name: "多宝", title: "总协调", color: "chrome", hidden: false, chiefOfStaff: true, defaultBot: {} },
+      { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
+      { id: "bot-ops", name: "办公助理", title: "飞书协同", color: "blue", hidden: false },
+    ];
+    fixture.install.mockResolvedValueOnce({
+      ok: true,
+      serverName: "feishu",
+      probe: { ok: true, code: "ok", title: "连通正常", message: "ok", suggestions: [], toolCount: 2, probedAt: Date.now() },
+    });
+
+    const props = {
+      slug: "feishu",
+      initialDetail: FEISHU_DETAIL,
+      onClose: vi.fn(),
+      onCompleted: vi.fn(),
+      onGoInstalled: vi.fn(),
+    };
+
+    await act(async () => root.render(createElement(McpMarketConnectModal, props)));
+    await flush();
+
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="FEISHU_APP_ID"]')!, "cli_123");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="FEISHU_APP_SECRET"]')!, "sec_123");
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+    await act(async () => findButton("下一步：授权 Bot")!.click());
+    await flush();
+
+    // Manually uncheck bot-ops (3rd checkbox)
+    let checkboxes = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    await act(async () => checkboxes[2]!.click());
+    await flush();
+    expect(checkboxes[1]!.checked).toBe(true);
+    expect(checkboxes[2]!.checked).toBe(false);
+
+    // Async store refresh adds a new bot
+    fixture.bots = [
+      ...fixture.bots,
+      { id: "bot-extra", name: "新专员", title: "客服", color: "green", hidden: false },
+    ];
+    await act(async () => root.render(createElement(McpMarketConnectModal, props)));
+    await flush();
+
+    checkboxes = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    expect(checkboxes).toHaveLength(4);
+    expect(checkboxes[0]!.checked).toBe(false);
+    expect(checkboxes[1]!.checked).toBe(true);
+    expect(checkboxes[2]!.checked).toBe(false);
+    expect(checkboxes[3]!.checked).toBe(false);
+
+    // Manually switch to "all", then trigger another async bots refresh
+    const allRadio = host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="all"]')!;
+    await act(async () => allRadio.click());
+    await flush();
+    expect(allRadio.checked).toBe(true);
+
+    fixture.bots = [...fixture.bots];
+    await act(async () => root.render(createElement(McpMarketConnectModal, props)));
+    await flush();
+
+    expect(host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="all"]')!.checked).toBe(true);
+  });
+
+  it("resets default selection to empty list when async getItem resolves a multi-instance item", async () => {
+    fixture.bots = [
+      { id: "bot-sys", name: "多宝", title: "总协调", color: "chrome", hidden: false, chiefOfStaff: true, defaultBot: {} },
+      { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
+    ];
+    fixture.getItem.mockResolvedValueOnce(MIAOSHOU_DETAIL);
+    fixture.install.mockResolvedValueOnce({
+      ok: true,
+      serverName: "miaoshou-erp-1",
+      probe: { ok: true, code: "ok", title: "连通正常", message: "ok", suggestions: [], toolCount: 1, probedAt: Date.now() },
+    });
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "miaoshou-erp",
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="APP_ID"]')!, "ms-1");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="APP_SECRET"]')!, "sec-1");
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+    await act(async () => findButton("下一步：授权 Bot")!.click());
+    await flush();
+
+    expect(host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="selected"]')!.checked).toBe(true);
+    const botCheckboxes = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).slice(0, 2);
+    expect(botCheckboxes.every((cb) => !cb.checked)).toBe(true);
+  });
+
+  it("keeps editingInstance botScope unchanged even when System Coordinator and specialists coexist", async () => {
+    fixture.bots = [
+      { id: "bot-sys", name: "多宝", title: "总协调", color: "chrome", hidden: false, chiefOfStaff: true, defaultBot: {} },
+      { id: "bot-sales", name: "女装店长", title: "店铺运营", color: "orange", hidden: false },
+    ];
+    const existing: McpMarketInstalledInstance = {
+      serverName: "feishu",
+      slug: "feishu",
+      name: "飞书",
+      modeId: "self-built",
+      runtimeType: "managed_bundle",
+      installedVersion: "1.0.0",
+      updateAvailable: false,
+      enabled: true,
+      secretKeys: ["FEISHU_APP_SECRET"],
+      publicFields: { FEISHU_APP_ID: "cli_old" },
+      botScope: "all",
+      authorizedBotIds: [],
+      health: "healthy",
+      installedAt: 1,
+      updatedAt: 1,
+    };
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "feishu",
+          initialDetail: FEISHU_DETAIL,
+          editingInstance: existing,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    await act(async () => findButton("跳过测连，直接改 Bot 授权")!.click());
+    await flush();
+
+    expect(host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="all"]')!.checked).toBe(true);
   });
 });

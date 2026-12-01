@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createPetMenuTranslator, detectElectronLocale } from "./donebot-i18n.mjs";
 import skins from "./skin-overlay.cjs";
 
 export const PET_PATH = "/pet";
@@ -172,6 +173,7 @@ export function installDesktopPet({
   BrowserWindow,
   Menu,
   screen,
+  app = null,
   powerMonitor = null,
   platform = process.platform,
   appleSpeech = false,
@@ -502,16 +504,18 @@ export function installDesktopPet({
   function showContextMenu() {
     if (!live(avatarWin)) return;
     const settings = currentSettings();
+    const tPet = createPetMenuTranslator(detectElectronLocale({ prefs: prefs(), app }));
+    const wakeWordLabel = settings.wakeWord || tPet("defaultWakeWord");
     const menu = Menu.buildFromTemplate([
       {
-        label: "打开 DoneBot 主窗口",
+        label: tPet("openMainWindow"),
         click: () => {
           closePopover();
           openMainWindow();
         },
       },
       {
-        label: pendingReportCount > 0 ? `查看待审批汇报（${pendingReportCount}）` : "打开工作台",
+        label: pendingReportCount > 0 ? tPet("viewPendingReports", { count: pendingReportCount }) : tPet("openWorkbench"),
         click: () => {
           if (pendingReportCount > 0) openPopover("approval");
           else {
@@ -522,7 +526,7 @@ export function installDesktopPet({
       },
       { type: "separator" },
       {
-        label: "回复默认语音播报（TTS）",
+        label: tPet("replyModeTts"),
         type: "radio",
         checked: settings.replyMode === "tts",
         click: () => {
@@ -531,7 +535,7 @@ export function installDesktopPet({
         },
       },
       {
-        label: "回复使用极简文本气泡",
+        label: tPet("replyModeText"),
         type: "radio",
         checked: settings.replyMode === "text",
         click: () => {
@@ -541,7 +545,7 @@ export function installDesktopPet({
       },
       { type: "separator" },
       {
-        label: `语音唤醒（免点击喊「${settings.wakeWord || "你好 主协调"}」）`,
+        label: tPet("voiceWake", { wakeWord: wakeWordLabel }),
         type: "checkbox",
         checked: settings.voiceMode,
         click: (item) => {
@@ -550,7 +554,7 @@ export function installDesktopPet({
         },
       },
       {
-        label: "静音播报",
+        label: tPet("muteSpeech"),
         type: "checkbox",
         checked: settings.muted,
         click: (item) => {
@@ -560,14 +564,14 @@ export function installDesktopPet({
       },
       { type: "separator" },
       {
-        label: "暂时隐藏桌宠",
+        label: tPet("hideTemporarily"),
         click: () => {
           temporarilyHidden = true;
           hideWindows();
         },
       },
       {
-        label: "桌宠设置…",
+        label: tPet("petSettings"),
         click: () => {
           closePopover();
           openSettings();
@@ -575,7 +579,7 @@ export function installDesktopPet({
       },
       { type: "separator" },
       {
-        label: "退出 DoneBot",
+        label: tPet("quitApp"),
         click: () => quitApp(),
       },
     ]);

@@ -10,6 +10,7 @@ import type {
   DoneBotTeamTaskCounts,
 } from "../../shared/donebot-collab";
 import { cleanError, displayPersonName, type CollabOverview } from "./collab-types";
+import { dtCollabShell } from "./i18n/collab-shell";
 import { DONEBOT_HUMAN_TEAM_COLLAB_ENABLED, isDoneBotCloudBrowser } from "./services";
 
 export type CollabSidebarTab = "bots" | "collab";
@@ -299,8 +300,10 @@ function incomingItemsFrom(overview: CollabOverview): CollabToastItem[] {
     items.push({
       id: `friend-req:${req.id}`,
       kind: "friend-request",
-      title: "新的好友申请",
-      body: req.note ? `${sender} 请求添加你为好友 · ${req.note}` : `${sender} 请求添加你为好友`,
+      title: dtCollabShell("collab.notify.friendReqTitle"),
+      body: req.note
+        ? dtCollabShell("collab.notify.friendReqBodyNote", { sender, note: req.note })
+        : dtCollabShell("collab.notify.friendReqBody", { sender }),
       requestId: req.id,
       email: req.requester_email,
       displayName: sender,
@@ -312,8 +315,8 @@ function incomingItemsFrom(overview: CollabOverview): CollabToastItem[] {
     items.push({
       id: `team-inv:${inv.id}`,
       kind: "team-invitation",
-      title: "新的团队邀请",
-      body: `${inviter} 邀请你加入团队「${inv.team_name}」`,
+      title: dtCollabShell("collab.notify.teamInvTitle"),
+      body: dtCollabShell("collab.notify.teamInvBody", { inviter, team: inv.team_name }),
       invitationId: inv.id,
       displayName: inviter,
       avatarUrl: inv.invited_by_avatar_url,
@@ -354,7 +357,7 @@ function reconcileNotifications(overview: CollabOverview) {
   if (newlyArrived.length > 0) {
     const latest = newlyArrived[newlyArrived.length - 1]!;
     if (!viewingRequests) {
-      announceText(`${latest.title}：${latest.body}，有可用操作`);
+      announceText(dtCollabShell("collab.notify.announce", { title: latest.title, body: latest.body }));
     }
     for (const item of newlyArrived) {
       fireDesktopNotification(item);
@@ -598,7 +601,7 @@ export async function refreshCollabOverview(opts: { silent?: boolean; minGapMs?:
       return next;
     } catch (cause) {
       if (requestGeneration !== mine) return null;
-      const errMsg = cleanError(cause, "无法加载远程协作数据，请确认已登录并升级网关。");
+      const errMsg = cleanError(cause, dtCollabShell("collab.err.overview"));
       if (errMsg.includes("Too many requests") || errMsg.includes("过于频繁") || errMsg.includes("429")) {
         silentBackoffUntil = Date.now() + RATE_LIMIT_BACKOFF_MS;
       }
@@ -607,7 +610,9 @@ export async function refreshCollabOverview(opts: { silent?: boolean; minGapMs?:
         refreshing: false,
         ...(opts.silent && state.overview ? {} : { error: errMsg }),
       });
-      const transient = /暂时无法连接|fetch failed|failed to fetch|502|503|504|网关|网络/i.test(errMsg);
+      const rawCause = cause instanceof Error ? cause.message : "";
+      const transient = errMsg === dtCollabShell("collab.err.unreachable")
+        || /fetch failed|failed to fetch|load failed|networkerror|502|503|504|gateway|network|暂时无法连接|暫時無法|网关|閘道|网络|網路/i.test(`${errMsg} ${rawCause}`);
       if (!state.overview && transient && coldRetryCount < COLD_RETRY_MAX && typeof setTimeout !== "undefined") {
         coldRetryCount += 1;
         clearColdRetry();

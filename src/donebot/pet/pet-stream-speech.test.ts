@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { createPetTurnSpeechQueue, type PetTurnSpeechSpeakResult } from "./pet-stream-speech";
 import { createPetTtsPlayer } from "./pet-tts";
 
@@ -46,6 +47,14 @@ function createControlledHarness(opts?: { wantVoice?: () => boolean; isBargeIn?:
 }
 
 describe("createPetTurnSpeechQueue", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
+  afterEach(() => {
+    setLocale("en");
+  });
+
   it("starts speaking the first completed sentence from deltas before item.completed or turn.completed", async () => {
     const h = createControlledHarness();
 

@@ -17,6 +17,7 @@ import { CLOUD_INTENT_ASKED, CLOUD_WELCOME_DONE } from "@/lib/cloud-setup";
 import { PICKABLE_BOT_BODIES } from "./avatars";
 import { CHIEF_SETUP_HINT, CHIEF_TRAITS, chiefSetupKey, chiefSetupModels, chiefSetupPatch, initialChiefSetup,
   readChiefSetupDraft, saveChiefSetupDraft, type ChiefSetupDraft } from "./chief-setup";
+import { dtSettingsAuth } from "./i18n/settings-auth";
 
 const STEPS = ["identity", "personality", "model", "avatar", "review"] as const;
 const FIELD = "mt-2 w-full rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 text-[15px] text-ink outline-none focus:border-accent-border focus:ring-2 focus:ring-accent/15";
@@ -39,7 +40,8 @@ function ChiefSetup({ bot, cloudHome, onDone }: { bot: Bot; cloudHome: boolean; 
   record.current = state.config?.onboarding;
   const models = chiefSetupModels(state.instances);
   const chosen = models.find(model => model.id === draft.model);
-  const preview = { ...bot, name: draft.name.trim() || "多宝", color: draft.color, mascotBody: draft.body, avatarCrop: "mascot" as const };
+  const defaultName = dtSettingsAuth("chief.defaultName");
+  const preview = { ...bot, name: draft.name.trim() || defaultName, color: draft.color, mascotBody: draft.body, avatarCrop: "mascot" as const };
   const edit = (patch: Partial<ChiefSetupDraft>) => { setDraft(current => ({ ...current, ...patch })); setError(""); };
 
   useEffect(() => { saveChiefSetupDraft(key, draft); }, [key, draft]);
@@ -124,8 +126,8 @@ function ChiefSetup({ bot, cloudHome, onDone }: { bot: Bot; cloudHome: boolean; 
           <fieldset disabled={busy} className="mt-7 space-y-6 disabled:opacity-60">
             {draft.step === 0 && <>
               <label className="block text-[14px] font-medium">{t("chiefSetup.name")}
-                <input className={FIELD} maxLength={BOT_PROFILE_LIMITS.name} value={draft.name} placeholder="多宝" autoComplete="off" onChange={event => edit({ name: event.target.value })} />
-                <span className="mt-2 block text-[12px] font-normal text-ink-secondary">{t("chiefSetup.nameHelp")}</span>
+                <input className={FIELD} maxLength={BOT_PROFILE_LIMITS.name} value={draft.name} placeholder={defaultName} autoComplete="off" onChange={event => edit({ name: event.target.value })} />
+                <span className="mt-2 block text-[12px] font-normal text-ink-secondary">{dtSettingsAuth("chief.nameHelp", { name: defaultName })}</span>
               </label>
               <label className="block text-[14px] font-medium">{t("chiefSetup.address")}
                 <input className={FIELD} maxLength={100} value={draft.address} placeholder={t("chiefSetup.addressPlaceholder")} autoComplete="off" onChange={event => edit({ address: event.target.value })} />

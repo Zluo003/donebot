@@ -152,8 +152,8 @@ export function labelPlace(startPct: number, endPct: number, labelPx: number, tr
 const BADGE_PX = 112;
 const CHAR_PX = 7.2;
 
-function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
-  row: TraceRow; origin: number; axisMax: number; badges: { slowest?: string; costliest?: string }; now: number; trackPx: number;
+function RowBar({ row, origin, axisMax, badges, now, trackPx, hideCost = false }: {
+  row: TraceRow; origin: number; axisMax: number; badges: { slowest?: string; costliest?: string }; now: number; trackPx: number; hideCost?: boolean;
 }) {
   const node = row.node;
   const point = (node.kind === "turn" && !node.timed) || (node.kind === "tool" && node.endedAt === undefined && !node.running);
@@ -162,9 +162,9 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
   const width = endPct - startPct;
   const label = [
     point ? null : formatDuration(row.durationMs),
-    hasFiniteCost(row.costUsd) ? formatCost(row.costUsd) : null,
+    !hideCost && hasFiniteCost(row.costUsd) ? formatCost(row.costUsd) : null,
   ].filter(Boolean).join(" · ");
-  const badgeCount = (badges.slowest === node.id ? 1 : 0) + (badges.costliest === node.id ? 1 : 0);
+  const badgeCount = (badges.slowest === node.id ? 1 : 0) + (!hideCost && badges.costliest === node.id ? 1 : 0);
   const place = labelPlace(startPct, endPct, label.length * CHAR_PX + badgeCount * BADGE_PX, trackPx);
   const labelStyle: CSSProperties = place === "after" ? { left: `calc(${endPct}% + 8px)` }
     : place === "before" ? { right: `calc(${100 - startPct}% + 8px)` } : { right: `calc(${100 - endPct}% + 8px)` };
@@ -176,7 +176,7 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
       <span className={cn("absolute top-1/2 flex -translate-y-1/2 items-center whitespace-nowrap text-[13px] tabular-nums", place === "inside" ? "text-ink" : "text-ink-secondary")} style={labelStyle}>
         {label}
         {badges.slowest === node.id && <Badge kind="slowest" />}
-        {badges.costliest === node.id && <Badge kind="costliest" />}
+        {!hideCost && badges.costliest === node.id && <Badge kind="costliest" />}
       </span>
     </>
   );
@@ -185,6 +185,7 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
 /** The trace waterfall: a stat strip, then a collapsible span tree beside a time axis. */
 export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; now: number; actions?: ReactNode }) {
   const { state } = useStore();
+  const donebotGateway = Boolean(state.config?.donebot?.enabled);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
   const root = detail.root;
   const live = root.running;
@@ -223,7 +224,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
         {live && <LiveBadge />}
         {actions}
       </header>
-      <StatStrip items={totalsStats(root, t("trace.stat.duration"))} />
+      <StatStrip items={totalsStats(donebotGateway ? { ...root, costUsd: null } : root, t("trace.stat.duration"))} />
       <div role="tree" aria-label={t("trace.spans")} className="border-t border-hairline/40">
         <div className="grid grid-cols-1 border-b border-hairline/40 sm:grid-cols-[minmax(220px,38%)_1fr]">
           <div className="hidden px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary sm:block">{t("trace.span")}</div>
@@ -266,7 +267,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
                   {rowFailed(row.node) && row.node.kind === "turn" && <X size={13} className="shrink-0 text-danger" aria-label={t("trace.failed")} />}
                 </div>
                 <div className="relative mx-4 h-7 sm:ml-0 sm:mr-6 sm:h-9 sm:border-l sm:border-hairline/40" style={grid}>
-                  <RowBar row={row} origin={origin} axisMax={axis.max} badges={badges} now={now} trackPx={trackPx} />
+                  <RowBar row={row} origin={origin} axisMax={axis.max} badges={badges} now={now} trackPx={trackPx} hideCost={donebotGateway} />
                   {nowPct !== null && <span className="absolute inset-y-0 w-px bg-accent/70" style={{ left: `${nowPct}%` }} />}
                 </div>
               </div>

@@ -28,6 +28,7 @@ import {
   healthBadgeMeta,
   mcpMarketApi,
 } from "./mcp-market-api";
+import { dtMcpMarket } from "./i18n/mcp-market";
 import { useNativeModalDialog } from "./mcp-market-dialog";
 import { McpMarketIcon } from "./McpMarketIcon";
 import "./mcp-market.css";
@@ -65,13 +66,13 @@ function UninstallDialog({
       <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-hairline bg-panel text-ink shadow-2xl">
         <header className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
           <h1 id={titleId} className="text-[15px] font-semibold text-ink">
-            卸载「{displayName}」
+            {dtMcpMarket("installed.uninstallTitle", { name: displayName })}
           </h1>
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            aria-label="关闭"
+            aria-label={dtMcpMarket("common.close")}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
           >
             <X size={15} aria-hidden="true" />
@@ -80,7 +81,7 @@ function UninstallDialog({
 
         <div className="space-y-3.5 px-5 py-4 text-[13px]">
           <p className="leading-relaxed text-ink-secondary">
-            卸载后，所有已授权的 Bot 将立即失去该连接的能力，但不会影响你的历史聊天记录。
+            {dtMcpMarket("installed.uninstallBody")}
           </p>
 
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-hairline bg-card px-3.5 py-3">
@@ -92,11 +93,14 @@ function UninstallDialog({
               className="mt-0.5 accent-[var(--color-danger)]"
             />
             <div className="min-w-0 space-y-0.5">
-              <div className="font-medium text-ink">同时从保险箱销毁密钥</div>
+              <div className="font-medium text-ink">{dtMcpMarket("installed.deleteSecretsLabel")}</div>
               <p className="text-[12px] leading-relaxed text-ink-secondary">
                 {instance.secretKeys.length > 0
-                  ? `将同步永久删除本连接保存在保险箱中的 ${instance.secretKeys.length} 项加密密钥（${instance.secretKeys.join("、")}）。`
-                  : "如存在关联的保险箱密钥，卸载时一并清理销毁。"}
+                  ? dtMcpMarket("installed.deleteSecretsList", {
+                      count: instance.secretKeys.length,
+                      keys: instance.secretKeys.join(dtMcpMarket("common.listSeparator")),
+                    })
+                  : dtMcpMarket("installed.deleteSecretsFallback")}
               </p>
             </div>
           </label>
@@ -120,7 +124,7 @@ function UninstallDialog({
             onClick={onCancel}
             className="rounded-xl border border-hairline px-3.5 py-1.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
           >
-            取消
+            {dtMcpMarket("common.cancel")}
           </button>
           <button
             type="button"
@@ -129,7 +133,7 @@ function UninstallDialog({
             className="inline-flex items-center gap-1.5 rounded-xl bg-danger px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
-            确认卸载
+            {dtMcpMarket("installed.confirmUninstall")}
           </button>
         </footer>
       </div>
@@ -172,13 +176,16 @@ export function McpMarketInstalledTab({
       setProbes((prev) => ({ ...prev, [inst.serverName]: res.probe }));
       if (res.ok) {
         const count = res.probe.toolCount ?? res.probe.tools?.length;
+        const name = formatInstanceDisplayName(inst.name, inst.alias);
         onToast(
-          `「${formatInstanceDisplayName(inst.name, inst.alias)}」连通正常${typeof count === "number" ? `（发现 ${count} 个工具）` : ""}`,
+          typeof count === "number"
+            ? dtMcpMarket("installed.toastTestOkWithCount", { name, count })
+            : dtMcpMarket("installed.toastTestOk", { name }),
         );
       }
       await onReload();
     } catch (cause) {
-      onError(cause instanceof Error ? cause.message : "测试连通失败，请稍后重试。");
+      onError(cause instanceof Error ? cause.message : dtMcpMarket("installed.testError"));
     } finally {
       setBusyKey(null);
     }
@@ -196,12 +203,16 @@ export function McpMarketInstalledTab({
         setProbes((prev) => ({ ...prev, [inst.serverName]: res.probe! }));
       }
       const nextVersion = res.instance.installedVersion;
+      const name = formatInstanceDisplayName(inst.name, inst.alias);
       onToast(
-        `「${formatInstanceDisplayName(inst.name, inst.alias)}」已热更新至 v${nextVersion}${res.ok ? "并探测通过" : "，但连通探测需要检查"}`,
+        dtMcpMarket(res.ok ? "installed.toastUpgradeOk" : "installed.toastUpgradeWarn", {
+          name,
+          version: nextVersion,
+        }),
       );
       await onReload();
     } catch (cause) {
-      onError(cause instanceof Error ? cause.message : "热更新失败，请稍后重试。");
+      onError(cause instanceof Error ? cause.message : dtMcpMarket("installed.upgradeError"));
     } finally {
       setBusyKey(null);
     }
@@ -216,11 +227,13 @@ export function McpMarketInstalledTab({
         retest: false,
       });
       onToast(
-        `已${inst.enabled ? "暂停" : "启用"}「${formatInstanceDisplayName(inst.name, inst.alias)}」`,
+        dtMcpMarket(inst.enabled ? "installed.toastPaused" : "installed.toastEnabled", {
+          name: formatInstanceDisplayName(inst.name, inst.alias),
+        }),
       );
       await onReload();
     } catch (cause) {
-      onError(cause instanceof Error ? cause.message : "切换状态失败，请稍后重试。");
+      onError(cause instanceof Error ? cause.message : dtMcpMarket("installed.toggleError"));
     } finally {
       setBusyKey(null);
     }
@@ -235,11 +248,16 @@ export function McpMarketInstalledTab({
       const displayName = formatInstanceDisplayName(uninstalling.name, uninstalling.alias);
       setUninstalling(null);
       onToast(
-        `已卸载「${displayName}」${deleteSecrets && res.deletedSecretCount > 0 ? `，并从保险箱销毁 ${res.deletedSecretCount} 项密钥` : ""}`,
+        deleteSecrets && res.deletedSecretCount > 0
+          ? dtMcpMarket("installed.toastUninstalledWithSecrets", {
+              name: displayName,
+              count: res.deletedSecretCount,
+            })
+          : dtMcpMarket("installed.toastUninstalled", { name: displayName }),
       );
       await onReload();
     } catch (cause) {
-      setUninstallError(cause instanceof Error ? cause.message : "卸载失败，请稍后重试。");
+      setUninstallError(cause instanceof Error ? cause.message : dtMcpMarket("installed.uninstallError"));
     } finally {
       setBusyKey(null);
     }
@@ -249,7 +267,7 @@ export function McpMarketInstalledTab({
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
         <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-        正在加载已连接的 MCP 实例…
+        {dtMcpMarket("installed.loading")}
       </div>
     );
   }
@@ -260,16 +278,16 @@ export function McpMarketInstalledTab({
         <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-raised text-ink-secondary">
           <Store size={22} aria-hidden="true" />
         </div>
-        <div className="text-[15px] font-medium text-ink">还没有通过市场连接的 MCP 服务</div>
+        <div className="text-[15px] font-medium text-ink">{dtMcpMarket("installed.emptyTitle")}</div>
         <p className="mx-auto max-w-md text-[13px] text-ink-secondary">
-          去「连接市场」挑一个常用服务（如高德地图、飞书、妙手 ERP），3 步填好凭据就能让 Bot 立刻干活。
+          {dtMcpMarket("installed.emptyBody")}
         </p>
         <button
           type="button"
           onClick={onBrowseCatalog}
           className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
         >
-          去连接市场看看
+          {dtMcpMarket("installed.browseCatalog")}
         </button>
       </div>
     );
@@ -283,7 +301,7 @@ export function McpMarketInstalledTab({
           className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
         >
           <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-          <span>当前暂时无法连接市场目录，仅展示本机已安装实例状态（暂无法检测云端新版本）。</span>
+          <span>{dtMcpMarket("installed.offlineNotice")}</span>
         </div>
       )}
 
@@ -339,32 +357,32 @@ export function McpMarketInstalledTab({
                         ) : (
                           <ArrowUpCircle size={12} aria-hidden="true" />
                         )}
-                        热更新至 v{inst.latestVersion}
+                        {dtMcpMarket("installed.hotUpgradeCta", { version: inst.latestVersion })}
                       </button>
                     )}
                     {inst.hasHighRiskTools && (
                       <span
-                        title="包含涉及资金/交易的高风险工具"
+                        title={dtMcpMarket("installed.highRiskTitle")}
                         className="inline-flex items-center gap-0.5 rounded-full bg-danger/12 px-2 py-0.5 text-[11px] font-medium text-danger"
                       >
                         <ShieldAlert size={11} aria-hidden="true" />
-                        涉及资金
+                        {dtMcpMarket("risk.funds")}
                       </span>
                     )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-secondary">
-                    <span>标识：<code className="font-mono text-[11px] text-ink-tertiary">{inst.serverName}</code></span>
-                    {inst.modeLabel && <span>模式：{inst.modeLabel}</span>}
+                    <span>{dtMcpMarket("installed.idPrefix")}<code className="font-mono text-[11px] text-ink-tertiary">{inst.serverName}</code></span>
+                    {inst.modeLabel && <span>{dtMcpMarket("installed.modeLabel", { label: inst.modeLabel })}</span>}
                     {inst.secretKeys.length > 0 && (
                       <span className="inline-flex items-center gap-1 text-success">
                         <ShieldCheck size={12} aria-hidden="true" />
-                        保险箱已加密 {inst.secretKeys.length} 项密钥
+                        {dtMcpMarket("installed.vaultSecretsCount", { count: inst.secretKeys.length })}
                       </span>
                     )}
                     {probe?.probedAt && (
                       <span className="text-ink-tertiary">
-                        上次探测：{formatProbeTime(probe.probedAt)}
+                        {dtMcpMarket("installed.lastChecked", { time: formatProbeTime(probe.probedAt) })}
                       </span>
                     )}
                   </div>
@@ -383,7 +401,7 @@ export function McpMarketInstalledTab({
                   ) : (
                     <FlaskConical size={13} aria-hidden="true" />
                   )}
-                  测试连通
+                  {dtMcpMarket("installed.actionTest")}
                 </button>
                 <button
                   type="button"
@@ -392,14 +410,14 @@ export function McpMarketInstalledTab({
                   className="inline-flex items-center gap-1 rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-[12px] font-medium text-accent-text hover:bg-accent/18 disabled:opacity-45"
                 >
                   <Settings2 size={13} aria-hidden="true" />
-                  管理凭据与 Bot 授权
+                  {dtMcpMarket("installed.actionManage")}
                 </button>
                 <button
                   type="button"
                   disabled={busyKey !== null}
                   onClick={() => void handleToggleEnabled(inst)}
-                  aria-label={inst.enabled ? `停用 ${displayName}` : `启用 ${displayName}`}
-                  title={inst.enabled ? "暂停该连接" : "重新启用该连接"}
+                  aria-label={dtMcpMarket(inst.enabled ? "installed.disableAria" : "installed.enableAria", { name: displayName })}
+                  title={dtMcpMarket(inst.enabled ? "installed.pauseTitle" : "installed.enableTitle")}
                   className="inline-flex items-center gap-1 rounded-xl border border-hairline px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-45"
                 >
                   {busyKey === `toggle:${inst.serverName}` ? (
@@ -407,7 +425,7 @@ export function McpMarketInstalledTab({
                   ) : (
                     <Power size={13} aria-hidden="true" />
                   )}
-                  {inst.enabled ? "停用" : "启用"}
+                  {dtMcpMarket(inst.enabled ? "installed.actionDisable" : "installed.actionEnable")}
                 </button>
                 <button
                   type="button"
@@ -419,18 +437,17 @@ export function McpMarketInstalledTab({
                   className="inline-flex items-center gap-1 rounded-xl border border-hairline px-2.5 py-1.5 text-[12px] text-ink-secondary hover:border-danger/40 hover:bg-danger/10 hover:text-danger disabled:opacity-45"
                 >
                   <Trash2 size={13} aria-hidden="true" />
-                  卸载
+                  {dtMcpMarket("installed.actionUninstall")}
                 </button>
               </div>
             </div>
 
-            {/* Authorized bots strip */}
             <div className="flex flex-wrap items-center gap-2 border-t border-hairline/55 pt-3 text-[12px]">
-              <span className="shrink-0 text-ink-tertiary">已授权 Bot：</span>
+              <span className="shrink-0 text-ink-tertiary">{dtMcpMarket("installed.authorizedBotsLabel")}</span>
               {inst.botScope === "all" ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2.5 py-0.5 font-medium text-ink">
                   <Users size={12} className="text-accent" aria-hidden="true" />
-                  全部 Bot 可用
+                  {dtMcpMarket("installed.allBotsAvailable")}
                 </span>
               ) : authorizedBots.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -445,22 +462,21 @@ export function McpMarketInstalledTab({
                   ))}
                   {authorizedBots.length > 6 && (
                     <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-secondary">
-                      +{authorizedBots.length - 6} 位
+                      {dtMcpMarket("installed.moreBots", { count: authorizedBots.length - 6 })}
                     </span>
                   )}
                 </div>
               ) : inst.authorizedBotIds.length > 0 ? (
                 <span className="text-ink-secondary">
-                  已绑定 {inst.authorizedBotIds.length} 位 Bot
+                  {dtMcpMarket("installed.assignedBotsCount", { count: inst.authorizedBotIds.length })}
                 </span>
               ) : (
                 <span className="text-warning">
-                  暂未授权给任何 Bot（点击「管理凭据与 Bot 授权」完成绑定）
+                  {dtMcpMarket("installed.noBotsAuthorized")}
                 </span>
               )}
             </div>
 
-            {/* Inline diagnostic box */}
             {probe && (!probe.ok || probes[inst.serverName]) && (
               <div
                 role={probe.ok ? "status" : "alert"}
@@ -480,7 +496,9 @@ export function McpMarketInstalledTab({
                   <span>{probe.title}</span>
                   {probe.ok && typeof (probe.toolCount ?? probe.tools?.length) === "number" && (
                     <span className="ml-1 font-normal opacity-90">
-                      · 可用工具 {probe.toolCount ?? probe.tools?.length} 个
+                      {dtMcpMarket("installed.toolsAvailableInline", {
+                        count: probe.toolCount ?? probe.tools?.length ?? 0,
+                      })}
                     </span>
                   )}
                 </div>
@@ -497,7 +515,7 @@ export function McpMarketInstalledTab({
 
             {rowBusy && (
               <div className="sr-only" role="status">
-                正在处理中…
+                {dtMcpMarket("common.processing")}
               </div>
             )}
           </article>

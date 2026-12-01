@@ -42,8 +42,9 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
   return rows.filter((row) => !q || row.key.toLowerCase().includes(q)).sort((a, b) => a.key.localeCompare(b.key));
 }
 
-export function VaultSettings() {
+export function VaultSettings({ hideExternalConnections = false }: { hideExternalConnections?: boolean } = {}) {
   const { state, dispatch } = useStore();
+  const showExternalConnections = !hideExternalConnections && state.config?.donebot?.enabled !== true;
   const ownerOrAdmin = useOwnerOrAdmin();
   const bots = state.bots.map((bot) => ({ id: bot.id, name: bot.name }));
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
@@ -263,19 +264,23 @@ export function VaultSettings() {
         <p className="text-[12px] leading-relaxed text-ink-tertiary">{t("settings.logins.limits")}</p>
         {keysOff.length > 0 && <p role="status" className="text-[12px] leading-relaxed text-warning" data-vault-keys-off>{t("settings.vault.secret.keyOff", { servers: keysOff.join(", ") })}</p>}
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline/30 pt-3" data-vault-keys>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-ink">{t("settings.vault.keys.title")}</div>
-            <div className="text-[12px] leading-snug text-ink-tertiary">{t("settings.vault.keys.hint")}</div>
-          </div>
-          <button type="button" className="ui-button ui-button-md shrink-0" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}>
-            {t("keys.row.open")}
-          </button>
-        </div>
-        {bitwarden && <BitwardenConnection status={bitwarden} disabled={logins === null}
-          onChange={async (next) => { setBitwarden(next); await load(); }} />}
-        <OnePasswordConnection status={onePassword} disabled={logins === null} bots={bots} botNames={botNames}
-          onChange={async (next) => { setOnePassword(next); await load(); }} />
+        {showExternalConnections && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline/30 pt-3" data-vault-keys>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-ink">{t("settings.vault.keys.title")}</div>
+                <div className="text-[12px] leading-snug text-ink-tertiary">{t("settings.vault.keys.hint")}</div>
+              </div>
+              <button type="button" className="ui-button ui-button-md shrink-0" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}>
+                {t("keys.row.open")}
+              </button>
+            </div>
+            {bitwarden && <BitwardenConnection status={bitwarden} disabled={logins === null}
+              onChange={async (next) => { setBitwarden(next); await load(); }} />}
+            <OnePasswordConnection status={onePassword} disabled={logins === null} bots={bots} botNames={botNames}
+              onChange={async (next) => { setOnePassword(next); await load(); }} />
+          </>
+        )}
       </div>
     </Card>
   );

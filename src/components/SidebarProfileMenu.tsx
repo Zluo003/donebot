@@ -58,6 +58,7 @@ import { FEEDBACK_URL, HELP_CENTER_URL, appVersion, openExternalLink } from "@/l
 import { useOtherServerName } from "@/lib/other-server";
 import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import { isCollabEligible, useCollabStore } from "@/donebot/collab-store";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import {
   cloudPhoneDestination,
   connectPhoneEntry,
@@ -352,8 +353,8 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   return [
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     { key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap },
-    ...(onMarket ? [{ key: "bot-market", label: "Bot 广场", icon: <Store size={16} />, active: activeView === "market", onSelect: onMarket }] : []),
-    ...(onMcpMarket ? [{ key: "mcp-market", label: "MCP 市场", icon: <Blocks size={16} />, active: activeView === "mcp-market", onSelect: onMcpMarket }] : []),
+    ...(onMarket ? [{ key: "bot-market", label: dtCollabShell("shell.botMarket"), icon: <Store size={16} />, active: activeView === "market", onSelect: onMarket }] : []),
+    ...(onMcpMarket ? [{ key: "mcp-market", label: dtCollabShell("shell.mcpMarket"), icon: <Blocks size={16} />, active: activeView === "mcp-market", onSelect: onMcpMarket }] : []),
     ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
     ...(onTeamFiles ? [{ key: "team-files", label: t("teamFiles.title"), icon: <FolderOpen size={16} />, active: activeView === "team-files", onSelect: onTeamFiles }] : []),
     ...(archived?.count ? [{ key: "archived", label: t("sidebar.archived.title"), icon: <Archive size={16} />, value: String(archived.count), onSelect: archived.open }] : []),

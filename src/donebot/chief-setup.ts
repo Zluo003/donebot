@@ -6,6 +6,7 @@ import { chiefFor, myDefaultBot } from "@/lib/default-bot";
 import type { WelcomeViewer } from "@/lib/onboarding";
 import type { Bot, ConfigStatus, InstanceInfo } from "@/state/store";
 import { newBotBody } from "./avatars";
+import { dtSettingsAuth } from "./i18n/settings-auth";
 
 export const CHIEF_SETUP_HINT = "donebot-chief-setup-v1";
 export const CHIEF_TRAITS = ["concise", "warm", "professional", "analytical", "proactive", "humorous", "patient"] as const;
@@ -86,7 +87,7 @@ export function chiefSetupSoul(soul: string, draft: ChiefSetupDraft): string {
 
 export function chiefSetupPatch(bot: Bot, draft: ChiefSetupDraft, models: ReturnType<typeof chiefSetupModels>) {
   const model = models.find(option => option.id === draft.model);
-  return { name: draft.name.trim() || "多宝", soul: chiefSetupSoul(bot.soul ?? "", draft), color: draft.color,
+  return { name: draft.name.trim() || dtSettingsAuth("chief.defaultName"), soul: chiefSetupSoul(bot.soul ?? "", draft), color: draft.color,
     mascotBody: draft.body, avatarCrop: "mascot" as const, welcomed: true, sidebarHidden: false,
     ...(model ? { modelSelection: { instanceId: "donebot", model: model.id }, requireAvailableModel: true } : {}) };
 }

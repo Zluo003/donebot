@@ -17,6 +17,7 @@ import type {
   DoneBotTeamTaskStatus,
 } from "../../shared/donebot-collab";
 import type { DoneBotTeamIdentity, DoneBotTeamMember, DoneBotTeamRole } from "../../shared/donebot-teams";
+import { dtCollabShell } from "./i18n/collab-shell";
 
 export interface LocalBotSummary {
   id: string;
@@ -78,7 +79,13 @@ export const COLLAB_CARD = "rounded-2xl bg-card/85 ring-1 ring-inset ring-ink/[0
 export const COLLAB_HERO = "rounded-2xl bg-gradient-to-br from-raised/90 via-card/90 to-card/60 ring-1 ring-inset ring-ink/[0.08]";
 export const COLLAB_INPUT = "w-full rounded-xl bg-inset/90 px-3.5 py-2 text-[13px] text-ink ring-1 ring-inset ring-ink/[0.09] placeholder:text-ink-tertiary transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
 
-export const TEAM_ROLES: Record<DoneBotTeamRole, string> = { owner: "所有者", admin: "管理员", member: "成员" };
+export function teamRoleLabel(role: DoneBotTeamRole): string {
+  switch (role) {
+    case "owner": return dtCollabShell("collab.role.owner");
+    case "admin": return dtCollabShell("collab.role.admin");
+    default: return dtCollabShell("collab.role.member");
+  }
+}
 
 export const TEAM_ROLE_PILL: Record<DoneBotTeamRole, string> = {
   owner: "bg-accent/14 text-accent-text ring-accent/25",
@@ -86,17 +93,19 @@ export const TEAM_ROLE_PILL: Record<DoneBotTeamRole, string> = {
   member: "bg-ink/[0.05] text-ink-secondary ring-ink/10",
 };
 
-export const TASK_STATUS_LABEL: Record<DoneBotTeamTaskStatus, string> = {
-  todo: "待开始",
-  in_progress: "进行中",
-  in_review: "待验收",
-  bot_reviewing: "助手二审中",
-  bot_revising: "Bot 自动返工",
-  ready_for_review: "待终审确认",
-  changes_requested: "待修改",
-  blocked: "已阻塞",
-  done: "已完成",
-};
+export function taskStatusLabel(status: DoneBotTeamTaskStatus): string {
+  switch (status) {
+    case "todo": return dtCollabShell("collab.taskStatus.todo");
+    case "in_progress": return dtCollabShell("collab.taskStatus.in_progress");
+    case "in_review": return dtCollabShell("collab.taskStatus.in_review");
+    case "bot_reviewing": return dtCollabShell("collab.taskStatus.bot_reviewing");
+    case "bot_revising": return dtCollabShell("collab.taskStatus.bot_revising");
+    case "ready_for_review": return dtCollabShell("collab.taskStatus.ready_for_review");
+    case "changes_requested": return dtCollabShell("collab.taskStatus.changes_requested");
+    case "blocked": return dtCollabShell("collab.taskStatus.blocked");
+    case "done": return dtCollabShell("collab.taskStatus.done");
+  }
+}
 
 export const TASK_STATUS_PILL: Record<DoneBotTeamTaskStatus, string> = {
   todo: "bg-ink/[0.06] text-ink-secondary ring-ink/12",
@@ -122,12 +131,14 @@ export const TASK_STATUS_DOT: Record<DoneBotTeamTaskStatus, string> = {
   done: "bg-success",
 };
 
-export const TASK_PRIORITY_LABEL: Record<DoneBotTeamTaskPriority, string> = {
-  low: "低",
-  normal: "普通",
-  high: "高",
-  urgent: "紧急",
-};
+export function taskPriorityLabel(priority: DoneBotTeamTaskPriority): string {
+  switch (priority) {
+    case "low": return dtCollabShell("collab.priority.low");
+    case "normal": return dtCollabShell("collab.priority.normal");
+    case "high": return dtCollabShell("collab.priority.high");
+    case "urgent": return dtCollabShell("collab.priority.urgent");
+  }
+}
 
 export const TASK_PRIORITY_DOT: Record<DoneBotTeamTaskPriority, string> = {
   low: "bg-ink-tertiary",
@@ -151,7 +162,7 @@ export function formatShortDueDate(iso?: string | null): string {
   const now = new Date();
   const sameYear = date.getFullYear() === now.getFullYear();
   return sameYear
-    ? `${date.getMonth() + 1}月${date.getDate()}日`
+    ? dtCollabShell("collab.date.monthDay", { month: date.getMonth() + 1, day: date.getDate() })
     : `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
@@ -185,7 +196,7 @@ export function displayPersonName(person: {
   if (remark) return remark;
   const nickname = person.nickname?.trim();
   if (nickname) return nickname;
-  return person.email?.trim() || "未命名用户";
+  return person.email?.trim() || dtCollabShell("collab.unnamedUser");
 }
 
 export function personSecondaryLabel(person: {
@@ -197,7 +208,11 @@ export function personSecondaryLabel(person: {
   const nickname = person.nickname?.trim();
   const email = person.email?.trim() || "";
   if (remark) {
-    if (nickname && nickname !== remark) return email ? `昵称 ${nickname} · ${email}` : `昵称 ${nickname}`;
+    if (nickname && nickname !== remark) {
+      return email
+        ? dtCollabShell("collab.nicknameWithEmail", { name: nickname, email })
+        : dtCollabShell("collab.nicknameLabel", { name: nickname });
+    }
     return email;
   }
   if (nickname && email && nickname !== email) return email;
@@ -228,11 +243,11 @@ export function formatChatTime(iso?: string | null): string {
     : `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-export function cleanError(error: unknown, fallback = "操作未完成，请稍后重试。"): string {
+export function cleanError(error: unknown, fallback = dtCollabShell("collab.err.generic")): string {
   if (error instanceof Error && error.message.trim()) {
     const cleaned = error.message.replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, "").trim();
     if (/^(?:fetch failed|failed to fetch|load failed|networkerror\b.*)$/i.test(cleaned)) {
-      return "暂时无法连接到协作服务，请检查网络或稍候几秒重试。";
+      return dtCollabShell("collab.err.unreachable");
     }
     return cleaned;
   }
@@ -240,12 +255,18 @@ export function cleanError(error: unknown, fallback = "操作未完成，请稍�
 }
 
 export function accessLabel(access: CollabAccess): string {
-  return access === "write" ? "可编辑" : "只读";
+  return access === "write" ? dtCollabShell("collab.access.write") : dtCollabShell("collab.access.read");
 }
 
 export function sourceText(sources: readonly DoneBotCollabSource[]): string {
-  if (!sources.length) return "协作共享";
-  return sources.map(src => (src.kind === "friend" ? "好友" : src.team_name ? `团队 · ${src.team_name}` : "团队成员")).join(" · ");
+  if (!sources.length) return dtCollabShell("collab.source.shared");
+  return sources.map(src => (
+    src.kind === "friend"
+      ? dtCollabShell("collab.source.friend")
+      : src.team_name
+        ? dtCollabShell("collab.source.teamNamed", { name: src.team_name })
+        : dtCollabShell("collab.source.teamMember")
+  )).join(" · ");
 }
 
 export function buildGrantCandidates(overview: CollabOverview): GrantCandidate[] {
@@ -256,7 +277,9 @@ export function buildGrantCandidates(overview: CollabOverview): GrantCandidate[]
       subject_type: "team",
       subject_id: team.id,
       label: team.name,
-      hint: count ? `整个团队（${count} 人）` : "整个团队",
+      hint: count
+        ? dtCollabShell("collab.grant.wholeTeamCount", { count })
+        : dtCollabShell("collab.grant.wholeTeam"),
     });
   }
   const seenUsers = new Map<number, {
@@ -270,7 +293,7 @@ export function buildGrantCandidates(overview: CollabOverview): GrantCandidate[]
       label: displayPersonName(friend),
       email: friend.email,
       avatarUrl: friend.avatar_url,
-      tags: ["好友"],
+      tags: [dtCollabShell("collab.source.friend")],
     });
   }
   const myId = Number(overview.identity.account_id);

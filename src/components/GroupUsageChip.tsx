@@ -9,21 +9,25 @@ function breakdown(usage: { input: number; output: number; cachedInput?: number 
   return `${t("room.usage.uncached", { tokens: formatTokens(usage.input - cached) })} · ${t("room.usage.cached", { tokens: formatTokens(cached) })} · ${output}`;
 }
 
-export function groupUsageSummary(usage?: GroupThreadUsage | null): { short: string; title: string } | null {
+export function groupUsageSummary(
+  usage?: GroupThreadUsage | null,
+  options?: { hideUsdCost?: boolean },
+): { short: string; title: string } | null {
   if (!usage?.turns) return null;
+  const showUsdCost = !options?.hideUsdCost && hasFiniteCost(usage.costUsd);
   const title = [
     t("room.usage.total", { details: breakdown(usage) }),
     usage.lastTurn ? t("room.usage.last", { name: usage.lastSpeaker?.name ?? "", details: breakdown(usage.lastTurn) }) : null,
-    hasFiniteCost(usage.costUsd) ? t("room.usage.cost", { cost: formatUsd(usage.costUsd) }) : null,
+    showUsdCost ? t("room.usage.cost", { cost: formatUsd(usage.costUsd!) }) : null,
   ].filter(Boolean).join("\n");
-  const short = hasFiniteCost(usage.costUsd) ? formatUsd(usage.costUsd)
+  const short = showUsdCost ? formatUsd(usage.costUsd!)
     : hasFiniteCost(usage.cachedInput) ? t("room.usage.uncached", { tokens: formatTokens(Math.max(0, usage.input - usage.cachedInput)) })
       : t("room.usage.input", { tokens: formatTokens(usage.input) });
   return { short, title };
 }
 
-export function GroupUsageChip({ usage }: { usage?: GroupThreadUsage | null }) {
-  const summary = groupUsageSummary(usage);
+export function GroupUsageChip({ usage, hideUsdCost = false }: { usage?: GroupThreadUsage | null; hideUsdCost?: boolean }) {
+  const summary = groupUsageSummary(usage, { hideUsdCost });
   if (!summary) return null;
   return <span tabIndex={0} title={summary.title} aria-label={summary.title} data-testid="group-usage-chip"
     className="shrink-0 rounded-full bg-raised px-2.5 py-1 text-[12px] tabular-nums text-ink-secondary">{summary.short}</span>;

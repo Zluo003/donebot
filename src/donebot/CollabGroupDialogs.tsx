@@ -14,6 +14,7 @@ import {
 } from "./collab-types";
 import { CollabAvatar } from "./CollabAvatar";
 import { CollabModalDialog } from "./CollabDialogs";
+import { dtCollabDialogs } from "./i18n/collab-dialogs";
 
 export function CreateGroupDialog({
   open,
@@ -58,7 +59,7 @@ export function CreateGroupDialog({
       if (created?.id) setCollabSelection({ kind: "group", groupId: created.id });
       onClose();
     } catch (cause) {
-      setError(cleanError(cause, "创建群聊失败，请确认网关已升级至最新版本。"));
+      setError(cleanError(cause, dtCollabDialogs("dialogs.group.errCreate")));
     } finally {
       setBusy(false);
     }
@@ -68,14 +69,14 @@ export function CreateGroupDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title="发起好友群聊"
-      subtitle="选择好友创建群聊，群内可互发消息、大文件，并添加本机 Bot @ 调用"
+      title={dtCollabDialogs("dialogs.group.createTitle")}
+      subtitle={dtCollabDialogs("dialogs.group.createSubtitle")}
       icon={<MessageSquarePlus size={16} aria-hidden="true" />}
     >
       <form onSubmit={e => void create(e)} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={nameId} className="text-[12px] font-medium text-ink-secondary">
-            群聊名称（选填）
+            {dtCollabDialogs("dialogs.group.nameLabel")}
           </label>
           <input
             id={nameId}
@@ -83,7 +84,7 @@ export function CreateGroupDialog({
             type="text"
             autoFocus
             maxLength={100}
-            placeholder="留空将自动按成员昵称命名"
+            placeholder={dtCollabDialogs("dialogs.group.namePlaceholder")}
             value={name}
             onChange={e => setName(e.target.value)}
             disabled={busy}
@@ -93,12 +94,12 @@ export function CreateGroupDialog({
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-[12px]">
-            <span className="font-medium text-ink-secondary">选择好友</span>
-            <span className="tabular-nums text-ink-tertiary">已选 {selectedIds.length} 人</span>
+            <span className="font-medium text-ink-secondary">{dtCollabDialogs("dialogs.group.selectFriends")}</span>
+            <span className="tabular-nums text-ink-tertiary">{dtCollabDialogs("dialogs.group.selectedCount", { count: selectedIds.length })}</span>
           </div>
           {friends.length === 0 ? (
             <p className="rounded-xl bg-inset/60 px-3.5 py-4 text-center text-[13px] text-ink-tertiary">
-              还没有好友，请先添加好友后再发起群聊。
+              {dtCollabDialogs("dialogs.group.noFriends")}
             </p>
           ) : (
             <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto rounded-xl bg-inset/45 p-1.5 ring-1 ring-inset ring-ink/[0.06]">
@@ -148,14 +149,14 @@ export function CreateGroupDialog({
         )}
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>取消</button>
+          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>{dtCollabDialogs("common.cancel")}</button>
           <button
             type="submit"
             disabled={busy || selectedIds.length === 0}
             className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}
           >
             {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-            创建群聊
+            {dtCollabDialogs("dialogs.group.createBtn")}
           </button>
         </div>
       </form>
@@ -210,7 +211,7 @@ export function AddGroupMembersDialog({
       await refreshCollabOverview({ silent: true });
       onClose();
     } catch (cause) {
-      setError(cleanError(cause, "添加群成员失败。"));
+      setError(cleanError(cause, dtCollabDialogs("dialogs.group.errAddMembers")));
     } finally {
       setBusy(false);
     }
@@ -220,14 +221,14 @@ export function AddGroupMembersDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title={`邀请好友加入「${group.name}」`}
-      subtitle="从你的好友列表中选择要拉入群聊的成员"
+      title={dtCollabDialogs("dialogs.group.addTitle", { name: group.name })}
+      subtitle={dtCollabDialogs("dialogs.group.addSubtitle")}
       icon={<UserPlus size={16} aria-hidden="true" />}
     >
       <form onSubmit={e => void submit(e)} className="flex flex-col gap-4">
         {candidates.length === 0 ? (
           <p className="rounded-xl bg-inset/60 px-3.5 py-5 text-center text-[13px] text-ink-tertiary">
-            你的所有好友都已在当前群聊中。
+            {dtCollabDialogs("dialogs.group.allFriendsIn")}
           </p>
         ) : (
           <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-xl bg-inset/45 p-1.5 ring-1 ring-inset ring-ink/[0.06]">
@@ -276,14 +277,14 @@ export function AddGroupMembersDialog({
         )}
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>取消</button>
+          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>{dtCollabDialogs("common.cancel")}</button>
           <button
             type="submit"
             disabled={busy || selectedIds.length === 0}
             className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}
           >
             {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-            添加到群聊
+            {dtCollabDialogs("dialogs.group.addBtn")}
           </button>
         </div>
       </form>

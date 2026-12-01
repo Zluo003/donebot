@@ -20,23 +20,27 @@ import { cn } from "@/lib/cn";
 import { useStore, type Bot } from "@/state/store";
 import { opcApi } from "./opc-api";
 import { OpcWorkflowCanvasEditor, type WorkflowCanvasPayload } from "./OpcWorkflowCanvasEditor";
+import { formatOpcFullTime } from "./i18n/opc";
+import { opcWfT } from "./i18n/opc-workflow";
 
 function scheduleLabel(wf: OpcWorkflowDefinition): string {
-  if (wf.scheduleKind === "daily") return `每天 ${wf.dailyTime || "09:00"}`;
+  if (wf.scheduleKind === "daily") return opcWfT("wf.schedDaily", { time: wf.dailyTime || "09:00" });
   if (wf.scheduleKind === "interval") {
     const m = wf.intervalMinutes ?? 60;
-    return m % 60 === 0 ? `每 ${m / 60} 小时` : `每 ${m} 分钟`;
+    return m % 60 === 0
+      ? opcWfT("wf.schedEveryHours", { count: m / 60 })
+      : opcWfT("wf.schedEveryMinutes", { count: m });
   }
-  return "手动触发";
+  return opcWfT("wf.schedManual");
 }
 
 function runStatusMeta(status: OpcWorkflowRun["status"]): { label: string; tone: string } {
   switch (status) {
-    case "waiting_approval": return { label: "待审批", tone: "text-ink" };
-    case "completed": return { label: "已完成", tone: "text-emerald-500" };
-    case "failed": return { label: "执行失败", tone: "text-danger" };
-    case "cancelled": return { label: "已终止", tone: "text-ink-tertiary" };
-    default: return { label: "运行中", tone: "text-accent" };
+    case "waiting_approval": return { label: opcWfT("wf.statusWaiting"), tone: "text-ink" };
+    case "completed": return { label: opcWfT("wf.statusCompleted"), tone: "text-emerald-500" };
+    case "failed": return { label: opcWfT("wf.statusFailed"), tone: "text-danger" };
+    case "cancelled": return { label: opcWfT("wf.statusCancelled"), tone: "text-ink-tertiary" };
+    default: return { label: opcWfT("wf.statusRunning"), tone: "text-accent" };
   }
 }
 
@@ -68,7 +72,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
       setWorkflows(res.workflows);
       setRuns(res.runs);
     } catch (err) {
-      if (!silent) setError(err instanceof Error ? err.message : "读取工作流失败。");
+      if (!silent) setError(err instanceof Error ? err.message : opcWfT("wf.loadFailed"));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -106,7 +110,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
       const run = await opcApi.runWorkflow(wf.id, {});
       setRuns(prev => [run, ...prev.filter(r => r.id !== run.id)]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "运行工作流失败。");
+      setError(err instanceof Error ? err.message : opcWfT("wf.runFailed"));
     } finally {
       setBusyId(null);
     }
@@ -130,7 +134,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
         void triggerRun(saved);
       }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "保存失败。");
+      setSaveError(err instanceof Error ? err.message : opcWfT("wf.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -182,7 +186,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
       setRuns(prev => prev.map(r => (r.id === runId ? next : r)));
       setRevisingRunId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "处理审批失败。");
+      setError(err instanceof Error ? err.message : opcWfT("wf.decideFailed"));
     } finally {
       setBusyId(null);
     }
@@ -212,9 +216,9 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline/50 pb-5">
           <div>
-            <h2 className="text-[22px] font-semibold tracking-tight text-ink">固定与定时工作流</h2>
+            <h2 className="text-[22px] font-semibold tracking-tight text-ink">{opcWfT("wf.heading")}</h2>
             <p className="mt-1 text-[13px] text-ink-secondary">
-              跨部门固定工作流优先于组织架构约束直接执行；可在画布连线编排，或直接让主协调 Bot 对话创建。
+              {opcWfT("wf.subtitle")}
             </p>
           </div>
           <button
@@ -223,7 +227,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
             onClick={openCreateCanvas}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-medium text-app transition-opacity hover:opacity-85 disabled:opacity-40"
           >
-            <Plus size={14} /> 新建工作流
+            <Plus size={14} /> {opcWfT("wf.newWorkflow")}
           </button>
         </div>
 
@@ -234,15 +238,15 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
         )}
 
         {/* Workflow definitions */}
-        <section aria-label="已配置的工作流">
+        <section aria-label={opcWfT("wf.configuredAria")}>
           {loading ? (
             <div className="flex items-center gap-2 py-10 text-[13px] text-ink-tertiary">
-              <Loader2 size={15} className="animate-spin" /> 正在加载工作流…
+              <Loader2 size={15} className="animate-spin" /> {opcWfT("wf.loading")}
             </div>
           ) : workflows.length === 0 ? (
             <div className="py-6">
               <p className="text-[14px] text-ink-secondary">
-                还没有固定工作流。点击下方按钮打开画布，把「触发器 → 选题员工 → 写手员工 → 人工审批 → 视觉出图」连成自动流水线。
+                {opcWfT("wf.emptyDesc")}
               </p>
               <button
                 type="button"
@@ -250,7 +254,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                 onClick={openCreateCanvas}
                 className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-full bg-ink/[0.06] px-4 text-[13px] font-medium text-ink hover:bg-ink/[0.11] disabled:opacity-40"
               >
-                <Plus size={13} /> 打开画布创建第一条工作流
+                <Plus size={13} /> {opcWfT("wf.createFirst")}
               </button>
             </div>
           ) : (
@@ -278,9 +282,9 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                               <span className="inline-flex items-center gap-1 rounded-lg bg-ink/[0.04] px-2 py-1 text-ink-secondary ring-[0.5px] ring-hairline/50">
                                 <span className="tabular-nums text-ink-tertiary">{idx + 1}.</span>
                                 <span className="font-medium text-ink">{step.name}</span>
-                                <span className="text-[11px] text-ink-tertiary">({botNameById.get(step.botId) ?? "员工"})</span>
+                                <span className="text-[11px] text-ink-tertiary">({botNameById.get(step.botId) ?? opcWfT("wf.botFallback")})</span>
                                 {step.approvalGate && (
-                                  <ShieldCheck size={12} className="text-accent" aria-label="需人工审批" />
+                                  <ShieldCheck size={12} className="text-accent" aria-label={opcWfT("wf.approvalGateAria")} />
                                 )}
                               </span>
                               {idx < ordered.length - 1 && (
@@ -293,14 +297,14 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                         {wf.pausedByCircuitBreaker && (
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-danger">
                             <AlertTriangle size={13} />
-                            <span>{wf.circuitBreakerReason || "连续失败已触发自动熔断"}</span>
+                            <span>{wf.circuitBreakerReason || opcWfT("wf.trippedFallback")}</span>
                             <button
                               type="button"
                               disabled={busyId !== null}
                               onClick={() => void handleResetBreaker(wf)}
                               className="inline-flex items-center gap-1 rounded-full bg-danger/12 px-2.5 py-0.5 text-[12px] font-medium text-danger hover:bg-danger/20"
                             >
-                              <RotateCcw size={11} /> 解除熔断
+                              <RotateCcw size={11} /> {opcWfT("wf.resetBreaker")}
                             </button>
                           </div>
                         )}
@@ -314,22 +318,22 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                           className="inline-flex h-8 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.11] disabled:opacity-45"
                         >
                           {busyId === `run:${wf.id}` ? <Loader2 size={12.5} className="animate-spin" /> : <Play size={12.5} />}
-                          立即运行
+                          {opcWfT("wf.runNow")}
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditCanvas(wf)}
-                          aria-label={`画布编辑「${wf.name}」`}
-                          title="打开无限画布编辑节点与连线"
+                          aria-label={opcWfT("wf.editCanvasAria", { name: wf.name })}
+                          title={opcWfT("wf.editCanvasTitle")}
                           className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                         >
-                          <GitBranch size={13} /> 画布
+                          <GitBranch size={13} /> {opcWfT("wf.canvasBtn")}
                         </button>
                         <button
                           type="button"
                           disabled={busyId !== null}
                           onClick={() => void handleDelete(wf)}
-                          aria-label={`删除「${wf.name}」`}
+                          aria-label={opcWfT("wf.deleteAria", { name: wf.name })}
                           className="flex size-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                         >
                           <Trash2 size={13.5} />
@@ -337,7 +341,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                         <Switch
                           checked={wf.enabled && !wf.pausedByCircuitBreaker}
                           disabled={busyId === `toggle:${wf.id}` || wf.pausedByCircuitBreaker}
-                          aria-label={`启停「${wf.name}」`}
+                          aria-label={opcWfT("wf.toggleAria", { name: wf.name })}
                           onClick={() => void handleToggle(wf)}
                         />
                       </div>
@@ -351,10 +355,10 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
 
         {/* Recent Runs & Approval Gates */}
         {runs.length > 0 && (
-          <section aria-label="近期运行记录" className="space-y-3">
+          <section aria-label={opcWfT("wf.recentRunsAria")} className="space-y-3">
             <div className="flex items-baseline justify-between border-b border-hairline/50 pb-3">
-              <h3 className="text-[13px] font-semibold tracking-wide text-ink">近期运行轨迹</h3>
-              <span className="text-[12px] tabular-nums text-ink-tertiary">最近 {runs.length} 次</span>
+              <h3 className="text-[13px] font-semibold tracking-wide text-ink">{opcWfT("wf.recentRunsTitle")}</h3>
+              <span className="text-[12px] tabular-nums text-ink-tertiary">{opcWfT("wf.recentRunsCount", { count: runs.length })}</span>
             </div>
 
             <div className="divide-y divide-hairline/40">
@@ -374,11 +378,11 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                           {meta.label}
                         </span>
                         <span className="text-[12px] text-ink-tertiary">
-                          {run.trigger === "schedule" ? "定时触发" : "手动触发"}
+                          {run.trigger === "schedule" ? opcWfT("wf.triggerSchedule") : opcWfT("wf.triggerManual")}
                         </span>
                       </div>
                       <span className="text-[12px] tabular-nums text-ink-tertiary">
-                        {new Date(run.startedAt).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                        {formatOpcFullTime(run.startedAt, false)}
                       </span>
                     </div>
 
@@ -405,11 +409,19 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                                     }}
                                     className="inline-flex items-center gap-0.5 text-[11px] font-medium text-accent hover:underline"
                                   >
-                                    查看对话 <ArrowUpRight size={11} />
+                                    {opcWfT("wf.viewChat")} <ArrowUpRight size={11} />
                                   </button>
                                 )}
                                 <span className="text-[11px] text-ink-tertiary">
-                                  {sr.status === "completed" ? "已完成" : sr.status === "waiting_approval" ? "待审批" : sr.status === "running" ? "对话执行中…" : sr.status === "failed" ? "失败" : "待执行"}
+                                  {sr.status === "completed"
+                                    ? opcWfT("wf.stepCompleted")
+                                    : sr.status === "waiting_approval"
+                                      ? opcWfT("wf.stepWaiting")
+                                      : sr.status === "running"
+                                        ? opcWfT("wf.stepRunning")
+                                        : sr.status === "failed"
+                                          ? opcWfT("wf.stepFailed")
+                                          : opcWfT("wf.stepPending")}
                                 </span>
                               </div>
                             </summary>
@@ -430,13 +442,13 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                             value={reviseNotes[run.id] ?? ""}
                             onChange={e => setReviseNotes(prev => ({ ...prev, [run.id]: e.target.value }))}
                             rows={2}
-                            placeholder={`写一句给「${currentStep.botName}」的返工意见…`}
+                            placeholder={opcWfT("wf.revisePlaceholder", { bot: currentStep.botName })}
                             className="w-full resize-none rounded-lg border border-hairline/70 bg-panel px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-ink/40"
                           />
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[12px] text-ink-secondary">
-                            第 {run.currentStepIndex + 1} 步「{currentStep.stepName}」已产出结果，等待审批
+                            {opcWfT("wf.waitingStepPrompt", { step: run.currentStepIndex + 1, stepName: currentStep.stepName })}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <button
@@ -445,7 +457,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                               onClick={() => void handleDecision(run.id, "cancel")}
                               className="h-7 rounded-full px-2.5 text-[12px] text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
                             >
-                              终止
+                              {opcWfT("wf.stopRun")}
                             </button>
                             <button
                               type="button"
@@ -459,7 +471,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                               }}
                               className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.11]"
                             >
-                              <RotateCcw size={12} /> {revisingRunId === run.id ? "发送返工" : "打回返工"}
+                              <RotateCcw size={12} /> {revisingRunId === run.id ? opcWfT("wf.sendRework") : opcWfT("wf.requestRework")}
                             </button>
                             <button
                               type="button"
@@ -468,7 +480,7 @@ export function OpcWorkflowsView({ bots }: { bots: Bot[] }) {
                               className="inline-flex h-7 items-center gap-1 rounded-full bg-ink px-3 text-[12px] font-medium text-app hover:opacity-85"
                             >
                               {busyId === `dec:${run.id}` ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                              {isLastStep ? "批准定稿" : "通过并继续"}
+                              {isLastStep ? opcWfT("wf.approveFinal") : opcWfT("wf.approveContinue")}
                             </button>
                           </div>
                         </div>

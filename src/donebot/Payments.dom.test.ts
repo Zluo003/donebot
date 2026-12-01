@@ -106,3 +106,15 @@ it("discards a late response from an account that has been switched", async () =
   expect(host.textContent).toContain("other@example.invalid"); expect(host.textContent).not.toContain("fixture@example.invalid");
   expect(host.querySelector("[data-payment-balance]")?.textContent).toContain("7.00");
 });
+
+it("renders payment labels in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount();
+  expect(host.textContent).toContain("Available balance (RMB)");
+  expect(host.textContent).toContain("Create payment code");
+
+  setLocale("zh-tw");
+  await mount();
+  expect(host.textContent).toContain("可用餘額（人民幣）");
+  expect(host.textContent).toContain("產生付款碼");
+});

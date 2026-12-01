@@ -3,6 +3,7 @@ import { FileText, Mic, Volume2 } from "lucide-react";
 import type { OpcBossOverview, OpcBossReportItem } from "../../../shared/donebot-opc";
 import { MausAvatar } from "@/components/Avatar";
 import { resolvePendingBossReports } from "@/donebot/OpcBossReportCard";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { opcApi } from "@/donebot/opc-api";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { localSystemVoiceActive } from "@/lib/local-voice";
@@ -67,7 +68,7 @@ export function PetAvatarView() {
   const petStateRef = useRef<DesktopPetState | null>(null);
   const coordinatorRef = useRef<PetCoordinatorSnapshot | null>(null);
   const profileNameRef = useRef<string>("");
-  const userTitleRef = useRef<string>("老板");
+  const userTitleRef = useRef<string>("");
   const reportsRef = useRef<OpcBossReportItem[]>([]);
   const reportsLoadingRef = useRef(false);
   const voiceRef = useRef<PetVoiceState>(IDLE_VOICE);
@@ -316,7 +317,7 @@ export function PetAvatarView() {
     sendingRef.current = false;
     setSending(false);
     rememberSpokenMessageId(tracker.latestMessageId);
-    const errorText = ok ? undefined : `${userTitleRef.current}，刚才处理失败了，请打开主窗口看一下。`;
+    const errorText = ok ? undefined : dtVoicePet("pet.avatar.turnFailed", { title: userTitleRef.current });
     tracker.speechQueue.onTurnCompleted(ok, text.trim() || undefined, errorText);
   }, [clearTracker, rememberSpokenMessageId]);
 
@@ -329,7 +330,7 @@ export function PetAvatarView() {
       chief = coordinatorRef.current;
     }
     if (!chief) {
-      showBubble({ text: "还没找到主协调助手，请先打开主窗口完成初始化。", kind: "error" }, { openPopover: true });
+      showBubble({ text: dtVoicePet("pet.avatar.chiefMissing"), kind: "error" }, { openPopover: true });
       if (options?.fromVoice) voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
       return;
     }
@@ -411,7 +412,7 @@ export function PetAvatarView() {
       if (trackerRef.current === tracker) clearTracker();
       sendingRef.current = false;
       setSending(false);
-      const msg = err instanceof Error ? err.message : "发送指令失败，请稍后重试。";
+      const msg = err instanceof Error ? err.message : dtVoicePet("pet.avatar.sendFailed");
       showBubble({ text: msg, kind: "error" }, { openPopover: !voiceRef.current.active });
       if (fromVoice) {
         voiceCtrlRef.current?.afterSpeaking({ expectCommand: false });
@@ -1038,13 +1039,13 @@ export function PetAvatarView() {
       <div
         role="button"
         tabIndex={0}
-        aria-label={coordinator ? `${coordinator.name} 桌宠` : "DoneBot 桌宠"}
+        aria-label={coordinator ? dtVoicePet("pet.avatar.namedAria", { name: coordinator.name }) : dtVoicePet("pet.avatar.defaultAria")}
         title={
           speaking
-            ? "点击打断播报"
+            ? dtVoicePet("pet.avatar.titleInterrupt")
             : petState?.voiceMode
-              ? `喊「${wakePhrase}」即可唤醒对话 · 单击弹出输入栏 · 右键更多`
-              : "点击弹出输入栏（拖动移动位置，右键更多选项）"
+              ? dtVoicePet("pet.avatar.titleWake", { wakePhrase })
+              : dtVoicePet("pet.avatar.titleDefault")
         }
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1093,8 +1094,8 @@ export function PetAvatarView() {
         <button
           type="button"
           data-pet-report-badge={pendingCount}
-          aria-label={`有 ${pendingCount} 份工作汇报待审批，点击预览和审批`}
-          title={`有 ${pendingCount} 份工作汇报待审批，点击预览与审批`}
+          aria-label={dtVoicePet("pet.avatar.reportBadgeAria", { count: pendingCount })}
+          title={dtVoicePet("pet.avatar.reportBadgeTitle", { count: pendingCount })}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();

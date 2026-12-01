@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import type {
   McpMarketCatalogItemSummary,
   McpMarketCategory,
@@ -233,6 +234,7 @@ const findButton = (text: string) =>
   );
 
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fixture.listCategories.mockReset().mockResolvedValue({ categories: CATEGORIES });
   fixture.listItems.mockReset().mockImplementation(async (params): Promise<McpMarketItemsResponse> => {
@@ -270,6 +272,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  setLocale("en");
 });
 
 describe("McpMarketPage", () => {
@@ -447,5 +450,102 @@ describe("McpMarketPage", () => {
     await act(async () => refreshBtn.click());
     await flush();
     expect(fixture.listInstalled).toHaveBeenLastCalledWith({ refresh: true });
+  });
+
+  it("renders MCP Market page, detail modal, and installed tab in English", async () => {
+    setLocale("en");
+    await act(async () => root.render(createElement(McpMarketPage)));
+    await flush();
+
+    expect(host.textContent).toContain("MCP Market");
+    expect(host.textContent).toContain("Security guarantee: ");
+    expect(host.textContent).toContain("All keys are encrypted in the local or DoneBot Cloud vault");
+    expect(host.textContent).toContain("All tiers");
+    expect(host.textContent).toContain("Free personal");
+    expect(host.textContent).toContain("Official");
+    expect(host.textContent).toContain("DoneBot Curated");
+    expect(host.textContent).toContain("Financial");
+    expect(host.textContent).toContain("Add account");
+    expect(host.querySelector('button[aria-label="Refresh MCP Market"]')).toBeTruthy();
+
+    const miaoshouCard = host.querySelector('[data-mcp-card="miaoshou-erp"]')!;
+    const guideBtn = Array.from(miaoshouCard.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
+      b.textContent?.includes("Setup guide"),
+    )!;
+    await act(async () => guideBtn.click());
+    await flush();
+
+    const modal = host.querySelector("[data-mcp-market-detail]")!;
+    expect(modal.textContent).toContain("Capabilities & Tools (3)");
+    expect(modal.textContent).toContain("Read-only");
+    expect(modal.textContent).toContain("Write");
+    expect(modal.textContent).toContain("Financial");
+    expect(modal.textContent).toContain("Step-by-Step Key Setup Guide");
+    expect(modal.textContent).toContain("IP allowlist required");
+    expect(modal.textContent).toContain("Current runtime: DoneBot Cloud");
+    expect(modal.textContent).toContain("Open official console");
+
+    const closeBtn = modal.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+    await act(async () => closeBtn.click());
+    await flush();
+
+    await act(async () => findButton("Connected")!.click());
+    await flush();
+
+    expect(host.textContent).toContain("Update to v1.2.0");
+    expect(host.textContent).toContain("Credentials & Bot Access");
+    expect(host.textContent).toContain("Authorized Bots:");
+
+    await act(async () => findButton("Uninstall")!.click());
+    await flush();
+    const uninstallDialog = host.querySelector("[data-mcp-uninstall-dialog]")!;
+    expect(uninstallDialog.textContent).toContain("Also delete secrets from vault");
+  });
+
+  it("renders MCP Market page, detail modal, and installed tab in Traditional Chinese (Taiwan)", async () => {
+    setLocale("zh-tw");
+    await act(async () => root.render(createElement(McpMarketPage)));
+    await flush();
+
+    expect(host.textContent).toContain("MCP 市場");
+    expect(host.textContent).toContain("連線市場");
+    expect(host.textContent).toContain("已連線");
+    expect(host.textContent).toContain("自訂 MCP");
+    expect(host.textContent).toContain("所有金鑰均加密儲存於本機或專屬雲保險箱");
+    expect(host.textContent).toContain("全部門檻");
+    expect(host.textContent).toContain("個人免費");
+    expect(host.textContent).toContain("DoneBot 精選");
+    expect(host.textContent).toContain("新增帳號");
+    expect(host.querySelector('button[aria-label="重新整理 MCP 市場"]')).toBeTruthy();
+
+    const miaoshouCard = host.querySelector('[data-mcp-card="miaoshou-erp"]')!;
+    const guideBtn = Array.from(miaoshouCard.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
+      b.textContent?.includes("查看教學"),
+    )!;
+    await act(async () => guideBtn.click());
+    await flush();
+
+    const modal = host.querySelector("[data-mcp-market-detail]")!;
+    expect(modal.textContent).toContain("能力與工具清單（3）");
+    expect(modal.textContent).toContain("唯讀");
+    expect(modal.textContent).toContain("寫入");
+    expect(modal.textContent).toContain("涉及資金");
+    expect(modal.textContent).toContain("逐步取得金鑰指南");
+    expect(modal.textContent).toContain("需要設定 IP 白名單");
+    expect(modal.textContent).toContain("目前執行環境：DoneBot 專屬雲");
+    expect(modal.textContent).toContain("前往官方主控台");
+
+    const closeBtn = modal.querySelector<HTMLButtonElement>('button[aria-label="關閉"]')!;
+    await act(async () => closeBtn.click());
+    await flush();
+
+    await act(async () => findButton("已連線")!.click());
+    await flush();
+
+    expect(host.textContent).toContain("熱更新至 v1.2.0");
+    expect(host.textContent).toContain("測試連線");
+    expect(host.textContent).toContain("管理憑證與機器人授權");
+    expect(host.textContent).toContain("解除安裝");
+    expect(host.textContent).toContain("已授權機器人：");
   });
 });

@@ -22,16 +22,17 @@ import {
 import {
   displayPersonName,
   formatChatTime,
-  TEAM_ROLES,
+  teamRoleLabel,
   type CollabOverview,
 } from "./collab-types";
 import { CollabAvatar, CollabTeamBadge } from "./CollabAvatar";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 const OPTIONS = [
-  { id: "bots" as const, label: "机器人", Icon: Bot },
-  { id: "collab" as const, label: "好友与团队", Icon: Users },
+  { id: "bots" as const, labelKey: "sidebar.tab.bots" as const, Icon: Bot },
+  { id: "collab" as const, labelKey: "sidebar.tab.collab" as const, Icon: Users },
 ] as const;
 
 function selectionEquals(a: CollabSelection, b: CollabSelection): boolean {
@@ -54,7 +55,7 @@ function chatSnippet(
 ): string {
   if (!summary || !summary.last_message_id) return "";
   const content = summary.last_kind === "file"
-    ? `[文件] ${summary.last_file_name || "文件"}`
+    ? dtCollabChat("sidebar.fileSnippet", { name: summary.last_file_name || dtCollabChat("common.file") })
     : (summary.last_body || "").replace(/\s+/g, " ").trim();
   if (!content) return "";
   if (
@@ -92,15 +93,17 @@ export function CollabSidebarSwitch({ compact, listOnly = false }: { compact: bo
     <div data-collab-sidebar-switch={collab.sidebarTab} className={compact ? "mx-auto mb-1.5" : "px-3 pb-2"}>
       <div
         role="radiogroup"
-        aria-label="切换列表视图"
+        aria-label={dtCollabChat("sidebar.switchAria")}
         className={cn(
           "flex rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-inset ring-ink/[0.07]",
           compact && "flex-col rounded-[14px]",
         )}
       >
-        {OPTIONS.map(({ id, label, Icon }) => {
+        {OPTIONS.map(({ id, labelKey, Icon }) => {
+          const label = dtCollabChat(labelKey);
           const active = collab.sidebarTab === id;
           const showBadge = id === "collab" && totalBadge > 0;
+          const compactLabel = showBadge ? dtCollabChat("sidebar.tabWithBadge", { label, count: totalBadge }) : label;
           return (
             <button
               key={id}
@@ -108,8 +111,8 @@ export function CollabSidebarSwitch({ compact, listOnly = false }: { compact: bo
               role="radio"
               aria-checked={active}
               data-collab-switch-option={id}
-              aria-label={compact ? (showBadge ? `${label}（${totalBadge} 条未读或待处理）` : label) : undefined}
-              title={compact ? (showBadge ? `${label}（${totalBadge} 条未读或待处理）` : label) : undefined}
+              aria-label={compact ? compactLabel : undefined}
+              title={compact ? compactLabel : undefined}
               onClick={() => choose(id)}
               className={cn(
                 "relative flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors",
@@ -194,14 +197,14 @@ export function CollabSidebarList({
 
   if (icons) {
     return (
-      <nav aria-label="好友与团队" data-collab-sidebar-list="icons" className="flex flex-col items-center gap-1.5 py-1">
+      <nav aria-label={dtCollabChat("sidebar.tab.collab")} data-collab-sidebar-list="icons" className="flex flex-col items-center gap-1.5 py-1">
         {pending > 0 && (
           <button
             type="button"
             data-collab-requests-trigger=""
             onClick={() => openCollabDialog({ kind: "requests" })}
-            aria-label={`有 ${pending} 条待处理的申请或邀请`}
-            title={`有 ${pending} 条待处理的申请或邀请`}
+            aria-label={dtCollabChat("sidebar.pendingAria", { count: pending })}
+            title={dtCollabChat("sidebar.pendingAria", { count: pending })}
             className={cn(
               "relative flex size-10 items-center justify-center rounded-full bg-danger/15 text-danger ring-1 ring-inset ring-danger/25",
               FOCUS_RING,
@@ -307,8 +310,7 @@ export function CollabSidebarList({
   }
 
   return (
-    <nav aria-label="好友与团队" data-collab-sidebar-list="full" className="flex flex-col gap-3.5 pb-3 pt-1">
-      {/* Compact pending-requests banner shown ONLY when there are incoming requests/invitations */}
+    <nav aria-label={dtCollabChat("sidebar.tab.collab")} data-collab-sidebar-list="full" className="flex flex-col gap-3.5 pb-3 pt-1">
       {!needle && pending > 0 && (
         <button
           type="button"
@@ -320,9 +322,9 @@ export function CollabSidebarList({
           )}
         >
           <Bell size={14} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">有 {pending} 条好友申请或团队邀请</span>
+          <span className="min-w-0 flex-1 truncate">{dtCollabChat("sidebar.pendingBanner", { count: pending })}</span>
           <span className="shrink-0 rounded-full bg-danger px-1.5 text-[11px] font-semibold leading-4 tabular-nums text-white">
-            处理
+            {dtCollabChat("sidebar.handle")}
           </span>
         </button>
       )}
@@ -330,37 +332,36 @@ export function CollabSidebarList({
       {!loaded && (
         <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-ink-secondary">
           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-          <span>正在同步好友与团队…</span>
+          <span>{dtCollabChat("sidebar.syncing")}</span>
         </div>
       )}
 
       {loaded && !overview && (
         <div className="mx-1 flex flex-col gap-2 rounded-xl bg-raised/55 p-3 text-[12px] text-ink-secondary ring-1 ring-inset ring-ink/[0.07]">
-          <span>暂时无法连接协作服务</span>
+          <span>{dtCollabChat("sidebar.unavailable")}</span>
           <button
             type="button"
             disabled={refreshing}
             onClick={() => void refreshCollabOverview()}
             className={cn("inline-flex items-center gap-1.5 self-start rounded-lg bg-ink/[0.08] px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-ink/[0.12]", FOCUS_RING)}
           >
-            <RefreshCw size={11} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />重试
+            <RefreshCw size={11} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />{dtCollabChat("sidebar.retry")}
           </button>
         </div>
       )}
 
       {overview && (
         <>
-          {/* Teams section (top) */}
           <div className="flex flex-col gap-1" data-collab-section="teams">
             <div className="flex items-center justify-between px-2.5 py-0.5">
               <span className="text-[11px] font-semibold tracking-wide text-ink-tertiary">
-                团队 · {overview.teams.length}
+                {dtCollabChat("sidebar.teamsHeading", { count: overview.teams.length })}
               </span>
               <button
                 type="button"
                 data-collab-add-team=""
-                aria-label="新建团队"
-                title="新建团队"
+                aria-label={dtCollabChat("sidebar.newTeam")}
+                title={dtCollabChat("sidebar.newTeam")}
                 onClick={() => openCollabDialog({ kind: "add-team" })}
                 className={cn("flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink", FOCUS_RING)}
               >
@@ -376,16 +377,18 @@ export function CollabSidebarList({
                   const rawSnippet = chatSnippet(summary, true, myUserId, myLabel);
                   const snippet = rawSnippet
                     ? (channelName ? `#${channelName} · ${rawSnippet}` : rawSnippet)
-                    : `${memberCount > 0 ? `${memberCount} 人 · ` : ""}${TEAM_ROLES[team.role]}`;
+                    : memberCount > 0
+                      ? dtCollabChat("sidebar.teamMemberRole", { count: memberCount, role: teamRoleLabel(team.role) })
+                      : teamRoleLabel(team.role);
                   const timeText = formatChatTime(summary?.last_created_at);
                   const unread = teamTotalUnreadCount(overview, team.id);
                   const counts = teamTaskCountsFor(overview, team.id);
                   const reviewCount = counts?.review_by_me ?? 0;
                   const mineCount = counts?.assigned_to_me ?? 0;
                   const taskPill = reviewCount > 0
-                    ? `${reviewCount} 待验收`
+                    ? dtCollabChat("sidebar.reviewCount", { count: reviewCount })
                     : mineCount > 0
-                      ? `${mineCount} 待办`
+                      ? dtCollabChat("sidebar.todoCount", { count: mineCount })
                       : "";
                   return (
                     <li key={team.id}>
@@ -439,22 +442,21 @@ export function CollabSidebarList({
               </ul>
             ) : (
               <p className="px-2.5 py-2 text-[12px] text-ink-tertiary">
-                {needle ? "没有匹配的团队" : "还没有团队，点右上角 + 创建"}
+                {needle ? dtCollabChat("sidebar.noMatchingTeams") : dtCollabChat("sidebar.noTeamsYet")}
               </p>
             )}
           </div>
 
-          {/* Friend Groups section */}
           <div className="flex flex-col gap-1" data-collab-section="groups">
             <div className="flex items-center justify-between px-2.5 py-0.5">
               <span className="text-[11px] font-semibold tracking-wide text-ink-tertiary">
-                群聊 · {(overview.groups ?? []).length}
+                {dtCollabChat("sidebar.groupsHeading", { count: (overview.groups ?? []).length })}
               </span>
               <button
                 type="button"
                 data-collab-create-group=""
-                aria-label="发起好友群聊"
-                title="发起好友群聊"
+                aria-label={dtCollabChat("sidebar.newGroup")}
+                title={dtCollabChat("sidebar.newGroup")}
                 onClick={() => openCollabDialog({ kind: "create-group" })}
                 className={cn("flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink", FOCUS_RING)}
               >
@@ -467,7 +469,7 @@ export function CollabSidebarList({
                   const active = isCollabView && selectionEquals(selection, { kind: "group", groupId: group.id });
                   const summary = findChatSummary(overview, "group", group.id);
                   const snippet = chatSnippet(summary, true, myUserId, myLabel)
-                    || `${group.members.length} 位成员`;
+                    || dtCollabChat("common.memberCount", { count: group.members.length });
                   const timeText = formatChatTime(summary?.last_created_at);
                   const unread = summary?.unread_count ?? 0;
                   return (
@@ -507,22 +509,21 @@ export function CollabSidebarList({
               </ul>
             ) : (
               <p className="px-2.5 py-2 text-[12px] text-ink-tertiary">
-                {needle ? "没有匹配的群聊" : "还没有好友群聊，点右上角 + 发起"}
+                {needle ? dtCollabChat("sidebar.noMatchingGroups") : dtCollabChat("sidebar.noGroupsYet")}
               </p>
             )}
           </div>
 
-          {/* Friends section (below teams & groups) */}
           <div className="flex flex-col gap-1" data-collab-section="friends">
             <div className="flex items-center justify-between px-2.5 py-0.5">
               <span className="text-[11px] font-semibold tracking-wide text-ink-tertiary">
-                好友 · {overview.friends.friends.length}
+                {dtCollabChat("sidebar.friendsHeading", { count: overview.friends.friends.length })}
               </span>
               <button
                 type="button"
                 data-collab-add-friend=""
-                aria-label="添加好友"
-                title="添加好友"
+                aria-label={dtCollabChat("sidebar.addFriend")}
+                title={dtCollabChat("sidebar.addFriend")}
                 onClick={() => openCollabDialog({ kind: "add-friend" })}
                 className={cn("flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink", FOCUS_RING)}
               >
@@ -536,7 +537,8 @@ export function CollabSidebarList({
                   const name = displayPersonName(friend);
                   const hasOnline = friendHasOnlineFolder(overview, friend.user_id);
                   const summary = findChatSummary(overview, "friend", String(friend.user_id));
-                  const snippet = chatSnippet(summary, false, myUserId, myLabel) || (hasOnline ? "共享文件夹在线" : "点击开始聊天");
+                  const snippet = chatSnippet(summary, false, myUserId, myLabel)
+                    || (hasOnline ? dtCollabChat("sidebar.sharedFolderOnline") : dtCollabChat("sidebar.clickToChat"));
                   const timeText = formatChatTime(summary?.last_created_at);
                   const unread = summary?.unread_count ?? 0;
                   return (
@@ -583,7 +585,7 @@ export function CollabSidebarList({
               </ul>
             ) : (
               <p className="px-2.5 py-2 text-[12px] text-ink-tertiary">
-                {needle ? "没有匹配的好友" : "还没有好友，点右上角 + 添加"}
+                {needle ? dtCollabChat("sidebar.noMatchingFriends") : dtCollabChat("sidebar.noFriendsYet")}
               </p>
             )}
           </div>

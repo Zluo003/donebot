@@ -12,6 +12,7 @@ import { COLLAB_BUTTON, COLLAB_CARD } from "./collab-types";
 import { CollabChatView } from "./CollabChatView";
 import { CollabRightPanel } from "./CollabRightPanel";
 import { CollabTeamWorkspace } from "./CollabTeamWorkspace";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 export function CollabWorkspacePage() {
   const { dragProps } = useCaptionChrome();
@@ -51,7 +52,7 @@ export function CollabWorkspacePage() {
       <main data-collab-workspace="" className="flex min-w-0 flex-1 flex-col items-center justify-center bg-app p-6 text-ink">
         <div className="flex items-center gap-2.5 text-[14px] text-ink-secondary">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          <span role="status">正在加载好友与团队…</span>
+          <span role="status">{dtCollabChat("workspace.loading")}</span>
         </div>
       </main>
     );
@@ -63,9 +64,9 @@ export function CollabWorkspacePage() {
         <header {...dragProps} className="h-[50px] shrink-0" />
         <div className="flex flex-1 items-center justify-center p-6">
           <div className={cn(COLLAB_CARD, "flex w-full max-w-md flex-col gap-3 p-6")}>
-            <div className="text-[15px] font-semibold text-ink">协作服务暂未就绪</div>
+            <div className="text-[15px] font-semibold text-ink">{dtCollabChat("workspace.notReadyTitle")}</div>
             <p className="text-[13px] leading-relaxed text-ink-secondary">
-              请确认已登录 DoneBot 账号，且网关已升级至最新版本后重试。
+              {dtCollabChat("workspace.notReadyBody")}
             </p>
             {error && (
               <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger/10 px-3.5 py-2.5 text-[12px] text-danger">
@@ -75,7 +76,7 @@ export function CollabWorkspacePage() {
             )}
             <div>
               <button type="button" onClick={() => void reload()} disabled={refreshing} className={`${COLLAB_BUTTON} text-[13px]`}>
-                <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />重新连接
+                <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />{dtCollabChat("workspace.reconnect")}
               </button>
             </div>
           </div>
@@ -94,9 +95,9 @@ export function CollabWorkspacePage() {
               <Users size={24} aria-hidden="true" />
             </span>
             <div>
-              <h1 className="text-[17px] font-semibold text-ink">开始与好友或团队协作</h1>
+              <h1 className="text-[17px] font-semibold text-ink">{dtCollabChat("workspace.emptyTitle")}</h1>
               <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-                创建团队、发起好友群聊或添加好友后，可直接发消息、互传最大 100 MB 文件，并添加授权本机 Bot 在群内 @ 调用。
+                {dtCollabChat("workspace.emptyBody")}
               </p>
             </div>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
@@ -105,21 +106,21 @@ export function CollabWorkspacePage() {
                 onClick={() => openCollabDialog({ kind: "add-team" })}
                 className={`${COLLAB_BUTTON} ui-button-primary h-9 px-4 text-[13px]`}
               >
-                <Users size={14} aria-hidden="true" />新建团队
+                <Users size={14} aria-hidden="true" />{dtCollabChat("sidebar.newTeam")}
               </button>
               <button
                 type="button"
                 onClick={() => openCollabDialog({ kind: "create-group" })}
                 className={`${COLLAB_BUTTON} h-9 px-4 text-[13px]`}
               >
-                <MessageSquarePlus size={14} aria-hidden="true" />发起群聊
+                <MessageSquarePlus size={14} aria-hidden="true" />{dtCollabChat("workspace.startGroup")}
               </button>
               <button
                 type="button"
                 onClick={() => openCollabDialog({ kind: "add-friend" })}
                 className={`${COLLAB_BUTTON} h-9 px-4 text-[13px]`}
               >
-                <UserPlus size={14} aria-hidden="true" />添加好友
+                <UserPlus size={14} aria-hidden="true" />{dtCollabChat("sidebar.addFriend")}
               </button>
             </div>
           </div>

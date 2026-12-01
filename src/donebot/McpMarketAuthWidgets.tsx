@@ -12,6 +12,7 @@ import {
 import type { QianchuanAdvertiserSummary } from "../../shared/donebot-mcp-market";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
+import { dtMcpMarketWidgets } from "./i18n/mcp-market-widgets";
 import { mcpMarketApi } from "./mcp-market-api";
 import {
   BlenderAddonSetupWidget,
@@ -67,7 +68,7 @@ function MijiaQrAuthWidget({
       setStatus("waiting");
     } catch (cause) {
       setStatus("error");
-      setErrorMsg(cause instanceof Error ? cause.message : "生成米家二维码失败，请检查网络后重试。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("mijia.startError"));
     } finally {
       setStarting(false);
     }
@@ -88,11 +89,11 @@ function MijiaQrAuthWidget({
         } else if (res.status === "expired") {
           stopPolling();
           setStatus("expired");
-          setErrorMsg(res.error || "二维码已过期，请点击重新生成。");
+          setErrorMsg(res.error || dtMcpMarketWidgets("mijia.expiredError"));
         } else if (res.status === "error") {
           stopPolling();
           setStatus("error");
-          setErrorMsg(res.error || "米家扫码授权失败，请重新生成二维码重试。");
+          setErrorMsg(res.error || dtMcpMarketWidgets("mijia.authError"));
         }
       } catch {
         // Keep polling on transient local network hiccup
@@ -111,15 +112,15 @@ function MijiaQrAuthWidget({
 
   return (
     <section
-      aria-label="米家 App 扫码授权"
+      aria-label={dtMcpMarketWidgets("mijia.sectionAria")}
       className="space-y-3 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       <div className="flex items-start gap-2.5 rounded-lg border border-success/25 bg-success/8 px-3 py-2 text-[12px] leading-relaxed text-ink">
         <ShieldCheck size={15} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
         <div>
-          <span className="font-medium text-ink">物理安全红线已内置：</span>
+          <span className="font-medium text-ink">{dtMcpMarketWidgets("mijia.safetyTitle")}</span>
           <span className="text-ink-secondary">
-            底层代码硬编码禁止对智能门锁执行任何写入或开锁操作（仅允许只读查询门锁状态与电量）；灯光、空调、窗帘、摄像头与常规场景可正常控制。
+            {dtMcpMarketWidgets("mijia.safetyBody")}
           </span>
         </div>
       </div>
@@ -128,10 +129,10 @@ function MijiaQrAuthWidget({
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
             <QrCode size={14} className="text-accent-text" aria-hidden="true" />
-            米家 App 扫码登录授权
+            {dtMcpMarketWidgets("mijia.title")}
           </div>
           <p className="text-[11px] text-ink-secondary">
-            扫码凭据由本机 / 专属云直连小米官方换取并加密入库，自动静默续期。
+            {dtMcpMarketWidgets("mijia.subtitle")}
           </p>
         </div>
         <button
@@ -148,14 +149,14 @@ function MijiaQrAuthWidget({
             <QrCode size={13} aria-hidden="true" />
           )}
           {starting
-            ? "正在生成…"
+            ? dtMcpMarketWidgets("mijia.btnStarting")
             : alreadyReady
-              ? "重新扫码授权"
+              ? dtMcpMarketWidgets("mijia.btnRescan")
               : status === "waiting"
-                ? "刷新二维码"
+                ? dtMcpMarketWidgets("mijia.btnRefreshQr")
                 : hasSavedAuth
-                  ? "重新扫码更新授权"
-                  : "生成米家登录二维码"}
+                  ? dtMcpMarketWidgets("mijia.btnRenew")
+                  : dtMcpMarketWidgets("mijia.btnGenerate")}
         </button>
       </div>
 
@@ -165,18 +166,18 @@ function MijiaQrAuthWidget({
             <div className="rounded-xl border border-hairline bg-white p-2.5 shadow-sm">
               <img
                 src={qrDataUrl}
-                alt="米家 App 登录二维码"
+                alt={dtMcpMarketWidgets("mijia.qrAlt")}
                 className="size-44 object-contain"
               />
             </div>
           ) : (
             <div className="rounded-xl border border-hairline bg-card px-4 py-3 text-[12px] text-ink-secondary">
-              暂未加载出二维码图片，可点击下方按钮在浏览器中查看。
+              {dtMcpMarketWidgets("mijia.qrUnavailable")}
             </div>
           )}
           <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
             <Loader2 size={13} className="animate-spin text-accent" aria-hidden="true" />
-            请打开手机「米家 App → 右上角 + → 扫一扫」确认登录…
+            {dtMcpMarketWidgets("mijia.scanPrompt")}
           </div>
           {loginUrl && (
             <button
@@ -184,7 +185,7 @@ function MijiaQrAuthWidget({
               onClick={() => void openExternalLink(loginUrl)}
               className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline"
             >
-              在浏览器中打开小米登录页
+              {dtMcpMarketWidgets("mijia.openXiaomiLogin")}
               <ExternalLink size={11} aria-hidden="true" />
             </button>
           )}
@@ -195,7 +196,9 @@ function MijiaQrAuthWidget({
         <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-[12px] text-success">
           <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
           <span>
-            米家扫码授权成功{userIdMasked ? `（小米账号 ${userIdMasked}）` : ""}，点击下方「下一步：连通测试」将加密存入保险箱并拉取设备列表。
+            {userIdMasked
+              ? dtMcpMarketWidgets("mijia.readyWithAccount", { account: userIdMasked })
+              : dtMcpMarketWidgets("mijia.ready")}
           </span>
         </div>
       )}
@@ -242,7 +245,7 @@ function QianchuanOAuthWidget({
   const handleOpenOAuth = () => {
     const cleanAppId = appId.trim();
     if (!cleanAppId) {
-      setErrorMsg("请先在下方填写巨量开放平台 App ID，再打开官方授权页。");
+      setErrorMsg(dtMcpMarketWidgets("qianchuan.needAppIdForOAuth"));
       return;
     }
     setErrorMsg("");
@@ -258,15 +261,15 @@ function QianchuanOAuthWidget({
     const cleanSecret = appSecret.trim();
     const cleanInput = authCodeOrUrl.trim();
     if (!cleanAppId) {
-      setErrorMsg("请先在下方填写 App ID。");
+      setErrorMsg(dtMcpMarketWidgets("qianchuan.needAppId"));
       return;
     }
     if (!cleanSecret && !(hasSavedSecret && serverName)) {
-      setErrorMsg("请先在下方填写 App Secret。");
+      setErrorMsg(dtMcpMarketWidgets("qianchuan.needAppSecret"));
       return;
     }
     if (!cleanInput) {
-      setErrorMsg("请先粘贴巨量千川授权跳转后的完整回调链接或 auth_code。");
+      setErrorMsg(dtMcpMarketWidgets("qianchuan.needAuthCode"));
       return;
     }
     setExchanging(true);
@@ -283,13 +286,15 @@ function QianchuanOAuthWidget({
       setAdvertisers(res.advertisers ?? []);
       setAuthCodeOrUrl("");
       setSuccessNote(
-        `已换取 OAuth 令牌（access_token 自动续签，滚动 refresh_token 有效期约 ${res.refreshTokenExpiresInDays} 天）。`,
+        typeof res.refreshTokenExpiresInDays === "number"
+          ? dtMcpMarketWidgets("qianchuan.exchangeSuccess", { days: res.refreshTokenExpiresInDays })
+          : dtMcpMarketWidgets("qianchuan.exchangeSuccessNoDays"),
       );
       if (res.advertisers.length === 1 && !selectedAdvertiserId.trim()) {
         onSelectAdvertiser(res.advertisers[0]!.advertiser_id);
       }
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "换取千川 Token 失败，请检查参数后重试。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("qianchuan.exchangeError"));
     } finally {
       setExchanging(false);
     }
@@ -299,17 +304,17 @@ function QianchuanOAuthWidget({
 
   return (
     <section
-      aria-label="巨量千川 OAuth 一键换票助手"
+      aria-label={dtMcpMarketWidgets("qianchuan.title")}
       className="space-y-3 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
             <KeyRound size={14} className="text-accent-text" aria-hidden="true" />
-            巨量千川 OAuth 一键换票助手
+            {dtMcpMarketWidgets("qianchuan.title")}
           </div>
           <p className="text-[11px] text-ink-secondary">
-            先填下方 App ID 与 App Secret → 打开官方授权页 → 粘贴跳转链接一键换取滚动 Token。
+            {dtMcpMarketWidgets("qianchuan.subtitle")}
           </p>
         </div>
         <button
@@ -317,7 +322,7 @@ function QianchuanOAuthWidget({
           onClick={handleOpenOAuth}
           className="inline-flex items-center gap-1 rounded-lg bg-accent/12 px-2.5 py-1.5 text-[12px] font-medium text-accent-text hover:bg-accent/20"
         >
-          打开千川官方授权页
+          {dtMcpMarketWidgets("qianchuan.openOAuthPage")}
           <ExternalLink size={12} aria-hidden="true" />
         </button>
       </div>
@@ -328,7 +333,7 @@ function QianchuanOAuthWidget({
             type="text"
             value={authCodeOrUrl}
             onChange={(e) => setAuthCodeOrUrl(e.target.value)}
-            placeholder="粘贴授权后浏览器跳转的完整链接（含 auth_code=...）或直接粘贴 auth_code"
+            placeholder={dtMcpMarketWidgets("qianchuan.authCodePlaceholder")}
             autoComplete="off"
             spellCheck={false}
             className="mcp-field-input min-w-0 flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[12px] text-ink placeholder:text-ink-tertiary"
@@ -340,13 +345,13 @@ function QianchuanOAuthWidget({
             className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             {exchanging && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-            {exchanging ? "正在换取…" : "一键换取 Token"}
+            {dtMcpMarketWidgets(exchanging ? "qianchuan.exchanging" : "qianchuan.exchangeCta")}
           </button>
         </div>
 
         <details className="text-[11px] text-ink-secondary">
           <summary className="cursor-pointer select-none hover:text-ink">
-            自定义回调地址 Redirect URI（需与巨量开放平台应用配置一致）
+            {dtMcpMarketWidgets("qianchuan.redirectUriSummary")}
           </summary>
           <input
             type="url"
@@ -362,12 +367,12 @@ function QianchuanOAuthWidget({
         <div className="space-y-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-[12px] text-success">
           <div className="flex items-start gap-2">
             <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{successNote || "已换取临时 OAuth 凭据，点击下一步将加密存入保险箱并校验连通。"}</span>
+            <span>{successNote || dtMcpMarketWidgets("qianchuan.readyFallback")}</span>
           </div>
           {advertisers.length > 0 && (
             <div className="space-y-1.5 pt-1 text-ink">
               <div className="text-[11px] font-medium text-ink-secondary">
-                点选设为默认千川广告主（已授权 {advertisers.length} 个）：
+                {dtMcpMarketWidgets("qianchuan.advertiserPicker", { count: advertisers.length })}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {advertisers.map((adv) => {

@@ -18,6 +18,7 @@ import type {
   McpOAuthProviderSlug,
 } from "../../shared/donebot-mcp-market";
 import { openExternalLink } from "@/lib/app-links";
+import { dtMcpMarketWidgets } from "./i18n/mcp-market-widgets";
 import { mcpMarketApi } from "./mcp-market-api";
 
 const EPHEMERAL_PREFIX = "dmcp_tok_";
@@ -76,7 +77,9 @@ export function McpOAuthPkceWidget({
       void openExternalLink(started.authUrl);
     } catch (cause) {
       setStatus("error");
-      setErrorMsg(cause instanceof Error ? cause.message : `启动 ${label} OAuth 授权失败，请稍后重试。`);
+      setErrorMsg(
+        cause instanceof Error ? cause.message : dtMcpMarketWidgets("oauth.startError", { label }),
+      );
     } finally {
       setStarting(false);
     }
@@ -93,19 +96,19 @@ export function McpOAuthPkceWidget({
           stopPolling();
           setStatus("confirmed");
           setNote(
-            res.hasRefreshToken
-              ? `${label} OAuth 2.1 授权成功，已启用加密滚动 refresh_token 自动续签。`
-              : `${label} OAuth 2.1 授权成功。`,
+            dtMcpMarketWidgets(res.hasRefreshToken ? "oauth.confirmedWithRefresh" : "oauth.confirmed", {
+              label,
+            }),
           );
           onAuthorized(res.tokenRef);
         } else if (res.status === "expired") {
           stopPolling();
           setStatus("expired");
-          setErrorMsg(res.error || "授权会话已过期，请重新发起一键浏览器授权。");
+          setErrorMsg(res.error || dtMcpMarketWidgets("oauth.expiredError"));
         } else if (res.status === "error") {
           stopPolling();
           setStatus("error");
-          setErrorMsg(res.error || `${label} 授权未完成，请重试。`);
+          setErrorMsg(res.error || dtMcpMarketWidgets("oauth.failedError", { label }));
         }
       } catch {
         // Ignore transient local polling errors
@@ -118,11 +121,11 @@ export function McpOAuthPkceWidget({
   const handleManualExchange = async () => {
     const clean = manualUrl.trim();
     if (!sessionId) {
-      setErrorMsg(`请先点击「一键浏览器授权 ${label}」启动授权会话。`);
+      setErrorMsg(dtMcpMarketWidgets("oauth.needSession", { label }));
       return;
     }
     if (!clean) {
-      setErrorMsg("请先粘贴浏览器跳转后的完整回调 URL 或授权码 code。");
+      setErrorMsg(dtMcpMarketWidgets("oauth.needCallback"));
       return;
     }
     setExchanging(true);
@@ -136,13 +139,13 @@ export function McpOAuthPkceWidget({
       setStatus("confirmed");
       setManualUrl("");
       setNote(
-        res.hasRefreshToken
-          ? `${label} 手动换票成功，已启用加密滚动 refresh_token 自动续签。`
-          : `${label} 手动换票成功。`,
+        dtMcpMarketWidgets(res.hasRefreshToken ? "oauth.manualSuccessWithRefresh" : "oauth.manualSuccess", {
+          label,
+        }),
       );
       onAuthorized(res.tokenRef);
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "手动换取 OAuth 令牌失败，请检查链接是否完整。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("oauth.manualError"));
     } finally {
       setExchanging(false);
     }
@@ -152,17 +155,17 @@ export function McpOAuthPkceWidget({
 
   return (
     <section
-      aria-label={`${label} OAuth 2.1 一键浏览器授权`}
+      aria-label={dtMcpMarketWidgets("oauth.sectionAria", { label })}
       className="space-y-3 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
             <KeyRound size={14} className="text-accent-text" aria-hidden="true" />
-            {label} 官方 OAuth 2.1 一键浏览器授权
+            {dtMcpMarketWidgets("oauth.title", { label })}
           </div>
           <p className="text-[11px] text-ink-secondary">
-            支持标准 PKCE 动态注册与加密 refresh_token 自动续签，凭据由本机 / 专属云安全保管。
+            {dtMcpMarketWidgets("oauth.subtitle")}
           </p>
         </div>
         <button
@@ -179,12 +182,12 @@ export function McpOAuthPkceWidget({
             <ExternalLink size={13} aria-hidden="true" />
           )}
           {starting
-            ? "正在准备授权页…"
+            ? dtMcpMarketWidgets("oauth.btnPreparing")
             : ready
-              ? `重新授权 ${label}`
+              ? dtMcpMarketWidgets("oauth.btnReauthorize", { label })
               : hasSavedAuth
-                ? `重新浏览器授权 ${label}`
-                : `一键浏览器授权 ${label}`}
+                ? dtMcpMarketWidgets("oauth.btnReauthorizeBrowser", { label })
+                : dtMcpMarketWidgets("oauth.btnStart", { label })}
         </button>
       </div>
 
@@ -192,7 +195,7 @@ export function McpOAuthPkceWidget({
         <div className="space-y-2.5 rounded-xl border border-hairline/80 bg-inset/70 p-3 text-[12px]">
           <div className="flex items-center gap-2 font-medium text-ink">
             <Loader2 size={14} className="animate-spin text-accent" aria-hidden="true" />
-            <span>正在等待浏览器完成 {label} 登录并点击同意授权…</span>
+            <span>{dtMcpMarketWidgets("oauth.waiting", { label })}</span>
           </div>
           {authUrl && (
             <button
@@ -200,20 +203,20 @@ export function McpOAuthPkceWidget({
               onClick={() => void openExternalLink(authUrl)}
               className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline"
             >
-              未自动弹出？重新在浏览器打开 {label} 授权页
+              {dtMcpMarketWidgets("oauth.reopenLink", { label })}
               <ExternalLink size={11} aria-hidden="true" />
             </button>
           )}
           <details className="rounded-lg border border-hairline/70 bg-card/70 px-2.5 py-2">
             <summary className="cursor-pointer text-[11px] font-medium text-ink-secondary">
-              远端云空间无法自动回跳本机？展开粘贴回调链接手动完成
+              {dtMcpMarketWidgets("oauth.manualSummary")}
             </summary>
             <div className="mt-2 flex flex-col gap-1.5 sm:flex-row">
               <input
                 type="text"
                 value={manualUrl}
                 onChange={(e) => setManualUrl(e.target.value)}
-                placeholder="粘贴浏览器地址栏跳转后的 http://127.0.0.1:.../oauth/callback?code=... 完整链接"
+                placeholder={dtMcpMarketWidgets("oauth.manualPlaceholder")}
                 className="mcp-field-input min-w-0 flex-1 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[12px] text-ink placeholder:text-ink-tertiary"
               />
               <button
@@ -223,7 +226,7 @@ export function McpOAuthPkceWidget({
                 className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-50"
               >
                 {exchanging && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
-                手动换票
+                {dtMcpMarketWidgets("oauth.manualCta")}
               </button>
             </div>
           </details>
@@ -234,7 +237,7 @@ export function McpOAuthPkceWidget({
         <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-[12px] text-success">
           <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
           <span>
-            {note || `${label} OAuth 2.1 授权凭据已自动填入，点击下方「下一步：连通测试」即可加载官方画布工具。`}
+            {note || dtMcpMarketWidgets("oauth.readyFallback", { label })}
           </span>
         </div>
       )}
@@ -288,7 +291,7 @@ export function DreaminaCliSetupWidget({
       });
       setInfo(res);
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "探测本机即梦 CLI 失败。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("dreamina.detectError"));
     } finally {
       setDetecting(false);
     }
@@ -319,7 +322,7 @@ export function DreaminaCliSetupWidget({
       if (res.loginUrl) void openExternalLink(res.loginUrl);
     } catch (cause) {
       setLoginStatus("error");
-      setErrorMsg(cause instanceof Error ? cause.message : "启动即梦官方登录失败。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("dreamina.loginStartError"));
     }
   };
 
@@ -337,7 +340,7 @@ export function DreaminaCliSetupWidget({
         } else if (res.status === "expired" || res.status === "error") {
           stopPolling();
           setLoginStatus("error");
-          setErrorMsg(res.error || "即梦登录未完成，请重试。");
+          setErrorMsg(res.error || dtMcpMarketWidgets("dreamina.loginFailed"));
         }
       } catch {}
     };
@@ -347,13 +350,13 @@ export function DreaminaCliSetupWidget({
 
   return (
     <section
-      aria-label="即梦官方 CLI 环境与登录检测"
+      aria-label={dtMcpMarketWidgets("dreamina.sectionAria")}
       className="space-y-3 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
           <Terminal size={14} className="text-accent-text" aria-hidden="true" />
-          即梦官方 dreamina-canvas CLI 检测（路线 A）
+          {dtMcpMarketWidgets("dreamina.title")}
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -363,7 +366,7 @@ export function DreaminaCliSetupWidget({
             className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-inset px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
           >
             <RefreshCw size={11} className={detecting ? "animate-spin" : ""} aria-hidden="true" />
-            重新检测
+            {dtMcpMarketWidgets("common.redetect")}
           </button>
           {info?.available && (
             <button
@@ -373,7 +376,7 @@ export function DreaminaCliSetupWidget({
               className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
             >
               {loginStatus === "starting" ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <ExternalLink size={11} aria-hidden="true" />}
-              {info.loggedIn ? "重新登录 / 切换账号" : "启动即梦官方登录"}
+              {dtMcpMarketWidgets(info.loggedIn ? "dreamina.btnRelogin" : "dreamina.btnLogin")}
             </button>
           )}
         </div>
@@ -398,16 +401,16 @@ export function DreaminaCliSetupWidget({
         <div className="space-y-1.5 rounded-lg border border-hairline/80 bg-inset/70 px-3 py-2.5 text-[12px]">
           <div className="flex items-center gap-2 font-medium text-ink">
             <Loader2 size={13} className="animate-spin text-accent" aria-hidden="true" />
-            正在等待浏览器完成即梦官方登录确认…
+            {dtMcpMarketWidgets("dreamina.waitingLogin")}
           </div>
-          {userCode && <div className="font-mono text-[11px] text-ink-secondary">设备确认码：{userCode}</div>}
+          {userCode && <div className="font-mono text-[11px] text-ink-secondary">{dtMcpMarketWidgets("dreamina.deviceCode", { code: userCode })}</div>}
           {loginUrl && (
             <button
               type="button"
               onClick={() => void openExternalLink(loginUrl)}
               className="inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline"
             >
-              重新打开即梦登录链接
+              {dtMcpMarketWidgets("dreamina.reopenLogin")}
               <ExternalLink size={11} aria-hidden="true" />
             </button>
           )}
@@ -447,7 +450,7 @@ export function BlenderAddonSetupWidget({
       });
       setInfo(res);
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "探测本机 Blender 环境失败。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("blender.detectError"));
     } finally {
       setDetecting(false);
     }
@@ -463,7 +466,7 @@ export function BlenderAddonSetupWidget({
       setInstallRes(res);
       await runDetect();
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "安装 Blender 插件失败。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("blender.installError"));
     } finally {
       setInstalling(false);
     }
@@ -471,13 +474,13 @@ export function BlenderAddonSetupWidget({
 
   return (
     <section
-      aria-label="Blender 插件与端口检测"
+      aria-label={dtMcpMarketWidgets("blender.sectionAria")}
       className="space-y-3 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
           <Box size={14} className="text-accent-text" aria-hidden="true" />
-          本机 Blender 插件与端口检测
+          {dtMcpMarketWidgets("blender.title")}
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -487,7 +490,7 @@ export function BlenderAddonSetupWidget({
             className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-inset px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
           >
             <RefreshCw size={11} className={detecting ? "animate-spin" : ""} aria-hidden="true" />
-            重新检测
+            {dtMcpMarketWidgets("common.redetect")}
           </button>
           <button
             type="button"
@@ -496,7 +499,7 @@ export function BlenderAddonSetupWidget({
             className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             {installing ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Download size={11} aria-hidden="true" />}
-            一键安装 DoneBot 插件
+            {dtMcpMarketWidgets("blender.installCta")}
           </button>
         </div>
       </div>
@@ -518,7 +521,7 @@ export function BlenderAddonSetupWidget({
         <div className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-[12px] text-success">
           <div className="flex items-center gap-1.5 font-medium">
             <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
-            <span>{installRes.addonFilename} 已就绪</span>
+            <span>{dtMcpMarketWidgets("blender.addonReady", { filename: installRes.addonFilename })}</span>
           </div>
           <p className="mt-1 text-[11px] text-ink-secondary">{installRes.note}</p>
         </div>
@@ -553,7 +556,7 @@ export function LocalCreativeDetectWidget({
       const parsed = JSON.parse(paramKey) as Record<string, string | undefined>;
       setInfo(await mcpMarketApi.detectLocalCreative(slug, parsed));
     } catch (cause) {
-      setErrorMsg(cause instanceof Error ? cause.message : "检测本机软件环境失败。");
+      setErrorMsg(cause instanceof Error ? cause.message : dtMcpMarketWidgets("creative.detectError"));
     } finally {
       setDetecting(false);
     }
@@ -563,16 +566,20 @@ export function LocalCreativeDetectWidget({
 
   return (
     <section
-      aria-label={slug === "davinci-resolve" ? "达芬奇官方 ResolveMCP 检测" : "剪映草稿目录检测"}
+      aria-label={dtMcpMarketWidgets(slug === "davinci-resolve" ? "creative.davinciAria" : "creative.jianyingAria")}
       className="space-y-2.5 rounded-xl border border-hairline bg-card/80 p-3.5"
     >
       {slug === "davinci-resolve" && (
         <div className="flex items-start gap-2 rounded-lg border border-success/25 bg-success/8 px-3 py-2 text-[12px] leading-relaxed text-ink">
           <ShieldCheck size={15} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
           <div>
-            <span className="font-medium text-ink">高危脚本防护已默认开启：</span>
+            <span className="font-medium text-ink">{dtMcpMarketWidgets("creative.davinciSafetyTitle")}</span>
             <span className="text-ink-secondary">
-              底层默认屏蔽拥有完整系统文件/网络权限的 <code className="font-mono">run_script_unsafe</code>，仅放行官方沙盒 <code className="font-mono">run_script</code> 与全部剪辑/调色/LUT 工具。
+              {dtMcpMarketWidgets("creative.davinciSafetyBefore")}
+              <code className="font-mono">run_script_unsafe</code>
+              {dtMcpMarketWidgets("creative.davinciSafetyMiddle")}
+              <code className="font-mono">run_script</code>
+              {dtMcpMarketWidgets("creative.davinciSafetyAfter")}
             </span>
           </div>
         </div>
@@ -580,7 +587,7 @@ export function LocalCreativeDetectWidget({
 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-medium text-ink">
-          {slug === "davinci-resolve" ? "本机 DaVinci Resolve Studio 21.1+ 检测" : "本机剪映 / CapCut 草稿箱检测"}
+          {dtMcpMarketWidgets(slug === "davinci-resolve" ? "creative.davinciTitle" : "creative.jianyingTitle")}
         </div>
         <button
           type="button"
@@ -589,7 +596,7 @@ export function LocalCreativeDetectWidget({
           className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-inset px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
         >
           <RefreshCw size={11} className={detecting ? "animate-spin" : ""} aria-hidden="true" />
-          重新检测
+          {dtMcpMarketWidgets("common.redetect")}
         </button>
       </div>
 

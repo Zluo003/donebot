@@ -23,6 +23,7 @@ import {
   compressLocalBotAvatarUrl,
   resolveCollabBotBadgeFromChatBot,
 } from "./CollabAvatar";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 export interface ChatBotMemberCandidate {
   user_id: number;
@@ -41,10 +42,10 @@ function grantModeOf(bot: DoneBotCollabChatBot): GrantMode {
 }
 
 function grantSummaryLabel(bot: DoneBotCollabChatBot): string {
-  if (bot.allow_all_members) return "全员可 @调用";
+  if (bot.allow_all_members) return dtCollabChat("chatBots.grant.allSummary");
   const count = bot.allowed_user_ids?.length ?? 0;
-  if (count > 0) return `已授权 ${count} 位成员`;
-  return "仅所有者可用";
+  if (count > 0) return dtCollabChat("chatBots.grant.selectedSummary", { count });
+  return dtCollabChat("chatBots.grant.ownerOnlySummary");
 }
 
 function GrantModePicker({
@@ -64,13 +65,13 @@ function GrantModePicker({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-[12px] font-medium text-ink-secondary">允许谁在群里 @ 调用此 Bot</div>
+      <div className="text-[12px] font-medium text-ink-secondary">{dtCollabChat("chatBots.grant.whoCanCall")}</div>
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-inset/70 p-1 ring-1 ring-inset ring-ink/[0.06]">
         {(
           [
-            { id: "owner_only", label: "仅自己" },
-            { id: "selected", label: "指定成员" },
-            { id: "all", label: "群内全员" },
+            { id: "owner_only", label: dtCollabChat("chatBots.grant.modeOwnerOnly") },
+            { id: "selected", label: dtCollabChat("chatBots.grant.modeSelected") },
+            { id: "all", label: dtCollabChat("chatBots.grant.modeAll") },
           ] as const
         ).map(opt => (
           <button
@@ -91,7 +92,7 @@ function GrantModePicker({
       {mode === "selected" && (
         otherMembers.length === 0 ? (
           <p className="rounded-lg bg-inset/50 px-2.5 py-2 text-[12px] text-ink-tertiary">
-            群里暂时没有其他成员，等成员加入后可随时回来授权。
+            {dtCollabChat("chatBots.grant.noOtherMembers")}
           </p>
         ) : (
           <ul className="flex max-h-40 flex-col gap-0.5 overflow-y-auto rounded-xl bg-inset/50 p-1 ring-1 ring-inset ring-ink/[0.06]">
@@ -213,10 +214,10 @@ export function CollabChatBotsPanel({
         }),
       });
       setAdding(false);
-      setNotice("已将你的本机 Bot 添加到群聊。被授权的成员现在可以 @ 调用它。");
+      setNotice(dtCollabChat("chatBots.notice.added"));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "添加群聊 Bot 失败。"));
+      setError(cleanError(cause, dtCollabChat("chatBots.err.add")));
     } finally {
       setBusyId(null);
     }
@@ -249,10 +250,10 @@ export function CollabChatBotsPanel({
         }),
       });
       setEditingBotId(null);
-      setNotice(`已更新「${bot.bot_name}」的调用授权。`);
+      setNotice(dtCollabChat("chatBots.notice.grantsUpdated", { name: bot.bot_name }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "更新机器人授权失败。"));
+      setError(cleanError(cause, dtCollabChat("chatBots.err.updateGrants")));
     } finally {
       setBusyId(null);
     }
@@ -260,7 +261,7 @@ export function CollabChatBotsPanel({
 
   const removeBot = async (bot: DoneBotCollabChatBot) => {
     if (busyId) return;
-    if (!window.confirm(`将机器人「${bot.bot_name}」移出本群？移出后群内将无法继续 @ 调用它。`)) return;
+    if (!window.confirm(dtCollabChat("chatBots.confirm.remove", { name: bot.bot_name }))) return;
     setBusyId(`remove:${bot.id}`);
     setError("");
     setNotice("");
@@ -269,10 +270,10 @@ export function CollabChatBotsPanel({
         method: "DELETE",
       });
       if (editingBotId === bot.id) setEditingBotId(null);
-      setNotice(`已将「${bot.bot_name}」移出本群。`);
+      setNotice(dtCollabChat("chatBots.notice.removed", { name: bot.bot_name }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "移除群聊 Bot 失败。"));
+      setError(cleanError(cause, dtCollabChat("chatBots.err.remove")));
     } finally {
       setBusyId(null);
     }
@@ -301,21 +302,21 @@ export function CollabChatBotsPanel({
           className={panelActionCls}
         >
           <Plus size={16} aria-hidden="true" />
-          <span>添加我的 Bot 到本群</span>
+          <span>{dtCollabChat("chatBots.addMyBotBtn")}</span>
         </button>
       </div>
 
       {adding && (
-        <Card label="添加本机 Bot 到群聊">
+        <Card label={dtCollabChat("chatBots.addCardLabel")}>
           <div className="flex flex-col gap-3 px-3.5 py-3">
             {availableLocalBots.length === 0 ? (
               <p className="text-[12px] text-ink-tertiary">
-                本机所有可用 Bot 都已加入本群，或本机尚未创建 Bot（外部本地编程 Agent 不可加入好友群聊或团队群聊）。
+                {dtCollabChat("chatBots.noAvailableLocal")}
               </p>
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[12px] font-medium text-ink-secondary">选择要加入本群的 Bot</span>
+                  <span className="text-[12px] font-medium text-ink-secondary">{dtCollabChat("chatBots.pickBotLabel")}</span>
                   <div className="flex flex-col gap-1">
                     {availableLocalBots.map(bot => {
                       const picked = selectedBotId === bot.id;
@@ -347,7 +348,7 @@ export function CollabChatBotsPanel({
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-[13px] font-medium text-ink">{bot.name}</div>
                             <div className="truncate text-[11px] text-ink-tertiary">
-                              {bot.title || `${bot.skill_count} 个技能`}
+                              {bot.title || dtCollabChat("chatBots.skillCount", { count: bot.skill_count })}
                             </div>
                           </div>
                           {picked && <Check size={14} className="shrink-0 text-accent-text" aria-hidden="true" />}
@@ -367,12 +368,12 @@ export function CollabChatBotsPanel({
                 />
 
                 <p className="text-[11px] leading-relaxed text-ink-tertiary">
-                  所有工作仍在你的本机 DoneBot 本地处理，仅被你授权的成员可通过 @ 调用。
+                  {dtCollabChat("chatBots.localExecHint")}
                 </p>
 
                 <div className="flex justify-end gap-2">
                   <button type="button" disabled={busyId !== null} onClick={() => setAdding(false)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>
-                    取消
+                    {dtCollabChat("common.cancel")}
                   </button>
                   <button
                     type="button"
@@ -382,7 +383,7 @@ export function CollabChatBotsPanel({
                     className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3 text-[12px]`}
                   >
                     {busyId === "add" ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
-                    加入本群
+                    {dtCollabChat("chatBots.joinGroupBtn")}
                   </button>
                 </div>
               </>
@@ -391,15 +392,15 @@ export function CollabChatBotsPanel({
         </Card>
       )}
 
-      <Card label={`群内机器人（${chatBots.length}）`}>
+      <Card label={dtCollabChat("chatBots.listCardLabel", { count: chatBots.length })}>
         {chatBots.length === 0 ? (
-          <NoteRow>还没有群内机器人。添加自己的本机 Bot 并授权成员后，可在聊天中输入 @ 调用，所有任务在 Bot 所在本机处理。</NoteRow>
+          <NoteRow>{dtCollabChat("chatBots.emptyNote")}</NoteRow>
         ) : (
           chatBots.map(bot => {
             const isOwner = bot.owner_user_id === myUserId;
             const canRemove = isOwner || canModerate;
             const ownerName = isOwner
-              ? "我"
+              ? dtCollabChat("common.me")
               : displayPersonName({ remark: bot.owner_remark, nickname: bot.owner_nickname, email: bot.owner_email });
             const editing = editingBotId === bot.id;
             const localMatch = isOwner && bot.installation_id === myInstallId
@@ -422,11 +423,11 @@ export function CollabChatBotsPanel({
                             : "bg-ink/[0.05] text-ink-tertiary ring-ink/10",
                         )}
                       >
-                        {bot.can_invoke ? "可 @调用" : "未授权"}
+                        {bot.can_invoke ? dtCollabChat("chatBots.canCallBadge") : dtCollabChat("chatBots.unauthorizedBadge")}
                       </span>
                     </div>
                     <div className="truncate text-[12px] text-ink-tertiary">
-                      {ownerName} 的本机 Bot · {grantSummaryLabel(bot)}
+                      {dtCollabChat("mention.ownerLocalBot", { owner: ownerName })} · {grantSummaryLabel(bot)}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -441,15 +442,15 @@ export function CollabChatBotsPanel({
                           editing && "bg-accent/14 text-accent-text",
                         )}
                       >
-                        <ShieldCheck size={12} aria-hidden="true" />授权
+                        <ShieldCheck size={12} aria-hidden="true" />{dtCollabChat("chatBots.authorizeBtn")}
                       </button>
                     )}
                     {canRemove && (
                       <button
                         type="button"
                         disabled={busyId !== null}
-                        aria-label={`移除机器人 ${bot.bot_name}`}
-                        title="移出本群"
+                        aria-label={dtCollabChat("chatBots.removeBotAria", { name: bot.bot_name })}
+                        title={dtCollabChat("chatBots.removeBotTitle")}
                         onClick={() => void removeBot(bot)}
                         className="flex size-7 items-center justify-center rounded-lg text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                       >
@@ -471,7 +472,7 @@ export function CollabChatBotsPanel({
                     />
                     <div className="flex justify-end gap-1.5">
                       <button type="button" disabled={busyId !== null} onClick={() => setEditingBotId(null)} className={`${COLLAB_BUTTON} h-6 px-2.5 text-[12px]`}>
-                        取消
+                        {dtCollabChat("common.cancel")}
                       </button>
                       <button
                         type="button"
@@ -481,7 +482,7 @@ export function CollabChatBotsPanel({
                         className={`${COLLAB_BUTTON} ui-button-primary h-6 px-2.5 text-[12px]`}
                       >
                         {busyId === `grant:${bot.id}` ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Check size={11} aria-hidden="true" />}
-                        保存授权
+                        {dtCollabChat("chatBots.saveGrantsBtn")}
                       </button>
                     </div>
                   </div>

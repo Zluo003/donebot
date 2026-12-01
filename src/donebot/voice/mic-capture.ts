@@ -4,6 +4,7 @@
  * while Chromium's getUserMedia AEC cancels HTMLAudioElement / Web Audio TTS playback cleanly.
  */
 
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { ASR_CHUNK_MS, ASR_SAMPLE_RATE, PcmChunker, computeRms, downsampleFloat32, float32ToPcm16 } from "./pcm";
 
 export interface MicChunk {
@@ -28,18 +29,18 @@ export function classifyMicCaptureError(error: unknown): MicCaptureError {
   if (name === "NotAllowedError" || name === "PermissionDeniedError") {
     return {
       reason: "microphone-blocked",
-      message: "麦克风权限被拒绝，请在系统设置中允许 DoneBot 访问麦克风。",
+      message: dtVoicePet("voice.mic.blocked"),
     };
   }
   if (name === "NotFoundError" || name === "DevicesNotFoundError") {
     return {
       reason: "microphone-missing",
-      message: "未检测到可用的麦克风设备，请检查录音输入设置。",
+      message: dtVoicePet("voice.mic.missing"),
     };
   }
   return {
     reason: "microphone-failed",
-    message: "麦克风启动失败，请检查录音设备后重试。",
+    message: dtVoicePet("voice.mic.failed"),
   };
 }
 

@@ -9,6 +9,7 @@ import {
 import { Select } from "@/components/Select";
 import { Card, SettingRow } from "@/components/SettingsPrimitives";
 import { api } from "@/state/api";
+import { dtSettings } from "./i18n/settings";
 
 function isValidManualProxyUrl(raw: string): boolean {
   const trimmed = raw.trim();
@@ -79,13 +80,13 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
       setBypassDraft(updated.bypass);
       setFeedback({
         kind: "saved",
-        text: successText ?? "已保存浏览器代理设置，后续网页访问立即生效。",
+        text: successText ?? dtSettings("proxy.saved"),
       });
     } catch (error) {
       if (generation === epoch.current) {
         setFeedback({
           kind: "error",
-          text: error instanceof Error ? error.message : "保存浏览器代理设置失败，请重试。",
+          text: error instanceof Error ? error.message : dtSettings("proxy.saveFailed"),
         });
       }
     } finally {
@@ -97,25 +98,25 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
     setModeDraft(nextMode);
     setFeedback(null);
     if (nextMode === "system") {
-      void commit({ mode: "system", url: urlDraft.trim(), bypass: bypassDraft.trim() }, "已切换为跟随系统代理，开关 VPN 即时生效。");
+      void commit({ mode: "system", url: urlDraft.trim(), bypass: bypassDraft.trim() }, dtSettings("proxy.switchedSystem"));
     } else if (nextMode === "direct") {
-      void commit({ mode: "direct", url: urlDraft.trim(), bypass: bypassDraft.trim() }, "已切换为直连模式（Bot 浏览器不使用代理）。");
+      void commit({ mode: "direct", url: urlDraft.trim(), bypass: bypassDraft.trim() }, dtSettings("proxy.switchedDirect"));
     }
   };
 
   const handleSaveManual = () => {
     const trimmedUrl = urlDraft.trim();
     if (!trimmedUrl) {
-      setFeedback({ kind: "error", text: "请填写代理地址（如 socks5://127.0.0.1:10808 或 http://127.0.0.1:10809）。" });
+      setFeedback({ kind: "error", text: dtSettings("proxy.urlRequired") });
       return;
     }
     if (!isValidManualProxyUrl(trimmedUrl)) {
-      setFeedback({ kind: "error", text: "代理地址格式无效，仅支持 socks5:// 或 http://（例如 socks5://127.0.0.1:10808）。" });
+      setFeedback({ kind: "error", text: dtSettings("proxy.urlInvalid") });
       return;
     }
     void commit(
       { mode: "manual", url: trimmedUrl, bypass: bypassDraft.trim() },
-      `已保存手动代理（${trimmedUrl}），后续网页访问立即生效。`,
+      dtSettings("proxy.savedManual", { url: trimmedUrl }),
     );
   };
 
@@ -124,16 +125,16 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
 
   const defaultSubtitle = modeDraft === "system"
     ? saved.detectedSystemProxy
-      ? `已检测到系统代理：${saved.detectedSystemProxy}。自动适配 v2rayN / Clash / PAC，开关 VPN 即时生效，无需重启浏览器。`
-      : "当前未检测到系统代理。开启 v2rayN / Clash 等系统代理后自动生效，也可切换为「手动指定代理」直填端口。"
+      ? dtSettings("proxy.subtitle.systemDetected", { proxy: saved.detectedSystemProxy })
+      : dtSettings("proxy.subtitle.systemNone")
     : modeDraft === "manual"
-      ? "手动指定 Bot 内置浏览器的上游 VPN/代理端口（如 v2rayN 的 SOCKS5 或 HTTP 端口），无需修改系统全局代理。"
-      : "Bot 内置浏览器直接访问公网，忽略系统代理与环境变量。";
+      ? dtSettings("proxy.subtitle.manual")
+      : dtSettings("proxy.subtitle.direct");
 
   const content = (
     <div className="space-y-3">
       <SettingRow
-        title="Bot 浏览器代理"
+        title={dtSettings("proxy.rowTitle")}
         subtitle={
           feedback ? (
             <span className={feedback.kind === "error" ? "text-danger" : "text-ink-secondary"}>
@@ -146,27 +147,27 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
       >
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Select
-            aria-label="Bot 浏览器代理模式"
+            aria-label={dtSettings("proxy.modeAria")}
             size="sm"
             value={modeDraft}
             disabled={busy}
             onChange={(event) => handleModeChange(event.target.value as DoneBotBrowserProxyMode)}
           >
-            <option value="system">跟随系统代理（推荐）</option>
-            <option value="manual">手动指定代理</option>
-            <option value="direct">直连（不使用代理）</option>
+            <option value="system">{dtSettings("proxy.mode.system")}</option>
+            <option value="manual">{dtSettings("proxy.mode.manual")}</option>
+            <option value="direct">{dtSettings("proxy.mode.direct")}</option>
           </Select>
           {modeDraft === "system" && (
             <button
               type="button"
               disabled={busy || detecting}
               onClick={() => void load(true)}
-              aria-label="重新检测系统代理"
-              title="重新检测系统代理"
+              aria-label={dtSettings("proxy.detectAria")}
+              title={dtSettings("proxy.detectAria")}
               className="ui-button inline-flex shrink-0 items-center gap-1 disabled:opacity-45"
             >
               <RefreshCw size={12.5} className={detecting ? "animate-spin" : ""} aria-hidden="true" />
-              检测
+              {dtSettings("proxy.detect")}
             </button>
           )}
         </div>
@@ -175,10 +176,10 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
       {modeDraft === "manual" && (
         <div className="flex flex-wrap items-end justify-end gap-2 pb-1">
           <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-[12px] text-ink-secondary">
-            <span>代理地址（支持 socks5:// 或 http://）</span>
+            <span>{dtSettings("proxy.urlLabel")}</span>
             <input
               type="text"
-              aria-label="代理地址"
+              aria-label={dtSettings("proxy.urlAria")}
               value={urlDraft}
               disabled={busy}
               placeholder="socks5://127.0.0.1:10808"
@@ -196,10 +197,10 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
             />
           </label>
           <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-[12px] text-ink-secondary">
-            <span>免代理域名（可选，逗号分隔）</span>
+            <span>{dtSettings("proxy.bypassLabel")}</span>
             <input
               type="text"
-              aria-label="免代理域名"
+              aria-label={dtSettings("proxy.bypassAria")}
               value={bypassDraft}
               disabled={busy}
               placeholder="localhost, *.cn"
@@ -222,7 +223,7 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
             onClick={handleSaveManual}
             className="ui-button ui-button-primary shrink-0 disabled:opacity-40"
           >
-            保存
+            {dtSettings("common.save")}
           </button>
         </div>
       )}
@@ -231,7 +232,7 @@ export function BrowserProxySettings({ simple = false }: { simple?: boolean }) {
 
   if (simple) return content;
   return (
-    <Card title="Bot 浏览器网络代理" subtitle="让 Bot 内置浏览器复用本机 v2rayN / Clash 等 VPN 代理端口访问外网，无需重启浏览器。">
+    <Card title={dtSettings("proxy.cardTitle")} subtitle={dtSettings("proxy.cardSubtitle")}>
       {content}
     </Card>
   );

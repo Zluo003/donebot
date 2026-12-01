@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import type {
   McpMarketInstalledInstance,
   McpMarketItemDetailResponse,
@@ -210,6 +211,7 @@ const findButton = (text: string) =>
   );
 
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fixture.getItem.mockReset();
   fixture.install.mockReset();
@@ -231,6 +233,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  setLocale("en");
 });
 
 describe("McpMarketConnectModal", () => {
@@ -1112,5 +1115,208 @@ describe("McpMarketConnectModal", () => {
     await flush();
 
     expect(host.querySelector<HTMLInputElement>('input[name="mcp-bot-scope"][value="all"]')!.checked).toBe(true);
+  });
+
+  it("renders connect wizard steps, validation, and creative/auth widgets in English", async () => {
+    setLocale("en");
+    fixture.install.mockResolvedValueOnce({
+      ok: true,
+      serverName: "miaoshou-erp-en",
+      instance: {
+        serverName: "miaoshou-erp-en",
+        slug: "miaoshou-erp",
+        name: "妙手 ERP",
+        alias: "Main Store",
+        modeId: "default",
+        runtimeType: "managed_bundle",
+        installedVersion: "1.2.0",
+        updateAvailable: false,
+        enabled: false,
+        secretKeys: ["APP_SECRET"],
+        publicFields: { APP_ID: "ms-en" },
+        botScope: "selected",
+        authorizedBotIds: [],
+        health: "healthy",
+        installedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+      probe: { ok: true, code: "ok", title: "Connected", message: "ok", suggestions: [], toolCount: 3, probedAt: Date.now() },
+    });
+    fixture.update.mockResolvedValueOnce({
+      ok: true,
+      instance: {
+        serverName: "miaoshou-erp-en",
+        slug: "miaoshou-erp",
+        name: "妙手 ERP",
+        alias: "Main Store",
+        modeId: "default",
+        runtimeType: "managed_bundle",
+        installedVersion: "1.2.0",
+        updateAvailable: false,
+        enabled: true,
+        secretKeys: ["APP_SECRET"],
+        publicFields: { APP_ID: "ms-en" },
+        botScope: "selected",
+        authorizedBotIds: ["bot-sales"],
+        health: "healthy",
+        installedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    });
+
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "miaoshou-erp",
+          initialDetail: MIAOSHOU_DETAIL,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    expect(host.textContent).toContain("Step 1: Enter service credentials");
+    expect(host.textContent).toContain("Account / store alias");
+    expect(host.textContent).toContain("Next: Test Connection");
+    expect(host.querySelector('button[aria-label="Show App Secret"]')).toBeTruthy();
+
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+    expect(host.textContent).toContain('Please enter "App ID"');
+
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="alias"]')!, "Main Store");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="APP_ID"]')!, "ms-en");
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="APP_SECRET"]')!, "sec-en");
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+
+    expect(host.textContent).toContain("Step 2: Connection test & diagnostics");
+    expect(host.textContent).toContain("3 tools found");
+    await act(async () => findButton("Next: Authorize Bots")!.click());
+    await flush();
+
+    expect(host.textContent).toContain("Step 3: Choose which Bots to authorize");
+    expect(host.textContent).toContain("Multi-store isolation tip: ");
+    expect(host.textContent).toContain("Safety notice for financial & high-risk actions");
+
+    const checkboxes = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    await act(async () => checkboxes[0]!.click());
+    await act(async () => checkboxes[checkboxes.length - 1]!.click());
+    await flush();
+
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step3-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+
+    expect(host.textContent).toContain("is connected and enabled!");
+    expect(host.textContent).toContain("View Connected");
+
+    // Verify auth widget localization (Mi Home)
+    const mijiaDetail: McpMarketItemDetailResponse = {
+      item: {
+        ...MIAOSHOU_DETAIL.item,
+        slug: "mijia-smart-home",
+        name: "Mi Home",
+        supports_multi_instance: false,
+        modes: [{ id: "mijia-qr-cloud", label: "QR", recommended: true, runtime_type: "managed_bundle", fields: [] }],
+      },
+      installedInstances: [],
+    };
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          key: "mijia-en",
+          slug: "mijia-smart-home",
+          initialDetail: mijiaDetail,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+    expect(host.textContent).toContain("Built-in physical safety guardrail: ");
+    expect(host.textContent).toContain("Generate Mi Home QR Code");
+  });
+
+  it("renders connect wizard steps and creative/auth widgets in Traditional Chinese (Taiwan)", async () => {
+    setLocale("zh-tw");
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          slug: "feishu",
+          initialDetail: FEISHU_DETAIL,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+
+    expect(host.textContent).toContain("第 1 步：填寫服務憑證");
+    expect(host.textContent).toContain("填寫憑證");
+    expect(host.textContent).toContain("連線測試");
+    expect(host.textContent).toContain("授權機器人");
+    expect(host.textContent).toContain("選擇連線方式");
+    expect(host.textContent).toContain("下一步：連線測試");
+    expect(host.querySelector('button[aria-label="顯示 App Secret"]')).toBeTruthy();
+
+    await act(async () => {
+      host.querySelector<HTMLFormElement>("#mcp-connect-step1-form")!.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+    await flush();
+    expect(host.textContent).toContain("請填寫「App ID」");
+
+    // Verify creative widget localization (DaVinci Resolve)
+    fixture.detectLocalCreative.mockResolvedValueOnce({
+      slug: "davinci-resolve",
+      platform: "darwin",
+      available: true,
+      summary: "ResolveMCP OK",
+    });
+    const davinciDetail: McpMarketItemDetailResponse = {
+      item: {
+        ...MIAOSHOU_DETAIL.item,
+        slug: "davinci-resolve",
+        name: "DaVinci Resolve",
+        supports_multi_instance: false,
+        modes: [{ id: "official-resolve-mcp", label: "ResolveMCP", recommended: true, runtime_type: "managed_bundle", fields: [] }],
+      },
+      installedInstances: [],
+    };
+    await act(async () =>
+      root.render(
+        createElement(McpMarketConnectModal, {
+          key: "davinci-zhtw",
+          slug: "davinci-resolve",
+          initialDetail: davinciDetail,
+          onClose: vi.fn(),
+          onCompleted: vi.fn(),
+          onGoInstalled: vi.fn(),
+        }),
+      ),
+    );
+    await flush();
+    expect(host.textContent).toContain("高風險指令碼防護已預設開啟：");
+    expect(host.textContent).toContain("本機 DaVinci Resolve Studio 21.1+ 偵測");
+    expect(host.textContent).toContain("重新偵測");
   });
 });

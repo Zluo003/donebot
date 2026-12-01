@@ -18,8 +18,16 @@ import type {
 import { BotAvatar } from "@/components/Avatar";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { ReportAttachmentTile } from "./OpcBossReportCard";
+import {
+  formatOpcAttachmentCount,
+  formatOpcDayHeading,
+  formatOpcFullTime,
+  formatOpcTimeOnly,
+  opcT,
+} from "./i18n/opc";
 
 export type WorkbenchReportsTab = "briefings" | "approved" | "attachments";
 type AttachmentKindFilter = "all" | OpcBossReportAttachment["kind"];
@@ -56,41 +64,6 @@ function localDayKey(ts: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function formatDayHeading(ts: number, now: Date): string {
-  const d = new Date(ts);
-  const todayKey = localDayKey(now.getTime());
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const key = localDayKey(ts);
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  if (key === todayKey) return `今天 · ${md}`;
-  if (key === localDayKey(yesterday.getTime())) return `昨天 · ${md}`;
-  if (d.getFullYear() === now.getFullYear()) {
-    const weekday = d.toLocaleDateString("zh-CN", { weekday: "short" });
-    return `${md} · ${weekday}`;
-  }
-  return `${d.getFullYear()}年${md}`;
-}
-
-function formatTimeOnly(ts: number): string {
-  if (!ts) return "";
-  return new Date(ts).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function formatFullTime(ts: number): string {
-  if (!ts) return "";
-  return new Date(ts).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
 export function groupReportsByDate(
   reports: readonly OpcBossReportItem[],
   stamp: (item: OpcBossReportItem) => number,
@@ -106,7 +79,7 @@ export function groupReportsByDate(
     if (!group) {
       group = {
         dayKey: key,
-        label: ts > 0 ? formatDayHeading(ts, now) : "历史归档",
+        label: ts > 0 ? formatOpcDayHeading(ts, now) : opcT("time.archive"),
         items: [],
       };
       byDay.set(key, group);
@@ -118,9 +91,9 @@ export function groupReportsByDate(
 }
 
 function sourceBadgeLabel(report: OpcBossReportItem): string {
-  if (report.workflow) return `${report.workflow.workflowName} · 已完成`;
-  if (report.source === "routine") return "定时汇报";
-  return "工作报告";
+  if (report.workflow) return opcT("briefings.sourceWorkflowDone", { name: report.workflow.workflowName });
+  if (report.source === "routine") return opcT("briefings.sourceRoutine");
+  return opcT("briefings.sourceBriefing");
 }
 
 function ExpandableReportRow({
@@ -168,7 +141,7 @@ function ExpandableReportRow({
             <div className="flex flex-wrap items-center gap-2">
               {unread && (
                 <span
-                  aria-label="未读"
+                  aria-label={opcT("briefings.unreadAria")}
                   className="size-2 shrink-0 rounded-full bg-accent"
                 />
               )}
@@ -177,7 +150,7 @@ function ExpandableReportRow({
               </span>
               {mode === "approved" ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 size={10.5} aria-hidden="true" /> 已通过
+                  <CheckCircle2 size={10.5} aria-hidden="true" /> {opcT("common.approvedBadge")}
                 </span>
               ) : (
                 <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
@@ -187,7 +160,7 @@ function ExpandableReportRow({
               {report.attachments.length > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] tabular-nums text-ink-secondary">
                   <Paperclip size={10.5} aria-hidden="true" />
-                  {report.attachments.length} 份附件
+                  {formatOpcAttachmentCount(report.attachments.length)}
                 </span>
               )}
             </div>
@@ -196,13 +169,13 @@ function ExpandableReportRow({
               {displayTs > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{formatTimeOnly(displayTs)}</span>
+                  <span className="tabular-nums">{formatOpcTimeOnly(displayTs)}</span>
                 </>
               )}
               {!expanded && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-ink-secondary">点击展开正文</span>
+                  <span className="text-ink-secondary">{opcT("briefings.clickExpandBody")}</span>
                 </>
               )}
             </div>
@@ -228,17 +201,17 @@ function ExpandableReportRow({
               )}
             >
               <Check size={12} aria-hidden="true" />
-              {unread ? "标为已读" : "已读"}
+              {unread ? opcT("briefings.markRead") : opcT("briefings.read")}
             </button>
           )}
           <button
             type="button"
             onClick={() => onJumpChat(report)}
-            aria-label={`查看「${report.title}」原对话`}
-            title="查看原对话"
+            aria-label={opcT("briefings.viewReportChatAria", { title: report.title })}
+            title={opcT("common.viewOriginalChat")}
             className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
-            原对话 <ArrowUpRight size={12} aria-hidden="true" />
+            {opcT("common.originalChat")} <ArrowUpRight size={12} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -249,10 +222,11 @@ function ExpandableReportRow({
             <div className="flex min-w-0 items-center gap-2.5">
               {bot && <BotAvatar bot={bot} size={24} />}
               <div className="min-w-0 text-[12px]">
-                <div className="truncate font-medium text-ink">汇报人：{authorMeta}</div>
+                <div className="truncate font-medium text-ink">{opcT("common.reporter", { author: authorMeta })}</div>
                 <div className="tabular-nums text-ink-tertiary">
-                  {mode === "approved" ? "通过时间：" : "提交时间："}
-                  {formatFullTime(displayTs)}
+                  {mode === "approved"
+                    ? opcT("common.approvedAt", { time: formatOpcFullTime(displayTs, false) })
+                    : opcT("common.submittedAt", { time: formatOpcFullTime(displayTs, false) })}
                 </div>
               </div>
             </div>
@@ -261,7 +235,7 @@ function ExpandableReportRow({
               onClick={() => onJumpChat(report)}
               className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
-              查看原对话 <ArrowUpRight size={12.5} aria-hidden="true" />
+              {opcT("common.viewOriginalChat")} <ArrowUpRight size={12.5} aria-hidden="true" />
             </button>
           </div>
 
@@ -273,7 +247,7 @@ function ExpandableReportRow({
             <div className="border-t border-hairline/45 bg-ink/[0.015] px-5 py-3.5">
               <div className="mb-2.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
                 <Paperclip size={12.5} aria-hidden="true" />
-                <span>汇报附件（{report.attachments.length}）</span>
+                <span>{opcT("common.reportAttachments", { count: report.attachments.length })}</span>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {report.attachments.map(att => (
@@ -353,13 +327,14 @@ export function OpcBriefingReportsPanel({
 
   const activeList = activeTab === "approved" ? approvedReports : briefingReports;
 
+  const sortLocale = intlLocale();
   const departments = useMemo(() => {
     const set = new Set<string>();
     for (const r of activeList) {
       if (r.department?.trim()) set.add(r.department.trim());
     }
-    return [...set].sort((a, b) => a.localeCompare(b, "zh-CN"));
-  }, [activeList]);
+    return [...set].sort((a, b) => a.localeCompare(b, sortLocale));
+  }, [activeList, sortLocale]);
 
   const effectiveDepartment = department !== "all" && departments.includes(department) ? department : "all";
 
@@ -405,12 +380,9 @@ export function OpcBriefingReportsPanel({
     return filteredAttachments.slice(start, start + WORKBENCH_REPORTS_PAGE_SIZE);
   }, [filteredAttachments, safePage]);
 
-  const dateGroups = useMemo(
-    () => groupReportsByDate(
-      pagedReports,
-      item => (activeTab === "approved" ? (item.approvedAt ?? item.at) : item.at),
-    ),
-    [pagedReports, activeTab],
+  const dateGroups = groupReportsByDate(
+    pagedReports,
+    item => (activeTab === "approved" ? (item.approvedAt ?? item.at) : item.at),
   );
 
   const goToPage = (nextPage: number) => {
@@ -423,9 +395,9 @@ export function OpcBriefingReportsPanel({
   };
 
   const tabs: Array<{ key: WorkbenchReportsTab; label: string; count: number; highlight?: number }> = [
-    { key: "briefings", label: "最新报告", count: briefingReports.length, highlight: unreadBriefings.length },
-    { key: "approved", label: "已通过归档", count: approvedReports.length },
-    { key: "attachments", label: "交付附件", count: allAttachments.length },
+    { key: "briefings", label: opcT("briefings.tabBriefings"), count: briefingReports.length, highlight: unreadBriefings.length },
+    { key: "approved", label: opcT("briefings.tabApproved"), count: approvedReports.length },
+    { key: "attachments", label: opcT("briefings.tabAttachments"), count: allAttachments.length },
   ];
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -467,12 +439,12 @@ export function OpcBriefingReportsPanel({
   const activeTabId = `${tabPrefix}-tab-${activeTab}`;
 
   return (
-    <section ref={sectionTopRef} aria-label="工作报告">
+    <section ref={sectionTopRef} aria-label={opcT("briefings.sectionAria")}>
       {/* Single-row WAI-ARIA tablist styled from aria-selected with border underline */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline/55">
         <div
           role="tablist"
-          aria-label="工作报告视图"
+          aria-label={opcT("briefings.tablistAria")}
           className="flex flex-nowrap items-center gap-1 overflow-x-auto"
         >
           {tabs.map((item, idx) => {
@@ -497,7 +469,7 @@ export function OpcBriefingReportsPanel({
                 <span>{item.label}</span>
                 {item.highlight && item.highlight > 0 ? (
                   <span className="rounded-full bg-accent/14 px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-accent">
-                    {item.highlight} 未读
+                    {opcT("briefings.unreadCountBadge", { count: item.highlight })}
                   </span>
                 ) : item.count > 0 ? (
                   <span className="rounded-full bg-ink/[0.07] px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-ink-secondary">
@@ -517,7 +489,7 @@ export function OpcBriefingReportsPanel({
             className="mb-2 inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-45"
           >
             <CheckCheck size={13} aria-hidden="true" />
-            全部标为已读
+            {opcT("briefings.markAllRead")}
           </button>
         )}
       </div>
@@ -529,11 +501,11 @@ export function OpcBriefingReportsPanel({
             {allAttachments.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {([
-                  { key: "all", label: "全部" },
-                  { key: "image", label: "图片" },
-                  { key: "video", label: "视频" },
-                  { key: "audio", label: "音频" },
-                  { key: "document", label: "文档" },
+                  { key: "all", label: opcT("briefings.filterAll") },
+                  { key: "image", label: opcT("briefings.filterImage") },
+                  { key: "video", label: opcT("briefings.filterVideo") },
+                  { key: "audio", label: opcT("briefings.filterAudio") },
+                  { key: "document", label: opcT("briefings.filterDocument") },
                 ] as const).map(opt => {
                   const count = opt.key === "all"
                     ? allAttachments.length
@@ -561,9 +533,9 @@ export function OpcBriefingReportsPanel({
             {filteredAttachments.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-hairline/45 bg-ink/[0.015] px-6 py-12 text-center">
                 <FileText size={22} className="text-ink-tertiary/70" aria-hidden="true" />
-                <p className="mt-2.5 text-[13px] font-medium text-ink-secondary">暂无可预览的交付附件</p>
+                <p className="mt-2.5 text-[13px] font-medium text-ink-secondary">{opcT("briefings.emptyAttachmentsTitle")}</p>
                 <p className="mt-1 text-[12px] text-ink-tertiary">
-                  AI 员工在汇报中附带的图片、视频、文档与表格会统一汇集在这里，方便一键预览与保存。
+                  {opcT("briefings.emptyAttachmentsDesc")}
                 </p>
               </div>
             ) : (
@@ -578,7 +550,7 @@ export function OpcBriefingReportsPanel({
                       <span className="truncate">
                         {report.botName} · {report.title}
                       </span>
-                      <span className="shrink-0 tabular-nums">{formatFullTime(at)}</span>
+                      <span className="shrink-0 tabular-nums">{formatOpcFullTime(at, false)}</span>
                     </div>
                   </div>
                 ))}
@@ -592,7 +564,7 @@ export function OpcBriefingReportsPanel({
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {activeTab === "briefings" && (
-                    <div role="group" aria-label="已读状态筛选" className="inline-flex rounded-full bg-ink/[0.05] p-0.5">
+                    <div role="group" aria-label={opcT("briefings.readStatusFilterAria")} className="inline-flex rounded-full bg-ink/[0.05] p-0.5">
                       <button
                         type="button"
                         onClick={() => onUnreadOnlyChange(false)}
@@ -601,7 +573,7 @@ export function OpcBriefingReportsPanel({
                           !unreadOnly ? "bg-card text-ink shadow-xs" : "text-ink-secondary hover:text-ink",
                         )}
                       >
-                        全部
+                        {opcT("briefings.filterAll")}
                       </button>
                       <button
                         type="button"
@@ -611,7 +583,7 @@ export function OpcBriefingReportsPanel({
                           unreadOnly ? "bg-card text-ink shadow-xs" : "text-ink-secondary hover:text-ink",
                         )}
                       >
-                        仅未读{unreadBriefings.length > 0 ? ` (${unreadBriefings.length})` : ""}
+                        {opcT("briefings.unreadOnly")}{unreadBriefings.length > 0 ? ` (${unreadBriefings.length})` : ""}
                       </button>
                     </div>
                   )}
@@ -628,7 +600,7 @@ export function OpcBriefingReportsPanel({
                             : "bg-ink/[0.05] text-ink-secondary hover:bg-ink/[0.1] hover:text-ink",
                         )}
                       >
-                        全部部门
+                        {opcT("briefings.allDepartments")}
                       </button>
                       {departments.map(dept => (
                         <button
@@ -651,7 +623,7 @@ export function OpcBriefingReportsPanel({
 
                 {activeList.length >= 4 && (
                   <label className="relative block">
-                    <span className="sr-only">搜索工作报告</span>
+                    <span className="sr-only">{opcT("briefings.searchSr")}</span>
                     <Search
                       size={13}
                       aria-hidden="true"
@@ -661,7 +633,7 @@ export function OpcBriefingReportsPanel({
                       type="search"
                       value={query}
                       onChange={e => setQuery(e.target.value)}
-                      placeholder="按标题、汇报人或部门筛选…"
+                      placeholder={opcT("briefings.searchPlaceholder")}
                       className="h-8 w-52 rounded-full border border-hairline/60 bg-card pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-ink-tertiary focus:border-ink/35"
                     />
                   </label>
@@ -674,21 +646,21 @@ export function OpcBriefingReportsPanel({
                 <Inbox size={22} className="text-ink-tertiary/70" aria-hidden="true" />
                 <p className="mt-2.5 text-[13px] font-medium text-ink-secondary">
                   {query.trim()
-                    ? "没有匹配的报告"
+                    ? opcT("briefings.emptyNoMatchTitle")
                     : activeTab === "approved"
-                      ? "暂无已通过归档的汇报"
+                      ? opcT("briefings.emptyApprovedTitle")
                       : unreadOnly && briefingReports.length > 0
-                        ? "全部报告均已阅读"
-                        : "暂无免审批工作报告"}
+                        ? opcT("briefings.emptyAllReadTitle")
+                        : opcT("briefings.emptyBriefingsTitle")}
                 </p>
                 <p className="mt-1 max-w-md text-[12px] leading-relaxed text-ink-tertiary">
                   {query.trim()
-                    ? "试试更换关键词或清空筛选条件。"
+                    ? opcT("briefings.emptyNoMatchDesc")
                     : activeTab === "approved"
-                      ? "在上方「待我处理」点击「通过」的汇报与工作流产物，会按日期自动归档在这里。"
+                      ? opcT("briefings.emptyApprovedDesc")
                       : unreadOnly && briefingReports.length > 0
-                        ? "可以切换到「全部」回顾近期历史报告。"
-                        : "无需审批的员工报告、结构化总结、无审批门工作流结果以及定时任务简报，都会自动汇聚在这里供你随时阅览。"}
+                        ? opcT("briefings.emptyAllReadDesc")
+                        : opcT("briefings.emptyBriefingsDesc")}
                 </p>
               </div>
             ) : (
@@ -721,11 +693,11 @@ export function OpcBriefingReportsPanel({
 
         {totalItems > 0 && (
           <nav
-            aria-label="工作报告分页"
+            aria-label={opcT("briefings.paginationAria")}
             className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-1"
           >
             <div className="text-[12px] tabular-nums text-ink-secondary">
-              共 {totalItems} 条 · 第 {safePage} / {totalPages} 页
+              {opcT("briefings.paginationSummary", { total: totalItems, page: safePage, totalPages })}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -738,7 +710,7 @@ export function OpcBriefingReportsPanel({
                 )}
               >
                 <ChevronLeft size={14} aria-hidden="true" />
-                上一页
+                {opcT("briefings.prevPage")}
               </button>
               {buildPageNumbers(safePage, totalPages).map((entry, idx) => (
                 entry === "ellipsis" ? (
@@ -753,7 +725,7 @@ export function OpcBriefingReportsPanel({
                   <button
                     key={entry}
                     type="button"
-                    aria-label={`第 ${entry} 页`}
+                    aria-label={opcT("briefings.pageAria", { page: entry })}
                     aria-current={entry === safePage ? "page" : undefined}
                     onClick={() => goToPage(entry)}
                     className={cn(
@@ -776,7 +748,7 @@ export function OpcBriefingReportsPanel({
                   safePage >= totalPages ? "cursor-not-allowed opacity-45" : "hover:bg-raised hover:text-ink",
                 )}
               >
-                下一页
+                {opcT("briefings.nextPage")}
                 <ChevronRight size={14} aria-hidden="true" />
               </button>
             </div>

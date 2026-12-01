@@ -9,6 +9,7 @@ import {
 } from "../../shared/donebot";
 import { api } from "@/state/api";
 import { Card, SettingRow } from "@/components/SettingsPrimitives";
+import { dtSettings } from "./i18n/settings";
 
 function parseWholeNumber(raw: string): number | null {
   const trimmed = raw.trim();
@@ -65,14 +66,14 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
       setFeedback({
         kind: "saved",
         text: reset
-          ? `已恢复默认（${updated.maxSteps} 步 / ${updated.maxToolCalls} 次工具调用）。`
-          : `已保存（${updated.maxSteps} 步 / ${updated.maxToolCalls} 次工具调用），后续对话立即生效。`,
+          ? dtSettings("turnLimits.resetSaved", { steps: updated.maxSteps, tools: updated.maxToolCalls })
+          : dtSettings("turnLimits.saved", { steps: updated.maxSteps, tools: updated.maxToolCalls }),
       });
     } catch (error) {
       if (generation === epoch.current) {
         setFeedback({
           kind: "error",
-          text: error instanceof Error ? error.message : "单轮执行上限保存失败，请重试。",
+          text: error instanceof Error ? error.message : dtSettings("turnLimits.saveFailed"),
         });
       }
     } finally {
@@ -84,7 +85,7 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
     if (parsedSteps === null || parsedSteps < MIN_DONEBOT_TURN_STEPS || parsedSteps > MAX_DONEBOT_TURN_STEPS) {
       setFeedback({
         kind: "error",
-        text: `最大步数需为 ${MIN_DONEBOT_TURN_STEPS} 到 ${MAX_DONEBOT_TURN_STEPS} 之间的整数。`,
+        text: dtSettings("turnLimits.stepsRange", { min: MIN_DONEBOT_TURN_STEPS, max: MAX_DONEBOT_TURN_STEPS }),
       });
       return;
     }
@@ -95,12 +96,12 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
     ) {
       setFeedback({
         kind: "error",
-        text: `最大工具调用次数需为 ${MIN_DONEBOT_TURN_TOOL_CALLS} 到 ${MAX_DONEBOT_TURN_TOOL_CALLS} 之间的整数。`,
+        text: dtSettings("turnLimits.toolsRange", { min: MIN_DONEBOT_TURN_TOOL_CALLS, max: MAX_DONEBOT_TURN_TOOL_CALLS }),
       });
       return;
     }
     if (parsedToolCalls < parsedSteps) {
-      setFeedback({ kind: "error", text: "最大工具调用次数不能小于最大步数。" });
+      setFeedback({ kind: "error", text: dtSettings("turnLimits.toolsLtSteps") });
       return;
     }
     void commit({ maxSteps: parsedSteps, maxToolCalls: parsedToolCalls });
@@ -108,26 +109,29 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
 
   const row = (
     <SettingRow
-      title="Bot 单轮执行上限"
+      title={dtSettings("turnLimits.rowTitle")}
       subtitle={
         feedback ? (
           <span className={feedback.kind === "error" ? "text-danger" : "text-ink-secondary"}>
             {feedback.text}
           </span>
         ) : (
-          `全局作用于所有 Bot（默认 ${DEFAULT_DONEBOT_TURN_LIMITS.maxSteps} 步 / ${DEFAULT_DONEBOT_TURN_LIMITS.maxToolCalls} 次工具调用）。仅作为长任务熔断上限，正常完成的任务不会多消耗 Token。`
+          dtSettings("turnLimits.rowSubtitle", {
+            steps: DEFAULT_DONEBOT_TURN_LIMITS.maxSteps,
+            tools: DEFAULT_DONEBOT_TURN_LIMITS.maxToolCalls,
+          })
         )
       }
     >
       <div className="flex flex-wrap items-center justify-end gap-2">
         <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
-          <span>步数</span>
+          <span>{dtSettings("turnLimits.stepsLabel")}</span>
           <input
             type="number"
             inputMode="numeric"
             min={MIN_DONEBOT_TURN_STEPS}
             max={MAX_DONEBOT_TURN_STEPS}
-            aria-label="单轮最大步数"
+            aria-label={dtSettings("turnLimits.stepsAria")}
             value={stepsDraft}
             disabled={busy}
             onChange={(event) => {
@@ -144,13 +148,13 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
           />
         </label>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
-          <span>工具调用</span>
+          <span>{dtSettings("turnLimits.toolsLabel")}</span>
           <input
             type="number"
             inputMode="numeric"
             min={MIN_DONEBOT_TURN_TOOL_CALLS}
             max={MAX_DONEBOT_TURN_TOOL_CALLS}
-            aria-label="单轮最大工具调用次数"
+            aria-label={dtSettings("turnLimits.toolsAria")}
             value={toolCallsDraft}
             disabled={busy}
             onChange={(event) => {
@@ -172,7 +176,7 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
           onClick={handleSave}
           className="ui-button ui-button-primary shrink-0 disabled:opacity-40"
         >
-          保存
+          {dtSettings("common.save")}
         </button>
         {isCustom && (
           <button
@@ -181,7 +185,7 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
             onClick={() => void commit(DEFAULT_DONEBOT_TURN_LIMITS, true)}
             className="ui-button shrink-0"
           >
-            恢复默认
+            {dtSettings("turnLimits.reset")}
           </button>
         )}
       </div>
@@ -190,7 +194,7 @@ export function TurnLimitsSettings({ simple = false }: { simple?: boolean }) {
 
   if (simple) return row;
   return (
-    <Card title="Bot 执行上限" subtitle="为需要长时间多步骤执行的 Bot 任务配置全局单轮步数与工具调用上限。">
+    <Card title={dtSettings("turnLimits.cardTitle")} subtitle={dtSettings("turnLimits.cardSubtitle")}>
       {row}
     </Card>
   );

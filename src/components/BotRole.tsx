@@ -1,5 +1,6 @@
 import { Crown } from "lucide-react";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import type { Bot } from "@/state/store";
 
 export function isDepartmentCoordinator(bot: Pick<Bot, "chiefOfStaff" | "section">): boolean {
@@ -9,10 +10,7 @@ export function isDepartmentCoordinator(bot: Pick<Bot, "chiefOfStaff" | "section
 export function coordinatorRoleLabel(bot: Pick<Bot, "chiefOfStaff" | "section">): string {
   if (!bot.chiefOfStaff) return "";
   if (bot.section?.trim()) {
-    const locale = activeLocale();
-    if (locale === "zh-tw" || locale === "zh-hant" || locale === "zh-hk") return "部門協調機器人";
-    if (locale === "zh") return "部门协调机器人";
-    return "Department Coordinator";
+    return dtCollabShell("role.departmentCoordinator");
   }
   return t("chat.chiefOfStaff");
 }
@@ -25,10 +23,7 @@ export function coordinatorSidebarLabel(bot: Pick<Bot, "chiefOfStaff" | "section
 
 export function coordinatorArchiveHint(bot: Pick<Bot, "chiefOfStaff" | "section">): string {
   if (bot.section?.trim()) {
-    const locale = activeLocale();
-    if (locale === "zh-tw" || locale === "zh-hant" || locale === "zh-hk") return "請先取消或更換該部門協調機器人";
-    if (locale === "zh") return "请先取消或更换该部门协调机器人";
-    return "Choose or remove this department's coordinator first";
+    return dtCollabShell("role.departmentCoordinatorArchiveHint");
   }
   return t("sidebar.bot.archiveBlockedChief");
 }

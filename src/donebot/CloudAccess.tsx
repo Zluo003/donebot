@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, ArrowUpRight, CheckCircle2, Cloud, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CheckCircle2, Cloud, Coins, Loader2, RefreshCw } from "lucide-react";
 import { api } from "@/state/api";
 import { SettingsGroup, SIMPLE_CARD, Switch } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
+import { activeLocale } from "@/lib/i18n";
 import { randomUuid } from "@/lib/random-uuid";
 import type { DoneBotCloudAction, DoneBotCloudMutation, DoneBotCloudMutationResult, DoneBotCloudSnapshot } from "../../shared/donebot-cloud";
 import { DoneBotBotLink } from "./BotLink";
+import { formatRmbBalance, formatRmbBalanceFull, formatRmbPlanPrice } from "./currency";
+import { dtSettings, type SettingsMessageKey } from "./i18n/settings";
 
 const button = "ui-button inline-flex items-center justify-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50";
-const problem = (cause: unknown) => cause instanceof Error ? cause.message : "Cloud 请求未完成，请刷新状态后重试。";
-const operationProblems: Record<string, string> = {
-  billing_insufficient_balance: "账户余额不足，Cloud 未开通且未扣款。补足余额后可重试。",
-  capacity_unavailable: "暂时没有可用服务器，Cloud 未开通且未扣款，请稍后重试。",
-  billing_failed: "开通扣款未完成，请刷新账户状态后重试。",
+const problem = (cause: unknown) => cause instanceof Error ? cause.message : dtSettings("cloud.requestFailed");
+const OPERATION_PROBLEM_KEYS: Record<string, SettingsMessageKey> = {
+  billing_insufficient_balance: "cloud.error.insufficientBalance",
+  capacity_unavailable: "cloud.error.capacityUnavailable",
+  billing_failed: "cloud.error.billingFailed",
 };
 
 type StatusTone = "success" | "accent" | "danger" | "neutral";
@@ -24,16 +27,16 @@ const badgeTone: Record<StatusTone, { pill: string; dot: string }> = {
 };
 
 function formatBalance(balanceCents: number | string | null): { display: string; full?: string } {
-  if (balanceCents === null) return { display: "暂不可用" };
+  if (balanceCents === null) return { display: dtSettings("cloud.unavailable") };
   const value = Number(balanceCents) / 100;
-  if (!Number.isFinite(value)) return { display: "暂不可用" };
+  if (!Number.isFinite(value)) return { display: dtSettings("cloud.unavailable") };
   return {
-    display: value.toLocaleString(undefined, { maximumFractionDigits: 4 }),
-    full: value.toLocaleString(undefined, { maximumFractionDigits: 10 }),
+    display: formatRmbBalance(value),
+    full: formatRmbBalanceFull(value),
   };
 }
 
-export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
+export function DoneBotCloudAccess({ heading = true, onPurchase }: { heading?: boolean; onPurchase?: () => void }) {
   const [snapshot, setSnapshot] = useState<DoneBotCloudSnapshot | null>(null);
   const [pending, setPending] = useState<DoneBotCloudMutation | null>(null);
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
@@ -74,8 +77,21 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
   const latestOperation = snapshot?.operations.at(-1);
   const failed = instance?.actual === "error" && latestOperation?.action === "start" && latestOperation.state === "failed";
   const failure = instance?.error || (!ready && latestOperation?.state === "failed" ? latestOperation.error : "");
-  const status = !instance ? "尚未开通" : instance.purge_locked ? "正在永久删除" : failed ? "开通未完成" : !paid ? "已到期，等待续费或回收"
-    : ready ? "运行中" : instance.desired === "stopped" && instance.actual === "stopped" ? "已停机" : instance.actual === "error" ? "需要恢复" : "正在准备，请稍候";
+  const status = !instance
+    ? dtSettings("cloud.status.notActivated")
+    : instance.purge_locked
+      ? dtSettings("cloud.status.purging")
+      : failed
+        ? dtSettings("cloud.status.activationFailed")
+        : !paid
+          ? dtSettings("cloud.status.expired")
+          : ready
+            ? dtSettings("cloud.status.running")
+            : instance.desired === "stopped" && instance.actual === "stopped"
+              ? dtSettings("cloud.status.stopped")
+              : instance.actual === "error"
+                ? dtSettings("cloud.status.needsRecovery")
+                : dtSettings("cloud.status.preparing");
   const tone: StatusTone = ready ? "success"
     : (failed || instance?.purge_locked || instance?.actual === "error") ? "danger"
       : (instance && paid && instance.desired === "running" && !ready) ? "accent"
@@ -94,7 +110,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
     try {
       const result = await api<DoneBotCloudMutationResult>("/api/donebot/cloud", { method: "POST", body: JSON.stringify(pending) });
       if (generation !== epoch.current) return;
-      setPending(null); setNotice(result.operation.state === "failed" ? "" : "操作已受理，实例状态会自动更新。");
+      setPending(null); setNotice(result.operation.state === "failed" ? "" : dtSettings("cloud.notice.accepted"));
       await refresh();
     } catch (cause) { if (generation === epoch.current) setError(problem(cause)); }
     finally { flight.current = false; if (alive.current) setBusy(false); }
@@ -103,13 +119,13 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
   const connect = async () => {
     if (!instance || !snapshot || !ready || flight.current) return;
     const workspaces = window.ogb?.workspaces;
-    if (!workspaces?.add) { setError("请在 DoneBot 桌面客户端连接云实例。"); return; }
+    if (!workspaces?.add) { setError(dtSettings("cloud.error.desktopOnly")); return; }
     const generation = ++epoch.current;
     flight.current = true; setLoading(false); setBusy(true); setError(""); setNotice("");
     try {
       if (workspaces.openCloud) {
         const outcome = await workspaces.openCloud(instance.id, snapshot.account_id);
-        if (epoch.current === generation && outcome.outcome === "connected") setNotice("已连接 Cloud。");
+        if (epoch.current === generation && outcome.outcome === "connected") setNotice(dtSettings("cloud.notice.connected"));
         return;
       }
       const result = await api<{ url: string }>("/api/donebot/cloud/connect", { method: "POST", body: JSON.stringify({ id: instance.id, account_id: snapshot.account_id }) });
@@ -123,8 +139,8 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
       const outcome = await workspaces.add("link", result.url);
       if (epoch.current !== generation) return;
       if (outcome === false || typeof outcome === "object" && outcome?.outcome !== "connected") throw new Error("Cloud pairing failed");
-      setNotice("已连接 Cloud。");
-    } catch { if (epoch.current === generation) setError("连接 Cloud 未完成，请刷新实例状态后重试。"); }
+      setNotice(dtSettings("cloud.notice.connected"));
+    } catch { if (epoch.current === generation) setError(dtSettings("cloud.error.connectFailed")); }
     finally { flight.current = false; if (alive.current) setBusy(false); }
   };
 
@@ -132,6 +148,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
   const showAutoRenewSwitch = Boolean(instance && renewable && !instance.purge_locked);
   const showBotLink = Boolean(instance && window.ogb?.workspaces?.botLink);
   const showSettingsCard = showAutoRenewSwitch || showBotLink;
+  const failureKey = failure ? OPERATION_PROBLEM_KEYS[failure] : undefined;
 
   return <section data-donebot-cloud-access className="flex w-full flex-col gap-5">
     <div className={cn(SIMPLE_CARD, "flex flex-col gap-4 p-4 sm:p-5")}>
@@ -147,7 +164,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
               <div className="text-[15px] font-semibold leading-5 text-ink">DoneBot Cloud</div>
             )}
             <p className="mt-0.5 truncate text-[12px] text-ink-secondary">
-              {snapshot ? snapshot.email : "使用同一个 DoneBot 账号，开通或管理你的专属云实例。"}
+              {snapshot ? snapshot.email : dtSettings("cloud.subtitle")}
             </p>
           </div>
         </div>
@@ -168,7 +185,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
             className={`${button} text-[12px]`}
           >
             <RefreshCw size={13} aria-hidden="true" className={loading ? "animate-spin" : ""} />
-            刷新 Cloud
+            {dtSettings("cloud.refresh")}
           </button>
         </div>
       </div>
@@ -176,29 +193,29 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
       {loading && !snapshot && (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-inset/70 px-3.5 py-3 text-[13px] text-ink-secondary">
           <Loader2 size={14} aria-hidden="true" className="animate-spin" />
-          正在加载套餐与余额…
+          {dtSettings("cloud.loading")}
         </p>
       )}
 
       {snapshot && <>
         <dl className={cn("grid w-full gap-2.5", instance ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2")}>
           <div className="rounded-xl bg-inset/80 px-3.5 py-2.5 ring-1 ring-inset ring-ink/[0.06]">
-            <dt className="text-[12px] text-ink-secondary">月费（账户余额单位）</dt>
+            <dt className="text-[12px] text-ink-secondary">{dtSettings("cloud.monthlyFee")}</dt>
             <dd className="mt-1 text-[15px] font-semibold tabular-nums text-ink" data-cloud-price>
-              {snapshot.plan.monthly_price} / 月
+              {dtSettings("cloud.pricePerMonth", { price: formatRmbPlanPrice(snapshot.plan.monthly_price) })}
             </dd>
           </div>
           <div className="rounded-xl bg-inset/80 px-3.5 py-2.5 ring-1 ring-inset ring-ink/[0.06]">
-            <dt className="text-[12px] text-ink-secondary">可用余额</dt>
+            <dt className="text-[12px] text-ink-secondary">{dtSettings("account.balanceLabel")}</dt>
             <dd className="mt-1 text-[15px] font-semibold tabular-nums text-ink" data-cloud-balance title={balance?.full}>
               {balance?.display}
             </dd>
           </div>
           {instance && (
             <div className="rounded-xl bg-inset/80 px-3.5 py-2.5 ring-1 ring-inset ring-ink/[0.06]">
-              <dt className="text-[12px] text-ink-secondary">已付费至</dt>
+              <dt className="text-[12px] text-ink-secondary">{dtSettings("cloud.paidUntil")}</dt>
               <dd className="mt-1 text-[13px] font-medium tabular-nums text-ink">
-                {instance.paid_until ? new Date(instance.paid_until).toLocaleString() : "尚未开通"}
+                {instance.paid_until ? new Date(instance.paid_until).toLocaleString(activeLocale()) : dtSettings("cloud.status.notActivated")}
               </dd>
             </div>
           )}
@@ -207,7 +224,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
         {failure && (
           <div role="alert" className="flex items-start gap-2.5 rounded-xl bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger ring-1 ring-inset ring-danger/20">
             <AlertCircle size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>{operationProblems[failure] ?? "最近的操作未完成，请刷新状态后重试。"}</span>
+            <span>{failureKey ? dtSettings(failureKey) : dtSettings("cloud.error.lastOpFailed")}</span>
           </div>
         )}
 
@@ -219,7 +236,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
               onClick={() => confirm("start")}
               className={`${button} ui-button-primary`}
             >
-              {failed ? "重试开通" : !renewable ? "购买 Cloud 云主机" : "启动 Cloud"}
+              {failed ? dtSettings("cloud.action.retryActivate") : !renewable ? dtSettings("cloud.action.buyCloud") : dtSettings("cloud.action.startCloud")}
             </button>
           )}
           {ready && (
@@ -229,36 +246,57 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
               onClick={() => void connect()}
               className={`${button} ui-button-primary`}
             >
-              <span>连接 Cloud</span>
+              <span>{dtSettings("cloud.action.connectCloud")}</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </button>
           )}
+          {onPurchase && (
+            <button
+              type="button"
+              data-cloud-purchase=""
+              disabled={busy}
+              onClick={onPurchase}
+              className={button}
+            >
+              <Coins size={14} aria-hidden="true" />
+              <span>{dtSettings("account.buyCredits")}</span>
+            </button>
+          )}
           {!snapshot.plan.enabled && !instance && (
-            <p className="text-[13px] text-ink-secondary">Cloud 暂未开放开通。</p>
+            <p className="text-[13px] text-ink-secondary">{dtSettings("cloud.planDisabled")}</p>
           )}
           {ready && !snapshot.connection_available && (
-            <p className="text-[13px] text-ink-secondary">云实例连接尚未配置，请联系管理员。</p>
+            <p className="text-[13px] text-ink-secondary">{dtSettings("cloud.connectionUnconfigured")}</p>
           )}
         </div>
 
         {pending && (
-          <div role="group" aria-label="Cloud 操作确认" className="flex flex-col gap-3 rounded-xl bg-inset p-4 text-[13px] ring-1 ring-inset ring-hairline/80">
+          <div role="group" aria-label={dtSettings("cloud.confirm.aria")} className="flex flex-col gap-3 rounded-xl bg-inset p-4 text-[13px] ring-1 ring-inset ring-hairline/80">
             <h4 className="font-semibold text-ink">
-              {pending.action === "keep" ? "确认开启自动续费？" : pending.action === "cancel" ? "确认取消自动续费？" : renewable ? "确认启动 Cloud？" : "确认购买 Cloud 云主机？"}
+              {pending.action === "keep"
+                ? dtSettings("cloud.confirm.keepTitle")
+                : pending.action === "cancel"
+                  ? dtSettings("cloud.confirm.cancelTitle")
+                  : renewable
+                    ? dtSettings("cloud.confirm.startTitle")
+                    : dtSettings("cloud.confirm.buyTitle")}
             </h4>
             <p className="leading-relaxed text-ink-secondary">
               {pending.action === "keep"
-                ? `开启后将在已付费期限结束时，从当前账号余额扣除届时的月费（当前 ${pending.monthly_price} / 月）。本次不扣款，不改变当前到期时间。`
+                ? dtSettings("cloud.confirm.keepBody", { price: formatRmbPlanPrice(pending.monthly_price) })
                 : pending.action === "cancel"
-                  ? `仅关闭到期自动续费，Cloud 继续运行至 ${new Date(instance!.paid_until!).toLocaleString()}。到期停机后保留 ${snapshot.plan.retention_days} 天，之后永久删除实例与数据。`
+                  ? dtSettings("cloud.confirm.cancelBody", {
+                    until: new Date(instance!.paid_until!).toLocaleString(activeLocale()),
+                    days: snapshot.plan.retention_days,
+                  })
                   : renewable
-                    ? "当前已付费期限内启动不重复收费，也不改变自动续费设置。"
-                    : `月费 ${pending.monthly_price}，确认后从当前 DoneBot 账号余额扣款，购买一个月 Cloud 服务并开启自动续费。余额不足无法购买或续期。`}
+                    ? dtSettings("cloud.confirm.startBody")
+                    : dtSettings("cloud.confirm.buyBody", { price: formatRmbPlanPrice(pending.monthly_price) })}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" disabled={busy} onClick={() => { setPending(null); setError(""); }} className={button}>返回</button>
+              <button type="button" disabled={busy} onClick={() => { setPending(null); setError(""); }} className={button}>{dtSettings("cloud.confirm.back")}</button>
               <button type="button" disabled={busy} onClick={() => void submit()} className={`${button} ui-button-primary`}>
-                {busy ? "正在处理…" : error ? "重试确认" : "确认"}
+                {busy ? dtSettings("cloud.confirm.processing") : error ? dtSettings("cloud.confirm.retry") : dtSettings("cloud.confirm.ok")}
               </button>
             </div>
           </div>
@@ -280,16 +318,16 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
     </div>
 
     {snapshot && showSettingsCard && (
-      <SettingsGroup label="订阅与协作">
+      <SettingsGroup label={dtSettings("cloud.settingsGroup")}>
         <div className={cn(SIMPLE_CARD, "divide-y divide-hairline/40 py-0")}>
           {showAutoRenewSwitch && (
             <div className="flex items-start justify-between gap-4 px-4 py-3.5">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <div id={renewTitleId} className="text-[14px] font-medium leading-5 text-ink">到期自动续费</div>
+                <div id={renewTitleId} className="text-[14px] font-medium leading-5 text-ink">{dtSettings("cloud.autoRenew.title")}</div>
                 <p id={renewDescId} className="text-[12px] leading-relaxed text-ink-secondary">
                   {autoRenew
-                    ? "已开启，到期时自动从当前账号余额续费。"
-                    : `已关闭，到期后停止服务并保留 ${snapshot.plan.retention_days} 天。`}
+                    ? dtSettings("cloud.autoRenew.on")
+                    : dtSettings("cloud.autoRenew.off", { days: snapshot.plan.retention_days })}
                 </p>
               </div>
               <div className="flex shrink-0 items-center pt-0.5">
@@ -311,7 +349,7 @@ export function DoneBotCloudAccess({ heading = true }: { heading?: boolean }) {
 
     {snapshot && (
       <p className="px-1 text-[12px] leading-relaxed text-ink-tertiary">
-        按月预付，启用自动续费后到期从同一账号余额扣款。取消自动续费后可继续使用至已付费期限结束。余额不足不开通、不续期；到期停机后保留 {snapshot.plan.retention_days} 天，之后永久删除实例与数据。
+        {dtSettings("cloud.footnote", { days: snapshot.plan.retention_days })}
       </p>
     )}
   </section>;

@@ -10,6 +10,7 @@
  */
 
 import type { SpeechBridge } from "@/lib/fish-speech";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { BargeInGuard, type BargeInGuardOptions } from "./barge-in";
 import { classifyMicCaptureError, startMicCapture, type MicCaptureDeps, type MicCaptureHandle, type MicChunk } from "./mic-capture";
 import { DEFAULT_PRE_ROLL_MS, LocalVadGate, PcmRingBuffer } from "./pcm";
@@ -164,13 +165,13 @@ export function createCloudSpeechBridge(deps?: CloudSpeechBridgeDeps): CloudSpee
     switch (code) {
       case "auth_expired":
       case "account_changed":
-        return "DoneBot 登录态已变更，请重新登录后再使用语音识别。";
+        return dtVoicePet("voice.asr.authChanged");
       case "asr_unavailable":
-        return "云端流式语音识别暂不可用，请检查语音模型设置。";
+        return dtVoicePet("voice.asr.unavailable");
       case "backpressure":
-        return "网络发送拥塞，语音识别已断开，请重试。";
+        return dtVoicePet("voice.asr.backpressure");
       default:
-        return fallback || "语音识别连接中断，请重试。";
+        return fallback || dtVoicePet("voice.asr.interrupted");
     }
   };
 
@@ -297,7 +298,7 @@ export function createCloudSpeechBridge(deps?: CloudSpeechBridgeDeps): CloudSpee
         finishSession(false, {
           code: 1,
           reason: info.code === 4429 ? "asr-busy" : "asr-disconnected",
-          message: info.code === 4429 ? "当前语音通道繁忙，请稍后再试。" : "语音识别连接已断开。",
+          message: info.code === 4429 ? dtVoicePet("voice.asr.busy") : dtVoicePet("voice.asr.disconnected"),
         });
       }
     };

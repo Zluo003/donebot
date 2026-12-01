@@ -3,6 +3,8 @@
  * Strictly talks to the same-origin DoneBot server; gateway/DashScope credentials never reach the renderer.
  */
 
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
+
 export const DEFAULT_ASR_WS_PATH = "/api/voice/asr";
 export const MAX_PRE_OPEN_FRAMES = 64;
 export const MAX_PRE_OPEN_BYTES = 512 * 1024;
@@ -130,7 +132,7 @@ export function parseAsrServerEvent(raw: unknown): AsrServerEvent | null {
       return {
         type: "error",
         code: typeof parsed.code === "string" ? parsed.code : "unknown",
-        message: typeof parsed.message === "string" ? parsed.message : "语音识别服务异常。",
+        message: typeof parsed.message === "string" ? parsed.message : dtVoicePet("voice.asr.serviceError"),
       };
     default:
       return null;
@@ -243,7 +245,7 @@ export function connectRealtimeAsr(
   } catch {
     closed = true;
     queueMicrotask(() => {
-      callbacks.onEvent({ type: "error", code: "ws_connect_failed", message: "无法连接本地语音识别通道。" });
+      callbacks.onEvent({ type: "error", code: "ws_connect_failed", message: dtVoicePet("voice.asr.wsConnectFailed") });
       callbacks.onClose?.({ code: 1006, reason: "connect-failed", wasClean: false });
     });
     return {

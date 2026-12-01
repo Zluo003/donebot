@@ -11,9 +11,21 @@ import type {
 } from "../../shared/donebot-market";
 import { BotAvatar } from "@/components/Avatar";
 import { Select } from "@/components/Select";
+import { tBotMarket } from "@/donebot/i18n/bot-market";
+import { tBotMarketPublish } from "@/donebot/i18n/bot-market-publish";
 import { cn } from "@/lib/cn";
 import { marketApi, marketStatusMeta, safeMarketColor } from "./market-api";
 import { opcApi } from "./opc-api";
+
+const PUBLISH_CODE_TOKEN_RE = /(SOUL\.md|SKILL\.md|MEMORY\.md|\bSkills?\b)/g;
+
+function renderPublishCodeTokens(text: string) {
+  return text.split(PUBLISH_CODE_TOKEN_RE).map((part, idx) =>
+    idx % 2 === 1
+      ? <code key={idx} className="rounded bg-raised px-1">{part}</code>
+      : part,
+  );
+}
 
 export function BotMarketPublishModal({
   categories,
@@ -40,7 +52,7 @@ export function BotMarketPublishModal({
   const [name, setName] = useState(updatingListing?.name || "");
   const [tagline, setTagline] = useState(updatingListing?.tagline || "");
   const [description, setDescription] = useState(updatingListing?.description || "");
-  const [tagsText, setTagsText] = useState((updatingListing?.tags ?? []).join("，"));
+  const [tagsText, setTagsText] = useState((updatingListing?.tags ?? []).join(tBotMarketPublish("publish.tagSeparator")));
   const [promptsText, setPromptsText] = useState((updatingListing?.sample_prompts ?? []).join("\n"));
   const [changelog, setChangelog] = useState("");
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
@@ -63,13 +75,13 @@ export function BotMarketPublishModal({
           setSelectedSkills(preferred.skills.map(s => s.name));
           if (!updatingListing) {
             setName(preferred.name.slice(0, 60));
-            setTagline((preferred.title || preferred.description || `${preferred.name} 智能助手`).slice(0, 160));
+            setTagline((preferred.title || preferred.description || tBotMarketPublish("publish.defaultTagline", { name: preferred.name })).slice(0, 160));
             setDescription((preferred.description || "").slice(0, 4000));
           }
         }
       })
       .catch(err => {
-        if (alive) setError(err instanceof Error ? err.message : "加载本地 Bot 列表失败。");
+        if (alive) setError(err instanceof Error ? err.message : tBotMarketPublish("publish.errorLoadLocalBots"));
       })
       .finally(() => {
         if (alive) setLoadingBots(false);
@@ -119,7 +131,7 @@ export function BotMarketPublishModal({
     setSelectedSkills(bot.skills.map(s => s.name));
     if (!updatingListing) {
       setName(bot.name.slice(0, 60));
-      setTagline((bot.title || bot.description || `${bot.name} 智能助手`).slice(0, 160));
+      setTagline((bot.title || bot.description || tBotMarketPublish("publish.defaultTagline", { name: bot.name })).slice(0, 160));
       setDescription((bot.description || "").slice(0, 4000));
     }
   };
@@ -136,24 +148,24 @@ export function BotMarketPublishModal({
     const isStudio = listingType === "studio";
     if (isStudio) {
       if (selectedStudioBots.length < 2) {
-        setError("部门整包至少需要勾选 2 位本地 Bot 员工。");
+        setError(tBotMarketPublish("publish.errorStudioMinBots"));
         return;
       }
       const weak = selectedStudioBots.find(b => b.soul_length < 20);
       if (weak) {
-        setError(`「${weak.name}」的 SOUL.md 不足 20 字，请先完善人设后再打包发布。`);
+        setError(tBotMarketPublish("publish.errorStudioWeakSoul", { name: weak.name }));
         return;
       }
     } else {
-      if (!currentBot) { setError("请先选择一个本地 Bot。"); return; }
+      if (!currentBot) { setError(tBotMarketPublish("publish.errorSelectBot")); return; }
       if (currentBot.soul_length < 20) {
-        setError("该 Bot 的 SOUL.md 内容不足 20 字，请先在 Bot 设置中完善人设与能力规则后再分享。");
+        setError(tBotMarketPublish("publish.errorBotWeakSoul"));
         return;
       }
     }
-    if (!categoryId) { setError("请选择分类。"); return; }
-    if (name.trim().length < 2) { setError("名称至少需要 2 个字。"); return; }
-    if (tagline.trim().length < 4) { setError("一句话简介至少需要 4 个字。"); return; }
+    if (!categoryId) { setError(tBotMarketPublish("publish.errorSelectCategory")); return; }
+    if (name.trim().length < 2) { setError(tBotMarketPublish("publish.errorNameTooShort")); return; }
+    if (tagline.trim().length < 4) { setError(tBotMarketPublish("publish.errorTaglineTooShort")); return; }
 
     const tags = tagsText
       .split(/[,，、\s]+/)
@@ -189,7 +201,7 @@ export function BotMarketPublishModal({
       setResult(detail);
       onPublished(detail);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "提交发布失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : tBotMarketPublish("publish.errorSubmitFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -205,7 +217,9 @@ export function BotMarketPublishModal({
           <div className="flex items-center gap-2">
             <Sparkles size={18} className="text-accent" />
             <h2 className="text-[16px] font-semibold">
-              {updatingListing ? `发布新版本 · ${updatingListing.name}` : "分享 Bot 到广场"}
+              {updatingListing
+                ? tBotMarketPublish("publish.titleUpdate", { name: updatingListing.name })
+                : tBotMarketPublish("publish.titleNew")}
             </h2>
           </div>
           <button
@@ -213,7 +227,7 @@ export function BotMarketPublishModal({
             onClick={onClose}
             disabled={submitting}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
-            aria-label="关闭"
+            aria-label={tBotMarket("common.close")}
           >
             <X size={16} />
           </button>
@@ -234,10 +248,10 @@ export function BotMarketPublishModal({
                   </div>
                   <p className="text-[13px] leading-relaxed text-ink-secondary">
                     {result.status === "published"
-                      ? "已通过 AI 内容安全审核并自动上架至 Bot 广场！其他用户安装使用后，你将持续获得四品类算力分润。"
+                      ? tBotMarketPublish("publish.resultPublished")
                       : result.status === "rejected"
-                        ? "AI 内容安全审核未通过，请根据下方提示修改 SOUL.md 或 SKILL.md 后重新提交。"
-                        : "已提交至网关专业 AI 安全审核队列，通常在数秒内完成审核（可在「我的发布」查看结果）。"}
+                        ? tBotMarketPublish("publish.resultRejected")
+                        : tBotMarketPublish("publish.resultPending")}
                   </p>
                 </div>
               </div>
@@ -245,12 +259,12 @@ export function BotMarketPublishModal({
               {result.status !== "published" && result.latest_release?.ai_report && (
                 <div className="rounded-xl border border-hairline bg-card p-4 text-[13px] space-y-2">
                   <div className="font-medium text-ink">
-                    AI 审核摘要（风险分：{result.latest_release.ai_risk_score}）
+                    {tBotMarketPublish("publish.aiSummaryTitle", { score: result.latest_release.ai_risk_score })}
                   </div>
                   <p className="text-ink-secondary">{result.latest_release.ai_report.summary}</p>
                   {result.latest_release.ai_report.rejection_reasons?.length ? (
                     <div className="space-y-1">
-                      <div className="font-medium text-danger">驳回原因</div>
+                      <div className="font-medium text-danger">{tBotMarketPublish("publish.rejectionReasons")}</div>
                       <ul className="list-disc pl-5 text-danger/90">
                         {result.latest_release.ai_report.rejection_reasons.map((r, i) => <li key={i}>{r}</li>)}
                       </ul>
@@ -258,7 +272,7 @@ export function BotMarketPublishModal({
                   ) : null}
                   {result.latest_release.ai_report.fix_suggestions?.length ? (
                     <div className="space-y-1">
-                      <div className="font-medium text-ink">整改建议</div>
+                      <div className="font-medium text-ink">{tBotMarketPublish("publish.fixSuggestions")}</div>
                       <ul className="list-disc pl-5 text-ink-secondary">
                         {result.latest_release.ai_report.fix_suggestions.map((s, i) => <li key={i}>{s}</li>)}
                       </ul>
@@ -273,7 +287,7 @@ export function BotMarketPublishModal({
                   onClick={onClose}
                   className="ui-button rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                 >
-                  完成
+                  {tBotMarket("common.done")}
                 </button>
               </div>
             </div>
@@ -282,8 +296,8 @@ export function BotMarketPublishModal({
               <div className="flex items-start gap-2.5 rounded-xl bg-accent/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-secondary">
                 <ShieldCheck size={16} className="mt-0.5 shrink-0 text-accent" />
                 <div>
-                  <span className="font-medium text-ink">自动隐私脱敏：</span>
-                  仅发布所选 Bot 的 <code className="rounded bg-raised px-1">SOUL.md</code>、勾选的 <code className="rounded bg-raised px-1">Skill</code>（含 <code className="rounded bg-raised px-1">SKILL.md</code> 及附属文本脚本/参考文件）与基础介绍；自动剔除聊天记录、私有 <code className="rounded bg-raised px-1">MEMORY.md</code>、密钥与本机工具权限，且无需上传截图。
+                  <span className="font-medium text-ink">{tBotMarketPublish("publish.privacyTitle")}</span>
+                  {renderPublishCodeTokens(tBotMarketPublish("publish.privacyBody"))}
                 </div>
               </div>
 
@@ -296,11 +310,11 @@ export function BotMarketPublishModal({
 
               {!updatingListing && (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[13px] font-medium text-ink">发布形态</span>
+                  <span className="text-[13px] font-medium text-ink">{tBotMarketPublish("publish.listingTypeLabel")}</span>
                   <div className="inline-flex rounded-xl bg-card p-0.5 ring-[0.5px] ring-hairline/70">
                     {([
-                      { key: "bot", label: "单个专家 Bot" },
-                      { key: "studio", label: "部门整包（2–8 位员工）" },
+                      { key: "bot", labelKey: "publish.listingTypeBot" },
+                      { key: "studio", labelKey: "publish.listingTypeStudio" },
                     ] as const).map(opt => (
                       <button
                         key={opt.key}
@@ -317,7 +331,7 @@ export function BotMarketPublishModal({
                           listingType === opt.key ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink",
                         )}
                       >
-                        {opt.label}
+                        {tBotMarketPublish(opt.labelKey)}
                       </button>
                     ))}
                   </div>
@@ -327,16 +341,16 @@ export function BotMarketPublishModal({
               <div>
                 <label className="mb-1.5 block text-[13px] font-medium text-ink">
                   {listingType === "studio"
-                    ? `勾选部门成员（已选 ${selectedStudioBotIds.length}/8，至少 2 位）`
-                    : "选择要分享的本地 Bot"}
+                    ? tBotMarketPublish("publish.selectStudioMembers", { count: selectedStudioBotIds.length })
+                    : tBotMarketPublish("publish.selectLocalBot")}
                 </label>
                 {loadingBots ? (
                   <div className="flex items-center gap-2 text-[13px] text-ink-secondary">
-                    <Loader2 size={14} className="animate-spin" /> 正在读取本地 Bot…
+                    <Loader2 size={14} className="animate-spin" /> {tBotMarketPublish("publish.loadingLocalBots")}
                   </div>
                 ) : localBots.length === 0 ? (
                   <div className="rounded-xl border border-hairline bg-card px-3 py-2.5 text-[13px] text-ink-secondary">
-                    暂无可分享的本地 Bot（外部编码代理暂不支持分享）。
+                    {tBotMarketPublish("publish.noLocalBots")}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -367,7 +381,7 @@ export function BotMarketPublishModal({
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-[13px] font-medium text-ink">{bot.name}</div>
                             <div className="truncate text-[12px] text-ink-secondary">
-                              SOUL {bot.soul_length} 字 · {bot.skills.length} 个 Skill
+                              {tBotMarketPublish("publish.localBotMeta", { soulLength: bot.soul_length, skillCount: bot.skills.length })}
                             </div>
                           </div>
                         </button>
@@ -381,12 +395,12 @@ export function BotMarketPublishModal({
                 <div className="rounded-xl border border-hairline bg-card p-3 text-[12px] text-ink-secondary space-y-1">
                   <div className="flex items-center gap-1.5 font-medium text-ink">
                     <Users size={13} className="text-accent" />
-                    部门编制预览（{selectedStudioBots.length} 位 AI 员工 · 按实际消耗自动归因分润）
+                    {tBotMarketPublish("publish.studioPreviewTitle", { count: selectedStudioBots.length })}
                   </div>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {selectedStudioBots.map(b => (
                       <span key={b.id} className="rounded-md bg-app px-2 py-0.5 text-[12px] text-ink">
-                        {b.name} · {b.skills.length} 技能
+                        {tBotMarketPublish("publish.studioMemberMeta", { name: b.name, count: b.skills.length })}
                       </span>
                     ))}
                   </div>
@@ -396,19 +410,24 @@ export function BotMarketPublishModal({
               {listingType === "bot" && currentBot && (
                 <div className="rounded-xl border border-hairline bg-card p-3 space-y-2.5">
                   <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-medium text-ink">将打包的 SOUL.md</span>
+                    <span className="font-medium text-ink">{tBotMarketPublish("publish.soulBundleTitle")}</span>
                     <span className={currentBot.soul_length >= 20 ? "text-emerald-500" : "text-danger"}>
-                      {currentBot.soul_length} 字{currentBot.soul_length < 20 ? "（需不少于 20 字）" : ""}
+                      {currentBot.soul_length < 20
+                        ? tBotMarketPublish("publish.soulCharCountShort", { count: currentBot.soul_length })
+                        : tBotMarketPublish("publish.soulCharCount", { count: currentBot.soul_length })}
                     </span>
                   </div>
                   <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg bg-app/70 p-2.5 text-[12px] leading-relaxed text-ink-secondary">
-                    {currentBot.soul || "（未设置 SOUL.md）"}
+                    {currentBot.soul || tBotMarketPublish("publish.soulNotSet")}
                   </pre>
 
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-[12px]">
                       <span className="font-medium text-ink">
-                        内置 SKILL.md（已选 {selectedSkills.length}/{currentBot.skills.length}，安装后默认启用）
+                        {tBotMarketPublish("publish.skillsBundleTitle", {
+                          selected: selectedSkills.length,
+                          total: currentBot.skills.length,
+                        })}
                       </span>
                       {currentBot.skills.length > 0 && (
                         <button
@@ -416,12 +435,14 @@ export function BotMarketPublishModal({
                           onClick={() => setSelectedSkills(selectedSkills.length === currentBot.skills.length ? [] : currentBot.skills.map(s => s.name))}
                           className="text-accent hover:underline"
                         >
-                          {selectedSkills.length === currentBot.skills.length ? "取消全选" : "全选"}
+                          {selectedSkills.length === currentBot.skills.length
+                            ? tBotMarketPublish("publish.deselectAll")
+                            : tBotMarketPublish("publish.selectAll")}
                         </button>
                       )}
                     </div>
                     {currentBot.skills.length === 0 ? (
-                      <div className="text-[12px] text-ink-secondary">该 Bot 暂未安装任何 SKILL.md（可直接仅发布 SOUL.md）。</div>
+                      <div className="text-[12px] text-ink-secondary">{tBotMarketPublish("publish.noSkillsInstalled")}</div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {currentBot.skills.map(sk => {
@@ -443,7 +464,7 @@ export function BotMarketPublishModal({
                               <span>{sk.name}</span>
                               {sk.files && sk.files.length > 0 && (
                                 <span className="rounded bg-raised px-1 py-0.5 text-[11px] text-ink-tertiary">
-                                  +{sk.files.length} 文件
+                                  {tBotMarketPublish("publish.skillFilesBadge", { count: sk.files.length })}
                                 </span>
                               )}
                             </label>
@@ -457,18 +478,18 @@ export function BotMarketPublishModal({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">展示名称 *</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.nameLabel")}</label>
                   <input
                     value={name}
                     onChange={e => setName(e.target.value)}
                     maxLength={60}
-                    placeholder="例如：爆款小红书图文运营专家"
+                    placeholder={tBotMarketPublish("publish.namePlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                     required
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">分类 *</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.categoryLabel")}</label>
                   <Select
                     value={categoryId}
                     onChange={e => setCategoryId(Number(e.target.value))}
@@ -483,46 +504,46 @@ export function BotMarketPublishModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-[13px] font-medium text-ink">一句话简介 *</label>
+                <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.taglineLabel")}</label>
                 <input
                   value={tagline}
                   onChange={e => setTagline(e.target.value)}
                   maxLength={160}
-                  placeholder="一句话说明这个 Bot 擅长解决什么问题（4–160 字）"
+                  placeholder={tBotMarketPublish("publish.taglinePlaceholder")}
                   className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                   required
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[13px] font-medium text-ink">详细说明</label>
+                <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.descriptionLabel")}</label>
                 <textarea
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   rows={3}
                   maxLength={4000}
-                  placeholder="介绍适用场景、核心工作流与使用技巧（选填）"
+                  placeholder={tBotMarketPublish("publish.descriptionPlaceholder")}
                   className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">标签（逗号分隔，最多 6 个）</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.tagsLabel")}</label>
                   <input
                     value={tagsText}
                     onChange={e => setTagsText(e.target.value)}
-                    placeholder="文案，自媒体，小红书"
+                    placeholder={tBotMarketPublish("publish.tagsPlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">示例提问（每行 1 条，最多 3 条）</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.promptsLabel")}</label>
                   <textarea
                     value={promptsText}
                     onChange={e => setPromptsText(e.target.value)}
                     rows={2}
-                    placeholder={"帮我写一篇咖啡探店笔记\n把这段口播改写成爆款标题"}
+                    placeholder={tBotMarketPublish("publish.promptsPlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                   />
                 </div>
@@ -530,15 +551,15 @@ export function BotMarketPublishModal({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">预估算力档位</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.costTierLabel")}</label>
                   <Select
                     value={costTier}
                     onChange={e => setCostTier(e.target.value as MarketCostTier)}
                     className="w-full"
                   >
-                    <option value="light">省流（轻量文本为主）</option>
-                    <option value="standard">标准算力（常规多步任务）</option>
-                    <option value="heavy">高算力（重度生图 / 视频 / 深度调研）</option>
+                    <option value="light">{tBotMarketPublish("publish.costTierLight")}</option>
+                    <option value="standard">{tBotMarketPublish("publish.costTierStandard")}</option>
+                    <option value="heavy">{tBotMarketPublish("publish.costTierHeavy")}</option>
                   </Select>
                 </div>
                 {evalSamples.length > 0 && (
@@ -551,7 +572,7 @@ export function BotMarketPublishModal({
                     />
                     <FlaskConical size={14} className="shrink-0 text-emerald-500" />
                     <span className="text-ink">
-                      附带能力实验室实测样例（{evalSamples.length} 条，上架获「已实测」标识）
+                      {tBotMarketPublish("publish.attachEvalSamples", { count: evalSamples.length })}
                     </span>
                   </label>
                 )}
@@ -559,12 +580,12 @@ export function BotMarketPublishModal({
 
               {updatingListing && (
                 <div>
-                  <label className="mb-1 block text-[13px] font-medium text-ink">版本更新日志</label>
+                  <label className="mb-1 block text-[13px] font-medium text-ink">{tBotMarketPublish("publish.changelogLabel")}</label>
                   <input
                     value={changelog}
                     onChange={e => setChangelog(e.target.value)}
                     maxLength={500}
-                    placeholder="说明本版本优化了哪些人设或新增了什么技能"
+                    placeholder={tBotMarketPublish("publish.changelogPlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
                   />
                 </div>
@@ -581,7 +602,7 @@ export function BotMarketPublishModal({
               disabled={submitting}
               className="rounded-xl border border-hairline px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
             >
-              取消
+              {tBotMarket("common.cancel")}
             </button>
             <button
               type="submit"
@@ -596,7 +617,7 @@ export function BotMarketPublishModal({
               className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <Loader2 size={14} className="animate-spin" />}
-              {updatingListing ? "提交新版本审核" : "提交发布审核"}
+              {updatingListing ? tBotMarketPublish("publish.submitUpdate") : tBotMarketPublish("publish.submitNew")}
             </button>
           </div>
         )}

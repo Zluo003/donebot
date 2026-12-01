@@ -26,7 +26,7 @@ function turnLimitLabel(minutes: number): string {
 }
 
 function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean } {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const findOpen = useChatFindOpen(group.threadId);
   const limit = useConversationTurnLimit(group);
@@ -35,7 +35,7 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
   const hasMessages = messages.length > 0;
   const transcript = () => formatTranscriptMarkdown({ title: group.name, messages, isGroup: true });
   const threads = showThreads ? [] : orderedThreadList(group.tasks ?? []);
-  const usage = groupUsageSummary(group.usage);
+  const usage = groupUsageSummary(group.usage, { hideUsdCost: Boolean(state.config?.donebot?.enabled) });
   const items: SidebarMenuItem[] = [
     {
       key: "find",

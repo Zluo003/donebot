@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async () => ({
@@ -55,6 +56,7 @@ const bridge = {
 };
 
 beforeEach(() => {
+  setLocale("zh");
   state = {
     available: true,
     visible: false,
@@ -83,6 +85,7 @@ afterEach(async () => {
   root = null;
   host.remove();
   delete (window as { ogb?: unknown }).ogb;
+  setLocale("en");
 });
 
 async function mount(simple = false) {
@@ -196,5 +199,33 @@ describe("DesktopPetSettings", () => {
     await act(async () => { await Promise.resolve(); });
     expect(bridge.set).toHaveBeenCalledWith({ wakeWord: "" });
     expect(host.textContent).toContain("语音唤醒（喊「你好多宝」）");
+  });
+
+  it("renders localized Desktop Pet settings in English (en) and Traditional Chinese (zh-tw)", async () => {
+    setLocale("en");
+    state = { ...state, enabled: true, voiceMode: true };
+    await mount();
+    expect(host.textContent).toContain("Desktop Pet");
+    expect(host.textContent).toContain("Default pet reply mode");
+    expect(host.textContent).toContain("Voice playback (TTS)");
+    expect(host.textContent).toContain("Chief Coordinator voice");
+    expect(host.textContent).toContain("Voice wake (say \"你好多宝\")");
+    expect(host.textContent).toContain("Custom wake word");
+    expect(host.textContent).toContain("Voice alerts for pending approvals");
+    expect(host.textContent).toContain("Auto-hide in fullscreen apps");
+
+    await act(async () => root?.unmount());
+    root = null;
+
+    setLocale("zh-tw");
+    await mount();
+    expect(host.textContent).toContain("桌面寵物");
+    expect(host.textContent).toContain("桌寵預設回覆方式");
+    expect(host.textContent).toContain("語音播報（TTS）");
+    expect(host.textContent).toContain("主協調音色");
+    expect(host.textContent).toContain("語音喚醒（喊「你好多宝」）");
+    expect(host.textContent).toContain("自訂喚醒詞");
+    expect(host.textContent).toContain("待審核回報語音提醒");
+    expect(host.textContent).toContain("全螢幕應用程式時自動隱藏");
   });
 });

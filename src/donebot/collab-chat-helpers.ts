@@ -1,4 +1,5 @@
 import type { CollabChatScopeType, DoneBotChatMessage } from "../../shared/donebot-collab";
+import { dtCollabShell } from "./i18n/collab-shell";
 
 const MENTION_PATTERN = /(?:^|[\s([{"'，。！？、])@([^\s@]{0,40})$/;
 
@@ -45,8 +46,10 @@ export function formatMessageStamp(iso: string): string {
   const sameDay = date.getFullYear() === now.getFullYear()
     && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  if (sameDay) return `今天 ${hhmm}`;
-  if (date.getFullYear() === now.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日 ${hhmm}`;
+  if (sameDay) return dtCollabShell("collab.time.today", { time: hhmm });
+  if (date.getFullYear() === now.getFullYear()) {
+    return dtCollabShell("collab.time.monthDay", { month: date.getMonth() + 1, day: date.getDate(), time: hhmm });
+  }
   return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${hhmm}`;
 }
 
@@ -83,11 +86,11 @@ export function uploadChatFile(
         try {
           resolve(JSON.parse(xhr.responseText) as DoneBotChatMessage);
         } catch {
-          reject(new Error("服务器返回了无效的文件消息。"));
+          reject(new Error(dtCollabShell("collab.err.invalidFileResponse")));
         }
         return;
       }
-      let message = `发送文件失败（HTTP ${xhr.status}）。`;
+      let message = dtCollabShell("collab.err.sendFileHttp", { status: xhr.status });
       try {
         const parsed = JSON.parse(xhr.responseText) as { error?: string; message?: string };
         if (parsed?.error) message = parsed.error;
@@ -95,8 +98,8 @@ export function uploadChatFile(
       } catch { /* fallback */ }
       reject(new Error(message));
     };
-    xhr.onerror = () => reject(new Error("网络中断，发送文件失败。"));
-    xhr.ontimeout = () => reject(new Error("发送文件超时，请稍后重试。"));
+    xhr.onerror = () => reject(new Error(dtCollabShell("collab.err.sendFileNetwork")));
+    xhr.ontimeout = () => reject(new Error(dtCollabShell("collab.err.sendFileTimeout")));
     xhr.send(file);
   });
 }
@@ -104,7 +107,7 @@ export function uploadChatFile(
 export async function triggerFileDownload(fileId: string, fileName: string) {
   const res = await fetch(`/api/donebot/collab/chats/files/${encodeURIComponent(fileId)}`, { credentials: "same-origin" });
   if (!res.ok) {
-    let msg = `下载失败（HTTP ${res.status}）。`;
+    let msg = dtCollabShell("collab.err.downloadHttp", { status: res.status });
     try {
       const payload = await res.json() as { error?: string };
       if (payload?.error) msg = payload.error;

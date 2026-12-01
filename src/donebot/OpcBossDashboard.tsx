@@ -22,6 +22,7 @@ import {
   useReviseDraft,
 } from "./paperclip-revise-draft-store";
 import { OpcDecisionCardFooter, OpcInsetPanel, OpcMetricCard } from "./paperclip-ui";
+import { opcT } from "./i18n/opc";
 
 function CompactReportCard({
   report,
@@ -38,7 +39,7 @@ function CompactReportCard({
   const [draft, updateDraft] = useReviseDraft(draftKey);
   const [error, setError] = useState("");
   const busy = draft.working !== null;
-  const approveLabel = report.workflow && !report.workflow.isLastStep ? "通过并继续" : "通过";
+  const approveLabel = report.workflow && !report.workflow.isLastStep ? opcT("common.approveAndContinue") : opcT("common.approve");
 
   const approve = async () => {
     if (!claimReviseDraftWork(draftKey, "approve")) return;
@@ -66,7 +67,7 @@ function CompactReportCard({
       notifyOpcOverviewChanged("boss-dashboard");
       onResolved(report.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "操作失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : opcT("common.actionFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -106,7 +107,7 @@ function CompactReportCard({
       notifyOpcOverviewChanged("boss-dashboard");
       onResolved(report.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "派发修改意见失败。");
+      setError(err instanceof Error ? err.message : opcT("common.dispatchRevisionFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -115,7 +116,7 @@ function CompactReportCard({
     <article className="flex flex-col gap-2.5 rounded-xl bg-card p-3 ring-[0.5px] ring-hairline/60">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[12px] font-medium text-ink">
-          {report.workflow ? `${report.workflow.workflowName} · ${report.workflow.stepName}` : "正式汇报"}
+          {report.workflow ? `${report.workflow.workflowName} · ${report.workflow.stepName}` : opcT("common.formalReport")}
         </span>
         <span className="shrink-0 truncate text-[11px] text-ink-tertiary">
           {report.botName}
@@ -138,15 +139,15 @@ function CompactReportCard({
             {report.attachments.length > 0 && (
               <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-tertiary">
                 <Paperclip size={11} aria-hidden="true" />
-                <span>{report.attachments.length} 份附件（去工作台展开阅读与下载）</span>
+                <span>{opcT("dashboard.attachmentsHint", { count: report.attachments.length })}</span>
               </div>
             )}
           </button>
           <button
             type="button"
             onClick={() => onJump(report)}
-            aria-label={`定位到「${report.title}」`}
-            title="查看原对话"
+            aria-label={opcT("dashboard.locateAria", { title: report.title })}
+            title={opcT("common.viewOriginalChat")}
             className="shrink-0 rounded-md p-1 text-ink-tertiary transition-colors hover:bg-raised hover:text-ink"
           >
             <ArrowUpRight size={14} aria-hidden="true" />
@@ -159,7 +160,7 @@ function CompactReportCard({
               value={draft.reason}
               onChange={e => updateDraft({ reason: e.target.value })}
               rows={2}
-              placeholder="写一句修改意见（将自动发给该 Bot 返工）…"
+              placeholder={opcT("dashboard.revisePlaceholder")}
               className="w-full resize-none rounded-lg border border-hairline/70 bg-panel px-2.5 py-1.5 text-[12px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent"
             />
           </div>
@@ -177,7 +178,7 @@ function CompactReportCard({
               onClick={() => updateDraft({ revising: false })}
               className="text-[12px] text-ink-tertiary hover:text-ink"
             >
-              取消批注
+              {opcT("common.cancelNote")}
             </button>
           ) : (
             <button
@@ -185,7 +186,7 @@ function CompactReportCard({
               onClick={onOpenBoss}
               className="text-[12px] text-accent hover:underline"
             >
-              展开完整报告
+              {opcT("dashboard.expandFullReport")}
             </button>
           )
         }
@@ -197,7 +198,7 @@ function CompactReportCard({
           className="inline-flex h-7 items-center gap-1 rounded-lg bg-raised px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-control hover:text-ink disabled:opacity-50"
         >
           {draft.working === "revise" ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />}
-          {draft.revising ? "发送修改" : "打回修改"}
+          {draft.revising ? opcT("common.sendRevision") : opcT("common.requestChanges")}
         </button>
         <button
           type="button"
@@ -286,21 +287,21 @@ export function OpcBossDashboard() {
   const activeAutomationCount = (state.routines ?? []).filter(r => r.enabled).length + (overview.activeWorkflowCount ?? 0);
 
   return (
-    <section aria-label="工作台概览" className="mx-[13px] mb-2 mt-1 space-y-2.5">
+    <section aria-label={opcT("dashboard.overviewAria")} className="mx-[13px] mb-2 mt-1 space-y-2.5">
       <div className="flex items-center justify-between px-0.5">
-        <span className="text-[12px] font-medium text-ink-secondary">工作台</span>
+        <span className="text-[12px] font-medium text-ink-secondary">{opcT("common.workbench")}</span>
         <button
           type="button"
           onClick={openBoss}
           className="inline-flex items-center gap-0.5 text-[12px] font-medium text-accent hover:underline"
         >
-          打开完整工作台 <ArrowUpRight size={12} aria-hidden="true" />
+          {opcT("dashboard.openFullWorkbench")} <ArrowUpRight size={12} aria-hidden="true" />
         </button>
       </div>
       <div className="flex gap-2">
         <OpcMetricCard
           icon={CheckCircle2}
-          label="待我审批"
+          label={opcT("dashboard.pendingApprovals")}
           value={totalPendingCount}
           tone={totalPendingCount > 0 ? "accent" : "neutral"}
           active={approvalsExpanded && totalPendingCount > 0}
@@ -308,14 +309,14 @@ export function OpcBossDashboard() {
         />
         <OpcMetricCard
           icon={Zap}
-          label="自动化"
+          label={opcT("dashboard.automation")}
           value={activeAutomationCount}
           tone="neutral"
           onClick={() => dispatch({ type: "showRoutines", view: "list" })}
         />
         <OpcMetricCard
           icon={Coins}
-          label="30日算力"
+          label={opcT("dashboard.spend30d")}
           value={overview.spend.available ? formatCny(overview.spend.totalCost) : "—"}
           active={spendOpen}
           onClick={overview.spend.available ? () => setSpendOpen(v => !v) : undefined}
@@ -326,25 +327,30 @@ export function OpcBossDashboard() {
         <div
           tabIndex={0}
           role="region"
-          aria-label="单 Bot 近 30 日真实算力消耗明细"
+          aria-label={opcT("dashboard.spendRegionAria")}
           className="max-h-56 overflow-auto rounded-xl bg-card ring-[0.5px] ring-hairline/60"
         >
           <div className="flex items-center justify-between border-b border-hairline/40 px-3 py-2 text-[12px] text-ink-secondary">
-            <span className="font-medium text-ink">近 {overview.spend.days} 日实际消费透视</span>
+            <span className="font-medium text-ink">{opcT("dashboard.spendTitle", { days: overview.spend.days })}</span>
             <span className="tabular-nums text-ink-tertiary">
-              LLM {formatCny(overview.spend.llmCost)} · 图 {formatCny(overview.spend.imageCost)} · 视 {formatCny(overview.spend.videoCost)} · 乐 {formatCny(overview.spend.musicCost)}
+              {opcT("dashboard.spendBreakdown", {
+                llm: formatCny(overview.spend.llmCost),
+                image: formatCny(overview.spend.imageCost),
+                video: formatCny(overview.spend.videoCost),
+                music: formatCny(overview.spend.musicCost),
+              })}
             </span>
           </div>
           {overview.spend.bots.length === 0 ? (
-            <p className="px-3 py-4 text-center text-[12px] text-ink-tertiary">暂无单 Bot 消费记录</p>
+            <p className="px-3 py-4 text-center text-[12px] text-ink-tertiary">{opcT("dashboard.spendEmpty")}</p>
           ) : (
             <table className="w-full border-collapse text-left text-[12px]">
               <thead className="sticky top-0 bg-card/95 text-[11px] text-ink-tertiary backdrop-blur-sm">
                 <tr className="border-b border-hairline/40">
-                  <th scope="col" className="px-3 py-1.5 font-medium">员工</th>
-                  <th scope="col" className="px-2 py-1.5 text-right font-medium">LLM</th>
-                  <th scope="col" className="px-2 py-1.5 text-right font-medium">媒体</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">合计</th>
+                  <th scope="col" className="px-3 py-1.5 font-medium">{opcT("dashboard.colEmployee")}</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">{opcT("dashboard.colLlm")}</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">{opcT("dashboard.colMedia")}</th>
+                  <th scope="col" className="px-3 py-1.5 text-right font-medium">{opcT("dashboard.colTotal")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline/30">
@@ -370,8 +376,8 @@ export function OpcBossDashboard() {
       {approvalsExpanded && totalPendingCount > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between px-0.5 text-[12px] text-ink-tertiary">
-            <span>待审批汇报</span>
-            <span className="tabular-nums">{totalPendingCount} 份</span>
+            <span>{opcT("dashboard.pendingReportsHeading")}</span>
+            <span className="tabular-nums">{opcT("dashboard.reportCount", { count: totalPendingCount })}</span>
           </div>
           {pendingReports.slice(0, 4).map(report => (
             <CompactReportCard

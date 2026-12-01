@@ -2,12 +2,13 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXTERNAL_CODING_AGENTS, type ExternalCodingAgentStatus } from "../../shared/coding-agents";
 import { BotAvatar } from "@/components/Avatar";
 import { BotModelBadge } from "@/components/BotModelBadge";
 import { ProviderMark } from "@/components/ProviderIcons";
 import { configuredModelInstances } from "@/lib/engine-rail";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,6 +105,16 @@ describe("CodingAgentsDialog already-added state", () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
+  beforeAll(async () => {
+    await loadLocale("zh");
+    await loadLocale("zh-tw");
+    setLocale("en");
+  });
+
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
   afterEach(async () => {
     if (root) {
       await act(async () => { root!.unmount(); });
@@ -113,38 +124,39 @@ describe("CodingAgentsDialog already-added state", () => {
     container = null;
     dialogFixture.api.mockReset();
     dialogFixture.dispatch.mockReset();
+    setLocale("en");
+  });
+
+  const makeAgent = (overrides: Partial<ExternalCodingAgentStatus>): ExternalCodingAgentStatus => ({
+    id: "codex",
+    instanceId: "coding-codex",
+    driverKind: "codex",
+    name: "Codex",
+    displayName: "Codex",
+    vendor: "OpenAI",
+    tagline: "OpenAI local coding agent",
+    docsUrl: "https://example.invalid",
+    loginGuide: "",
+    installed: true,
+    authenticated: true,
+    source: "desktop",
+    desktopAppDetected: true,
+    cliPath: "/usr/local/bin/codex",
+    version: "1.0.0",
+    account: null,
+    reason: null,
+    supportsManagedInstall: false,
+    supportsInAppAuth: false,
+    models: { default: "auto", options: [{ id: "auto", label: "Auto" }] },
+    bots: [],
+    ...overrides,
   });
 
   it("hides add-as-bot controls for already-added agents while keeping them for unadded ready agents", async () => {
-    const baseAgent = (overrides: Partial<ExternalCodingAgentStatus>): ExternalCodingAgentStatus => ({
-      id: "codex",
-      instanceId: "coding-codex",
-      driverKind: "codex",
-      name: "Codex",
-      displayName: "Codex",
-      vendor: "OpenAI",
-      tagline: "OpenAI 官方本地编程 Agent",
-      docsUrl: "https://example.invalid",
-      loginGuide: "",
-      installed: true,
-      authenticated: true,
-      source: "desktop",
-      desktopAppDetected: true,
-      cliPath: "/usr/local/bin/codex",
-      version: "1.0.0",
-      account: null,
-      reason: null,
-      supportsManagedInstall: false,
-      supportsInAppAuth: false,
-      models: { default: "auto", options: [{ id: "auto", label: "Auto" }] },
-      bots: [],
-      ...overrides,
-    });
-
     dialogFixture.api.mockResolvedValue({
       agents: [
-        baseAgent({ id: "codex", name: "Codex", displayName: "Codex", bots: [] }),
-        baseAgent({
+        makeAgent({ id: "codex", name: "Codex", displayName: "Codex", bots: [] }),
+        makeAgent({
           id: "antigravity",
           instanceId: "coding-antigravity",
           driverKind: "antigravityAgent",
@@ -174,5 +186,49 @@ describe("CodingAgentsDialog already-added state", () => {
     expect(agCard.textContent).not.toContain("绑定项目目录");
     expect(agCard.textContent).toContain("进入对话");
     expect(agCard.textContent).toContain("已添加");
+  });
+
+  it("renders CodingAgentsDialog copy dynamically in en and zh-tw", async () => {
+    dialogFixture.api.mockResolvedValue({
+      agents: [
+        makeAgent({ id: "codex", name: "Codex", displayName: "Codex", bots: [] }),
+        makeAgent({
+          id: "antigravity",
+          instanceId: "coding-antigravity",
+          driverKind: "antigravityAgent",
+          name: "Antigravity",
+          displayName: "Antigravity",
+          vendor: "Google",
+          bots: [{ id: "bot-ag", name: "Antigravity" }],
+        }),
+      ],
+    });
+
+    setLocale("en");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root!.render(createElement(CodingAgentsDialog, { open: true, onClose: () => {} }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(container.textContent).toContain("Connect External Coding Agent");
+    expect(container.querySelector('[data-coding-agent-card="codex"]')?.textContent).toContain("Add as Bot");
+    expect(container.querySelector('[data-coding-agent-card="codex"]')?.textContent).toContain("Bind project folder");
+    expect(container.querySelector('[data-coding-agent-card="antigravity"]')?.textContent).toContain("Open chat");
+    expect(container.querySelector('[data-coding-agent-card="antigravity"]')?.textContent).toContain("Added");
+
+    setLocale("zh-tw");
+    await act(async () => {
+      root!.render(createElement(CodingAgentsDialog, { open: true, onClose: () => {} }));
+    });
+
+    expect(container.textContent).toContain("連接外部程式開發 Agent");
+    expect(container.querySelector('[data-coding-agent-card="codex"]')?.textContent).toContain("加入為機器人");
+    expect(container.querySelector('[data-coding-agent-card="codex"]')?.textContent).toContain("綁定專案資料夾");
+    expect(container.querySelector('[data-coding-agent-card="antigravity"]')?.textContent).toContain("進入對話");
+    expect(container.querySelector('[data-coding-agent-card="antigravity"]')?.textContent).toContain("已加入");
   });
 });

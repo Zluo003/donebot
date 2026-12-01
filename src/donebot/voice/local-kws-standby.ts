@@ -4,6 +4,7 @@
  * Guarantees ZERO cloud ASR WebSocket connections while waiting for the wake word.
  */
 import type { KeywordEntry } from "@sherpaw/kws";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { buildKwsKeywordEntries, parseTokensText } from "./kws-pinyin";
 import { classifyMicCaptureError, startMicCapture, type MicCaptureDeps, type MicCaptureHandle, type MicChunk } from "./mic-capture";
 import { ASR_SAMPLE_RATE, pcm16ToFloat32 } from "./pcm";
@@ -124,7 +125,7 @@ export function createLocalKwsStandbySession(
       if (!stopped) {
         options.onError?.({
           code: "kws-unavailable",
-          message: err instanceof Error ? err.message : "离线唤醒模型加载失败。",
+          message: err instanceof Error ? err.message : dtVoicePet("voice.kws.loadFailed"),
         });
       }
       return;
@@ -134,7 +135,7 @@ export function createLocalKwsStandbySession(
     if (!assets || !assets.wasmBinary?.byteLength || !assets.encoder?.byteLength || !assets.tokens) {
       options.onError?.({
         code: "kws-unavailable",
-        message: "当前客户端未找到离线唤醒模型文件。",
+        message: dtVoicePet("voice.kws.missingAssets"),
       });
       return;
     }
@@ -144,7 +145,7 @@ export function createLocalKwsStandbySession(
     if (keywords.length === 0) {
       options.onError?.({
         code: "kws-invalid-keyword",
-        message: "当前唤醒词无法转换为离线唤醒音素，请使用 2 个及以上常见汉字。",
+        message: dtVoicePet("voice.kws.invalidKeyword"),
       });
       return;
     }
@@ -190,7 +191,7 @@ export function createLocalKwsStandbySession(
           return;
         }
         if (data.type === "error") {
-          const message = typeof data.message === "string" ? data.message : "离线唤醒引擎运行异常。";
+          const message = typeof data.message === "string" ? data.message : dtVoicePet("voice.kws.runtimeError");
           if (!settled) {
             finishErr(message);
           } else {
@@ -200,7 +201,7 @@ export function createLocalKwsStandbySession(
       };
 
       w.onerror = () => {
-        finishErr("离线唤醒 Worker 初始化失败。");
+        finishErr(dtVoicePet("voice.kws.workerInitFailed"));
       };
 
       w.postMessage(
@@ -224,7 +225,7 @@ export function createLocalKwsStandbySession(
       teardown();
       options.onError?.({
         code: "kws-unavailable",
-        message: err instanceof Error ? err.message : "离线唤醒引擎初始化失败。",
+        message: err instanceof Error ? err.message : dtVoicePet("voice.kws.initFailed"),
       });
     });
 

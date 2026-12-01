@@ -7,6 +7,8 @@
  * - Playback stays inside Chromium's audio pipeline so getUserMedia AEC cancels speaker output cleanly.
  */
 
+import { resolveDoneBotLocale } from "@/donebot/i18n/core";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { createStreamingPcmPlayer, type StreamingPcmPlayer } from "@/donebot/voice/pcm-player";
 
 const MAX_CACHE_ENTRIES = 16;
@@ -53,14 +55,31 @@ function splitForSpeak(text: string): string[] {
   return chunks;
 }
 
-function pickLocalChineseVoice(): SpeechSynthesisVoice | null {
+function resolveSystemSpeechLang(): string {
+  const code = resolveDoneBotLocale();
+  if (code === "zh-tw") return "zh-TW";
+  if (code === "zh") return "zh-CN";
+  return "en-US";
+}
+
+function pickLocalSystemVoice(langTag: string): SpeechSynthesisVoice | null {
   try {
     const voices = window.speechSynthesis?.getVoices?.() ?? [];
     if (!voices.length) return null;
-    const zh = voices.filter((v) => /^zh(?:[-_]|$)/i.test(v.lang));
-    return zh.find((v) => /tingting|meijia|sinji|yating|enhanced|premium/i.test(v.name))
-      ?? zh.find((v) => /zh[-_]cn/i.test(v.lang))
-      ?? zh[0]
+    if (langTag.toLowerCase().startsWith("zh")) {
+      const zh = voices.filter((v) => /^zh(?:[-_]|$)/i.test(v.lang));
+      const exactRe = langTag.toLowerCase() === "zh-tw" ? /zh[-_](?:tw|hant|hk)/i : /zh[-_]cn/i;
+      return zh.find((v) => exactRe.test(v.lang) && /tingting|meijia|sinji|yating|enhanced|premium/i.test(v.name))
+        ?? zh.find((v) => exactRe.test(v.lang))
+        ?? zh.find((v) => /tingting|meijia|sinji|yating|enhanced|premium/i.test(v.name))
+        ?? zh[0]
+        ?? voices.find((v) => v.default)
+        ?? voices[0]
+        ?? null;
+    }
+    const en = voices.filter((v) => /^en(?:[-_]|$)/i.test(v.lang));
+    return en.find((v) => /samantha|alex|enhanced|premium|natural/i.test(v.name))
+      ?? en[0]
       ?? voices.find((v) => v.default)
       ?? voices[0]
       ?? null;
@@ -241,8 +260,9 @@ export function createPetTtsPlayer(deps?: {
       try {
         window.speechSynthesis.cancel();
         const utterance = new window.SpeechSynthesisUtterance(text);
-        utterance.lang = "zh-CN";
-        const voice = pickLocalChineseVoice();
+        const langTag = resolveSystemSpeechLang();
+        utterance.lang = langTag;
+        const voice = pickLocalSystemVoice(langTag);
         if (voice) utterance.voice = voice;
         utterance.rate = 1.06;
         utterance.onend = () => finish(true);
@@ -362,7 +382,7 @@ export function createPetTtsPlayer(deps?: {
             return { ok: false, interrupted: true };
           }
           if (!spokeNative) {
-            return { ok: false, usedFallback, error: "语音播放失败" };
+            return { ok: false, usedFallback, error: dtVoicePet("pet.tts.playbackFailed") };
           }
         }
         return { ok: true, ...(usedFallback ? { usedFallback } : {}) };

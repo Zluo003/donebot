@@ -163,7 +163,16 @@ export function createDoneBotOpcRoutes(deps: DoneBotOpcRouteDeps): RouteHandler 
   const runningHeartbeats = new Set<string>();
   const recentSilentRuns = new Map<string, { samples: RecentRunSample[]; progressIds: Set<string> }>();
 
-  const loadSpend = async (days: number): Promise<OpcSpendResponse> => {
+  const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
+
+  const loadSpend = async (
+    query: number | { days: number; start?: string; end?: string; cutoffDays?: number },
+  ): Promise<OpcSpendResponse> => {
+    const opts = typeof query === "number" ? { days: query } : query;
+    const days = Math.max(1, Math.min(365, Math.round(opts.days || 30)));
+    const start = opts.start?.trim() || undefined;
+    const end = opts.end?.trim() || undefined;
+    const cutoffDays = opts.cutoffDays && opts.cutoffDays > 0 ? Math.min(365, Math.round(opts.cutoffDays)) : undefined;
     const empty: OpcSpendResponse = {
       available: false,
       days,
@@ -176,7 +185,49 @@ export function createDoneBotOpcRoutes(deps: DoneBotOpcRouteDeps): RouteHandler 
       raw: null,
     };
     try {
-      const raw = await marketClient.getSpendSummary(days);
+      let raw = await marketClient.getSpendSummary({ days, start, end });
+      const startMs = start ? Date.parse(start) : Number.NaN;
+      // Compatibility fallback while remote gateway rolls out exact [start, end] filtering.
+      if (start && end && Number.isFinite(startMs) && !raw.start_time) {
+        let rows = (raw.bots ?? []).filter((row) => {
+          const usedMs = Date.parse(row.last_used_at);
+          return !Number.isFinite(usedMs) || usedMs >= startMs;
+        });
+        if (cutoffDays && cutoffDays < days) {
+          const recent = await marketClient.getSpendSummary(cutoffDays);
+          const recentByBot = new Map((recent.bots ?? []).map((row) => [row.bot_id, row]));
+          rows = rows
+            .map((row) => {
+              const sub = recentByBot.get(row.bot_id);
+              if (!sub) return row;
+              const llm = round6(Math.max(0, row.llm_cost - sub.llm_cost));
+              const image = round6(Math.max(0, row.image_cost - sub.image_cost));
+              const video = round6(Math.max(0, row.video_cost - sub.video_cost));
+              const music = round6(Math.max(0, row.music_cost - sub.music_cost));
+              const total = round6(Math.max(0, row.total_cost - sub.total_cost));
+              return {
+                ...row,
+                total_cost: total,
+                llm_cost: llm,
+                image_cost: image,
+                video_cost: video,
+                music_cost: music,
+                event_count: Math.max(0, row.event_count - sub.event_count),
+              };
+            })
+            .filter((row) => row.total_cost > 0);
+        }
+        raw = {
+          ...raw,
+          days,
+          total_cost: round6(rows.reduce((sum, r) => sum + r.total_cost, 0)),
+          llm_cost: round6(rows.reduce((sum, r) => sum + r.llm_cost, 0)),
+          image_cost: round6(rows.reduce((sum, r) => sum + r.image_cost, 0)),
+          video_cost: round6(rows.reduce((sum, r) => sum + r.video_cost, 0)),
+          music_cost: round6(rows.reduce((sum, r) => sum + r.music_cost, 0)),
+          bots: rows,
+        };
+      }
       const botMap = new Map(deps.store.bots.map(b => [b.id, b]));
       return {
         available: true,
@@ -396,7 +447,11 @@ export function createDoneBotOpcRoutes(deps: DoneBotOpcRouteDeps): RouteHandler 
       if (method === "GET" && reqPath === "/api/donebot/opc/spend") {
         const daysRaw = Number(url.searchParams.get("days") ?? "30");
         const days = Number.isFinite(daysRaw) && daysRaw > 0 ? Math.min(365, Math.round(daysRaw)) : 30;
-        return json(res, 200, await loadSpend(days));
+        const start = url.searchParams.get("start")?.trim() || undefined;
+        const end = url.searchParams.get("end")?.trim() || undefined;
+        const cutoffRaw = Number(url.searchParams.get("cutoffDays") ?? "");
+        const cutoffDays = Number.isFinite(cutoffRaw) && cutoffRaw > 0 ? Math.min(365, Math.round(cutoffRaw)) : undefined;
+        return json(res, 200, await loadSpend({ days, start, end, cutoffDays }));
       }
 
       // --- Goals ---

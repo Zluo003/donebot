@@ -34,6 +34,8 @@ export interface MarketBotSpendRow {
 
 export interface MarketBotSpendSummary {
   days: number;
+  start_time?: string;
+  end_time?: string;
   total_cost: number;
   llm_cost: number;
   image_cost: number;

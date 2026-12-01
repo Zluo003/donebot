@@ -1,5 +1,5 @@
 import type { DoneBotGatewayModel, DoneBotModelKind } from "../../shared/donebot";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 
 export const MODEL_PRICE_CATEGORIES = [
   { kind: "text", labelKey: "donebot.pricing.llm" },
@@ -52,5 +52,5 @@ export function doneBotModelPrices(model: DoneBotGatewayModel, kind: DoneBotMode
 }
 
 export function formatModelPrice(amount: number): string {
-  return amount.toLocaleString("zh-CN", { maximumSignificantDigits: 12 });
+  return amount.toLocaleString(activeLocale(), { maximumSignificantDigits: 12 });
 }

@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import type { DoneBotBrowserProxyConfig, DoneBotBrowserProxyState } from "../../shared/donebot";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn() }));
@@ -14,6 +15,7 @@ let root: Root;
 let currentState: DoneBotBrowserProxyState;
 
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   currentState = {
     mode: "system",
@@ -37,6 +39,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  setLocale("en");
 });
 
 const mount = async () => {
@@ -100,4 +103,18 @@ it("hides cleanly on cloud or non-admin runtimes when route is unavailable", asy
   fixture.api.mockRejectedValueOnce(new Error("Not Found"));
   await mount();
   expect(host.innerHTML).toBe("");
+});
+
+it("renders browser proxy settings in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount();
+  expect(host.textContent).toContain("Bot Browser Proxy");
+  expect(host.textContent).toContain("System proxy detected: socks5://127.0.0.1:10808");
+  expect(host.querySelector('select[aria-label="Bot browser proxy mode"]')).not.toBeNull();
+
+  setLocale("zh-tw");
+  await mount();
+  expect(host.textContent).toContain("Bot 瀏覽器代理");
+  expect(host.textContent).toContain("已偵測到系統代理：socks5://127.0.0.1:10808");
+  expect(host.querySelector('button[aria-label="重新偵測系統代理"]')).not.toBeNull();
 });

@@ -247,7 +247,7 @@ export function RoomHeader({
           />
           {!setupPending && <ConversationTurnLimit group={group} />}
           <RoomHeaderCallButton group={group} members={members} />
-          <GroupUsageChip usage={group.usage} />
+          <GroupUsageChip usage={group.usage} hideUsdCost={Boolean(state.config?.donebot?.enabled)} />
           {!remoteClient && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
           {!remoteClient && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}
           {group.dm || remoteClient ? (

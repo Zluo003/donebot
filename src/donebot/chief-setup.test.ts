@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import type { Bot, ConfigStatus } from "@/state/store";
+import { setLocale } from "@/lib/i18n";
 import { EMPTY_ONBOARDING, LOCAL_VIEWER } from "@/lib/onboarding";
 import { CHIEF_SETUP_HINT, chiefSetupBot, chiefSetupKey, chiefSetupPatch, chiefSetupSoul, initialChiefSetup, readChiefSetupDraft, saveChiefSetupDraft } from "./chief-setup";
 import { NEW_BOT_BODY, PICKABLE_BOT_BODIES } from "./avatars";
@@ -9,7 +10,8 @@ const bot: Bot = { id: "chief", threadId: "thread", name: "DoneBot", title: "", 
   modelSelection: { instanceId: "donebot", model: "fixture-model" }, messages: [], soul: "Keep my existing responsibilities.", defaultBot: {}, chiefOfStaff: true };
 const config = (): ConfigStatus => ({ onboarding: structuredClone(EMPTY_ONBOARDING) }) as ConfigStatus;
 const facts = () => ({ bots: [structuredClone(bot)], config: config(), connected: true, hydrated: true, viewer: LOCAL_VIEWER, email: null, remote: false });
-beforeEach(() => localStorage.clear());
+beforeEach(() => { setLocale("zh"); localStorage.clear(); });
+afterEach(() => setLocale("en"));
 it("requires setup for fresh local and Cloud chiefs, including remote Cloud windows", () => {
   expect(chiefSetupBot(facts())?.id).toBe(bot.id);
   expect(chiefSetupBot({ ...facts(), remote: true, viewer: { hosted: false, canSave: true, cloudHome: true } })?.id).toBe(bot.id);
@@ -59,4 +61,9 @@ it("uses 多宝 for a blank name and allows only the current enabled DoneBot mod
   const patch = chiefSetupPatch(bot, draft, [{ id: "fixture-model", label: "Fixture" }]);
   expect(patch).toMatchObject({ name: "多宝", mascotBody: "star", color: "blue", welcomed: true, modelSelection: { instanceId: "donebot", model: "fixture-model" }, requireAvailableModel: true });
   expect(chiefSetupPatch(bot, draft, [])).not.toHaveProperty("modelSelection");
+
+  setLocale("en");
+  expect(chiefSetupPatch(bot, draft, []).name).toBe("Duobao");
+  setLocale("zh-tw");
+  expect(chiefSetupPatch(bot, draft, []).name).toBe("多寶");
 });

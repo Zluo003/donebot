@@ -37,6 +37,7 @@ import {
   type CollabOverview,
   type LocalCollabFolder,
 } from "./collab-types";
+import { dtCollabDialogs } from "./i18n/collab-dialogs";
 
 export function CollabRightFoldersTab({
   subjectType,
@@ -76,7 +77,7 @@ export function CollabRightFoldersTab({
 
   const pickNewFolder = async () => {
     if (!bridge) {
-      setError("仅桌面客户端支持选择本机文件夹共享。");
+      setError(dtCollabDialogs("resources.folders.errDesktopOnly"));
       return;
     }
     setError(""); setNotice("");
@@ -86,7 +87,7 @@ export function CollabRightFoldersTab({
       setDraft({ id: picked.id, path: picked.path, name: picked.name, access: "read" });
       setShowExisting(false);
     } catch (cause) {
-      setError(cleanError(cause, "选择本机文件夹失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.folders.errChoose")));
     }
   };
 
@@ -94,7 +95,7 @@ export function CollabRightFoldersTab({
     if (!bridge || !draft || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const cleanName = draft.name.trim() || "共享文件夹";
+      const cleanName = draft.name.trim() || dtCollabDialogs("resources.folders.defaultName");
       await bridge.saveFolder({
         id: draft.id,
         path: draft.path,
@@ -112,10 +113,10 @@ export function CollabRightFoldersTab({
         }),
       });
       setDraft(null);
-      setNotice(`已共享「${cleanName}」给 ${subjectLabel}。`);
+      setNotice(dtCollabDialogs("resources.folders.noticeShared", { name: cleanName, target: subjectLabel }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "保存共享文件夹失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.folders.errSave")));
     } finally {
       setBusy(false);
     }
@@ -150,10 +151,12 @@ export function CollabRightFoldersTab({
           grants: nextGrants,
         }),
       });
-      setNotice(nextAccess ? `已更新「${folder.name}」的共享权限。` : `已停止向 ${subjectLabel} 共享「${folder.name}」。`);
+      setNotice(nextAccess
+        ? dtCollabDialogs("resources.folders.noticeUpdated", { name: folder.name })
+        : dtCollabDialogs("resources.folders.noticeStopped", { name: folder.name, target: subjectLabel }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "更新共享文件夹权限失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.folders.errUpdate")));
     } finally {
       setBusy(false);
     }
@@ -174,7 +177,6 @@ export function CollabRightFoldersTab({
         </div>
       )}
 
-      {/* Flat panel actions matching native BotPanel */}
       <div className="mt-3 flex flex-col gap-0.5">
         <button
           type="button"
@@ -184,7 +186,7 @@ export function CollabRightFoldersTab({
           className={panelActionCls}
         >
           <FolderPlus size={16} aria-hidden="true" />
-          <span>添加本机共享文件夹</span>
+          <span>{dtCollabDialogs("resources.folders.addLocalBtn")}</span>
         </button>
         {ungrantedOwned.length > 0 && (
           <button
@@ -194,50 +196,48 @@ export function CollabRightFoldersTab({
             className={panelActionCls}
           >
             <Plus size={16} aria-hidden="true" />
-            <span>从已有共享文件夹授权（{ungrantedOwned.length}）</span>
+            <span>{dtCollabDialogs("resources.folders.grantExistingBtn", { count: ungrantedOwned.length })}</span>
           </button>
         )}
       </div>
 
-      {/* Inline new folder form */}
       {draft && (
-        <Card label="新建共享文件夹">
+        <Card label={dtCollabDialogs("resources.folders.newCard")}>
           <div className="flex flex-col gap-3 px-3.5 py-3">
             <div className="truncate font-mono text-[12px] text-ink-tertiary" title={draft.path}>
               {draft.path}
             </div>
             <input
-              aria-label="共享文件夹名称"
+              aria-label={dtCollabDialogs("resources.folders.nameAria")}
               value={draft.name}
               onChange={e => setDraft({ ...draft, name: e.target.value })}
               maxLength={120}
-              placeholder="文件夹显示名称"
+              placeholder={dtCollabDialogs("resources.folders.namePlaceholder")}
               className={COLLAB_INPUT}
             />
             <Segmented
-              label="访问权限"
+              label={dtCollabDialogs("resources.folders.accessLabel")}
               attr="data-collab-folder-access"
               value={draft.access}
               onChange={access => setDraft({ ...draft, access })}
               options={[
-                { value: "read", label: "只读浏览" },
-                { value: "write", label: "可编辑 / 上传" },
+                { value: "read", label: dtCollabDialogs("resources.folders.accessReadLong") },
+                { value: "write", label: dtCollabDialogs("resources.folders.accessWriteLong") },
               ]}
             />
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={busy} onClick={() => setDraft(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>取消</button>
+              <button type="button" disabled={busy} onClick={() => setDraft(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>{dtCollabDialogs("common.cancel")}</button>
               <button type="button" disabled={busy} onClick={() => void saveNewFolder()} className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3 text-[12px]`}>
                 {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
-                确认共享
+                {dtCollabDialogs("resources.folders.confirmShareBtn")}
               </button>
             </div>
           </div>
         </Card>
       )}
 
-      {/* Existing owned folders quick-grant picker */}
       {showExisting && ungrantedOwned.length > 0 && (
-        <Card label="选择已有文件夹授权">
+        <Card label={dtCollabDialogs("resources.folders.pickExistingCard")}>
           {ungrantedOwned.map(folder => (
             <ItemRow key={folder.id} icon={FolderOpen} title={folder.name} hint={folder.device_name}>
               <div className="flex shrink-0 items-center gap-1">
@@ -247,7 +247,7 @@ export function CollabRightFoldersTab({
                   onClick={() => void updateOwnedFolderGrant(folder, "read")}
                   className={`${COLLAB_BUTTON} h-7 px-2 text-[12px]`}
                 >
-                  只读
+                  {dtCollabDialogs("resources.folders.readShort")}
                 </button>
                 <button
                   type="button"
@@ -255,7 +255,7 @@ export function CollabRightFoldersTab({
                   onClick={() => void updateOwnedFolderGrant(folder, "write")}
                   className={`${COLLAB_BUTTON} ui-button-primary h-7 px-2 text-[12px]`}
                 >
-                  可编辑
+                  {dtCollabDialogs("resources.folders.writeShort")}
                 </button>
               </div>
             </ItemRow>
@@ -263,10 +263,9 @@ export function CollabRightFoldersTab({
         </Card>
       )}
 
-      {/* Incoming shared folders — clickable to drill into file browser right inside the panel! */}
-      <Card label={subjectType === "team" ? `团队共享的文件夹（${incomingFolders.length}）` : `对方共享的文件夹（${incomingFolders.length}）`}>
+      <Card label={subjectType === "team" ? dtCollabDialogs("resources.folders.incomingTeamCard", { count: incomingFolders.length }) : dtCollabDialogs("resources.folders.incomingPeerCard", { count: incomingFolders.length })}>
         {incomingFolders.length === 0 ? (
-          <NoteRow>对方暂未共享本机文件夹。共享后可直接在这里浏览、预览与传输最大 100 MB 文件。</NoteRow>
+          <NoteRow>{dtCollabDialogs("resources.folders.incomingEmpty")}</NoteRow>
         ) : (
           incomingFolders.map(folder => {
             const owner = displayPersonName({
@@ -302,7 +301,7 @@ export function CollabRightFoldersTab({
                   }
                 />
                 <span className="shrink-0 text-[12px] text-ink-secondary">
-                  {folder.online ? "浏览" : "离线"}
+                  {folder.online ? dtCollabDialogs("resources.folders.browse") : dtCollabDialogs("resources.folders.offline")}
                 </span>
                 {folder.online && <ChevronRight size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
               </button>
@@ -311,10 +310,9 @@ export function CollabRightFoldersTab({
         )}
       </Card>
 
-      {/* Outgoing shared folders */}
-      <Card label={`我共享的文件夹（${outgoingFolders.length}）`}>
+      <Card label={dtCollabDialogs("resources.folders.outgoingCard", { count: outgoingFolders.length })}>
         {outgoingFolders.length === 0 ? (
-          <NoteRow>还没有向 {subjectLabel} 共享你的本机文件夹。</NoteRow>
+          <NoteRow>{dtCollabDialogs("resources.folders.outgoingEmpty", { target: subjectLabel })}</NoteRow>
         ) : (
           outgoingFolders.map(folder => {
             const direct = folder.grants.find(g => g.subject_type === subjectType && g.subject_id === subjectId);
@@ -324,24 +322,24 @@ export function CollabRightFoldersTab({
                 key={folder.id}
                 icon={FolderOpen}
                 title={<span className="block truncate">{folder.name}</span>}
-                hint={direct ? `${accessLabel(access)} · ${folder.device_name}` : `通过共同团队共享 · ${folder.device_name}`}
+                hint={direct ? `${accessLabel(access)} · ${folder.device_name}` : dtCollabDialogs("resources.folders.viaSharedTeam", { device: folder.device_name })}
               >
                 {direct && (
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       disabled={busy}
-                      title="切换只读 / 可编辑权限"
+                      title={dtCollabDialogs("resources.folders.toggleAccessTitle")}
                       onClick={() => void updateOwnedFolderGrant(folder, access === "write" ? "read" : "write")}
                       className={`${COLLAB_BUTTON} h-7 px-2 text-[12px]`}
                     >
-                      {access === "write" ? "可编辑" : "只读"}
+                      {access === "write" ? dtCollabDialogs("resources.folders.writeShort") : dtCollabDialogs("resources.folders.readShort")}
                     </button>
                     <button
                       type="button"
                       disabled={busy}
-                      aria-label={`取消共享 ${folder.name}`}
-                      title="取消对此共享"
+                      aria-label={dtCollabDialogs("resources.unshareAria", { name: folder.name })}
+                      title={dtCollabDialogs("resources.unshareTitle")}
                       onClick={() => void updateOwnedFolderGrant(folder, null)}
                       className="flex size-7 items-center justify-center rounded-lg text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                     >
@@ -403,10 +401,10 @@ export function CollabRightBotsTab({
         });
       }
       setPicking(false);
-      setNotice(`已共享 Bot「${botName}」给 ${subjectLabel}（已自动剥离记忆与密钥）。`);
+      setNotice(dtCollabDialogs("resources.bots.noticeShared", { name: botName, target: subjectLabel }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "共享 Bot 失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.bots.errShare")));
     } finally {
       setBusyId(null);
     }
@@ -430,7 +428,9 @@ export function CollabRightBotsTab({
           }),
         });
       }
-      setNotice(revoke ? `已取消共享「${item.name}」。` : `已将「${item.name}」最新人设与技能同步。`);
+      setNotice(revoke
+        ? dtCollabDialogs("resources.bots.noticeRevoked", { name: item.name })
+        : dtCollabDialogs("resources.bots.noticeSynced", { name: item.name }));
       await onReload();
     } catch (cause) {
       setError(cleanError(cause));
@@ -448,9 +448,9 @@ export function CollabRightBotsTab({
         body: "{}",
       });
       const created = res?.bots?.[0]?.name || item.name;
-      setNotice(`已添加到本机机器人列表：「${created}」。`);
+      setNotice(dtCollabDialogs("resources.bots.noticeInstalled", { name: created }));
     } catch (cause) {
-      setError(cleanError(cause, "添加共享 Bot 失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.bots.errInstall")));
     } finally {
       setBusyId(null);
     }
@@ -479,14 +479,14 @@ export function CollabRightBotsTab({
           className={panelActionCls}
         >
           <Plus size={16} aria-hidden="true" />
-          <span>共享我的 Bot</span>
+          <span>{dtCollabDialogs("resources.bots.shareMyBotBtn")}</span>
         </button>
       </div>
 
       {picking && (
-        <Card label="选择要共享的本机 Bot">
+        <Card label={dtCollabDialogs("resources.bots.pickLocalCard")}>
           {overview.local_bots.length === 0 ? (
-            <NoteRow>本机还没有可共享的 Bot。</NoteRow>
+            <NoteRow>{dtCollabDialogs("resources.bots.noLocal")}</NoteRow>
           ) : (
             overview.local_bots.map(bot => {
               const loading = busyId === `share:${bot.id}`;
@@ -495,7 +495,7 @@ export function CollabRightBotsTab({
                   key={bot.id}
                   icon={Bot}
                   title={<span className="block truncate">{bot.name}</span>}
-                  hint={`${bot.has_soul ? "SOUL.md · " : ""}${bot.skill_count} 个技能`}
+                  hint={`${bot.has_soul ? "SOUL.md · " : ""}${dtCollabDialogs("resources.bots.skillCountLong", { count: bot.skill_count })}`}
                 >
                   <button
                     type="button"
@@ -503,7 +503,7 @@ export function CollabRightBotsTab({
                     onClick={() => void shareLocalBot(bot.id, bot.name)}
                     className={`${COLLAB_BUTTON} ui-button-primary h-7 px-2.5 text-[12px]`}
                   >
-                    {loading ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : "共享"}
+                    {loading ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : dtCollabDialogs("resources.bots.shareBtn")}
                   </button>
                 </ItemRow>
               );
@@ -512,9 +512,9 @@ export function CollabRightBotsTab({
         </Card>
       )}
 
-      <Card label={subjectType === "team" ? `团队共享的 Bot（${incomingBots.length}）` : `对方共享的 Bot（${incomingBots.length}）`}>
+      <Card label={subjectType === "team" ? dtCollabDialogs("resources.bots.incomingTeamCard", { count: incomingBots.length }) : dtCollabDialogs("resources.bots.incomingPeerCard", { count: incomingBots.length })}>
         {incomingBots.length === 0 ? (
-          <NoteRow>对方暂未共享 Bot 模板。接收后可一键添加到本机独立运行。</NoteRow>
+          <NoteRow>{dtCollabDialogs("resources.bots.incomingEmpty")}</NoteRow>
         ) : (
           incomingBots.map(item => {
             const loading = busyId === `install:${item.id}`;
@@ -528,7 +528,7 @@ export function CollabRightBotsTab({
                 key={item.id}
                 icon={Bot}
                 title={<span className="block truncate">{item.name}</span>}
-                hint={`${owner} · ${item.has_soul ? "SOUL.md · " : ""}${item.skill_count} 技能`}
+                hint={`${owner} · ${item.has_soul ? "SOUL.md · " : ""}${dtCollabDialogs("resources.bots.skillCountShort", { count: item.skill_count })}`}
               >
                 <button
                   type="button"
@@ -537,7 +537,7 @@ export function CollabRightBotsTab({
                   className={`${COLLAB_BUTTON} ui-button-primary h-7 shrink-0 px-2.5 text-[12px]`}
                 >
                   {loading ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}
-                  添加
+                  {dtCollabDialogs("resources.bots.addBtn")}
                 </button>
               </ItemRow>
             );
@@ -545,9 +545,9 @@ export function CollabRightBotsTab({
         )}
       </Card>
 
-      <Card label={`我共享的 Bot（${outgoingBots.length}）`}>
+      <Card label={dtCollabDialogs("resources.bots.outgoingCard", { count: outgoingBots.length })}>
         {outgoingBots.length === 0 ? (
-          <NoteRow>还没有向 {subjectLabel} 共享你的 Bot。</NoteRow>
+          <NoteRow>{dtCollabDialogs("resources.bots.outgoingEmpty", { target: subjectLabel })}</NoteRow>
         ) : (
           outgoingBots.map(item => {
             const direct = item.grants.some(g => g.subject_type === subjectType && g.subject_id === subjectId);
@@ -557,15 +557,15 @@ export function CollabRightBotsTab({
                 key={item.id}
                 icon={Bot}
                 title={<span className="block truncate">{item.name}</span>}
-                hint={`${item.has_soul ? "SOUL.md · " : ""}${item.skill_count} 技能`}
+                hint={`${item.has_soul ? "SOUL.md · " : ""}${dtCollabDialogs("resources.bots.skillCountShort", { count: item.skill_count })}`}
               >
                 {direct && (
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       disabled={busyId !== null}
-                      title="同步本机最新人设与技能"
-                      aria-label={`同步 ${item.name}`}
+                      title={dtCollabDialogs("resources.bots.syncTitle")}
+                      aria-label={dtCollabDialogs("resources.bots.syncAria", { name: item.name })}
                       onClick={() => void syncOrRevokeOwnedBot(item, false)}
                       className="flex size-7 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                     >
@@ -574,8 +574,8 @@ export function CollabRightBotsTab({
                     <button
                       type="button"
                       disabled={busyId !== null}
-                      title="取消对此共享"
-                      aria-label={`取消共享 ${item.name}`}
+                      title={dtCollabDialogs("resources.unshareTitle")}
+                      aria-label={dtCollabDialogs("resources.unshareAria", { name: item.name })}
                       onClick={() => void syncOrRevokeOwnedBot(item, true)}
                       className="flex size-7 items-center justify-center rounded-lg text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                     >
@@ -627,7 +627,7 @@ export function CollabRightFilesTab({
     setError("");
     try {
       const res = await fetch(`/api/donebot/collab/chats/files/${encodeURIComponent(fileId)}`, { credentials: "same-origin" });
-      if (!res.ok) throw new Error(`下载失败（HTTP ${res.status}）。`);
+      if (!res.ok) throw new Error(dtCollabDialogs("resources.files.errDownloadHttp", { status: res.status }));
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -638,7 +638,7 @@ export function CollabRightFilesTab({
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (cause) {
-      setError(cleanError(cause, "下载聊天文件失败。"));
+      setError(cleanError(cause, dtCollabDialogs("resources.files.errDownload")));
     } finally {
       setDownloadingId(null);
     }
@@ -652,13 +652,13 @@ export function CollabRightFilesTab({
           <span>{error}</span>
         </div>
       )}
-      <Card label={`聊天文件（${files.length}）`}>
+      <Card label={dtCollabDialogs("resources.files.cardLabel", { count: files.length })}>
         {loading ? (
           <div className="flex items-center gap-2 px-3.5 py-4 text-[13px] text-ink-secondary">
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" />正在加载文件记录…
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />{dtCollabDialogs("resources.files.loading")}
           </div>
         ) : files.length === 0 ? (
-          <NoteRow>聊天中还没有互发过文件。在左下角点击 + 或直接拖拽文件到聊天框即可发送（最大 100 MB）。</NoteRow>
+          <NoteRow>{dtCollabDialogs("resources.files.empty")}</NoteRow>
         ) : (
           files.map(item => {
             const sender = displayPersonName({
@@ -670,14 +670,14 @@ export function CollabRightFilesTab({
               <ItemRow
                 key={item.id}
                 icon={FileText}
-                title={<span className="block truncate">{item.file_name || "未命名文件"}</span>}
+                title={<span className="block truncate">{item.file_name || dtCollabDialogs("common.unnamedFile")}</span>}
                 hint={`${formatFileSize(item.file_size)} · ${sender} · ${formatChatTime(item.created_at)}`}
               >
                 {item.file_id && (
                   <button
                     type="button"
                     disabled={downloadingId !== null}
-                    aria-label={`下载 ${item.file_name || "文件"}`}
+                    aria-label={dtCollabDialogs("resources.files.downloadAria", { name: item.file_name || dtCollabDialogs("common.file") })}
                     onClick={() => void download(item.file_id!, item.file_name || "file")}
                     className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                   >

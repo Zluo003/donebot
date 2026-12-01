@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { createKeywordSpotter, initKWSModule } from "@sherpaw/kws/core";
 import { buildKwsKeywordEntries, encodeWakePhraseToTokenLists, parseTokensText } from "./kws-pinyin";
 import {
@@ -143,6 +144,14 @@ describe("kws-pinyin token encoding", () => {
 });
 
 describe("createLocalKwsStandbySession (mock worker)", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
+  afterEach(() => {
+    setLocale("en");
+  });
+
   const sampleAssets: LocalKwsAssets = {
     wasmBinary: new Uint8Array([0, 97, 115, 109]),
     encoder: new Uint8Array([1, 2, 3]),
@@ -227,7 +236,40 @@ describe("createLocalKwsStandbySession (mock worker)", () => {
     await Promise.resolve();
     expect(errors).toHaveLength(1);
     expect(errors[0]!.code).toBe("kws-unavailable");
+    expect(errors[0]!.message).toContain("离线唤醒模型");
     session.stop();
+
+    setLocale("en");
+    const enErrors: Array<{ code: string; message: string }> = [];
+    const enSession = createLocalKwsStandbySession(
+      {
+        botName: "多宝",
+        loadAssets: async () => null,
+        onWakeHit: vi.fn(),
+        onError: (err) => enErrors.push(err),
+      },
+      { createWorker: () => new FakeWorker(), startMic: fakeMic().startMic },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(enErrors[0]?.message).toContain("Offline wake-word model");
+    enSession.stop();
+
+    setLocale("zh-tw");
+    const twErrors: Array<{ code: string; message: string }> = [];
+    const twSession = createLocalKwsStandbySession(
+      {
+        botName: "多宝",
+        loadAssets: async () => null,
+        onWakeHit: vi.fn(),
+        onError: (err) => twErrors.push(err),
+      },
+      { createWorker: () => new FakeWorker(), startMic: fakeMic().startMic },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(twErrors[0]?.message).toContain("離線喚醒模型檔案");
+    twSession.stop();
   });
 });
 

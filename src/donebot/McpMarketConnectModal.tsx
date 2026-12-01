@@ -26,31 +26,22 @@ import type {
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
-import {
-  formatInstanceDisplayName,
-  mcpMarketApi,
-  runtimeModeLabel,
-} from "./mcp-market-api";
-import {
-  McpConnectAuthorizeStep,
-  McpConnectDoneStep,
-  McpConnectProbeStep,
-} from "./McpMarketConnectSteps";
+import { formatInstanceDisplayName, mcpMarketApi, runtimeModeLabel } from "./mcp-market-api";
+import { dtMcpMarket } from "./i18n/mcp-market";
+import { dtMcpMarketConnect, type McpMarketConnectMessageKey } from "./i18n/mcp-market-connect";
+import { McpConnectAuthorizeStep, McpConnectDoneStep, McpConnectProbeStep } from "./McpMarketConnectSteps";
 import { isEphemeralTokenValue, McpMarketAuthWidget } from "./McpMarketAuthWidgets";
 import { useNativeModalDialog } from "./mcp-market-dialog";
-import {
-  resolveDefaultMcpBotSelection,
-  sameMcpBotSelection,
-} from "./mcp-market-bot-scope";
+import { resolveDefaultMcpBotSelection, sameMcpBotSelection } from "./mcp-market-bot-scope";
 import { McpMarketIcon } from "./McpMarketIcon";
 import "./mcp-market.css";
 
 type WizardStep = "credentials" | "probe" | "authorize" | "done";
 
-const STEPS: ReadonlyArray<{ key: Exclude<WizardStep, "done">; num: number; label: string }> = [
-  { key: "credentials", num: 1, label: "填写凭据" },
-  { key: "probe", num: 2, label: "连通测试" },
-  { key: "authorize", num: 3, label: "授权 Bot" },
+const STEPS: ReadonlyArray<{ key: Exclude<WizardStep, "done">; num: number; labelKey: McpMarketConnectMessageKey }> = [
+  { key: "credentials", num: 1, labelKey: "connect.stepCredentials" },
+  { key: "probe", num: 2, labelKey: "connect.stepProbe" },
+  { key: "authorize", num: 3, labelKey: "connect.stepAuthorize" },
 ];
 
 function pickInitialMode(
@@ -88,16 +79,16 @@ function validateField(
 ): string {
   const value = rawValue.trim();
   if (field.required && !value && !(field.secret && hasSavedSecret)) {
-    return `请填写「${field.label}」`;
+    return dtMcpMarketConnect("connect.validateRequired", { label: field.label });
   }
   if (value && field.input_type === "url") {
     try {
       const parsed = new URL(value);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return "请输入以 http:// 或 https:// 开头的有效地址";
+        return dtMcpMarketConnect("connect.validateUrlProtocol");
       }
     } catch {
-      return "请输入完整的链接地址（如 https://...）";
+      return dtMcpMarketConnect("connect.validateUrlFormat");
     }
   }
   return "";
@@ -189,7 +180,7 @@ export function McpMarketConnectModal({
       })
       .catch((cause) => {
         if (alive) {
-          setLoadError(cause instanceof Error ? cause.message : "加载服务配置失败，请稍后重试。");
+          setLoadError(cause instanceof Error ? cause.message : dtMcpMarketConnect("connect.loadError"));
         }
       })
       .finally(() => {
@@ -285,8 +276,8 @@ export function McpMarketConnectModal({
           res.probe ?? {
             ok: res.ok,
             code: res.ok ? "ok" : "unknown",
-            title: res.ok ? "连通正常" : "连通测试未通过",
-            message: res.ok ? "服务响应正常，可以继续授权给 Bot 使用。" : "未能连通目标服务，请检查凭据或网络。",
+            title: dtMcpMarketConnect(res.ok ? "connect.probeOkTitle" : "connect.probeFailTitle"),
+            message: dtMcpMarketConnect(res.ok ? "connect.probeOkFallback" : "connect.probeFailFallback"),
             suggestions: [],
             probedAt: Date.now(),
           },
@@ -311,7 +302,7 @@ export function McpMarketConnectModal({
         }
       }
     } catch (cause) {
-      setProbeError(cause instanceof Error ? cause.message : "连通测试失败，请稍后重试。");
+      setProbeError(cause instanceof Error ? cause.message : dtMcpMarketConnect("connect.probeRequestError"));
     } finally {
       setProbing(false);
     }
@@ -353,11 +344,11 @@ export function McpMarketConnectModal({
     event.preventDefault();
     if (!item || !stagedServerName) return;
     if (botScope === "selected" && selectedBotIds.length === 0) {
-      setAuthError("请至少勾选 1 位要授权的 Bot，或选择“授权给所有 Bot”。");
+      setAuthError(dtMcpMarketConnect("connect.authSelectBotError"));
       return;
     }
     if (hasFundsRisk && !riskAck) {
-      setAuthError("该服务包含涉及资金/交易的高风险工具，请先阅读并勾选安全须知确认。");
+      setAuthError(dtMcpMarketConnect("connect.authFundsAckError"));
       return;
     }
     setSavingAuth(true);
@@ -375,7 +366,7 @@ export function McpMarketConnectModal({
       onCompleted(res.instance);
       setStep("done");
     } catch (cause) {
-      setAuthError(cause instanceof Error ? cause.message : "保存 Bot 授权失败，请稍后重试。");
+      setAuthError(cause instanceof Error ? cause.message : dtMcpMarketConnect("connect.authSaveError"));
     } finally {
       setSavingAuth(false);
     }
@@ -416,12 +407,12 @@ export function McpMarketConnectModal({
               <div className="min-w-0">
                 <h1 id={titleId} className="truncate text-[16px] font-semibold text-ink">
                   {isEditing
-                    ? `管理连接 · ${formatInstanceDisplayName(item?.name ?? editingInstance!.name, editingInstance!.alias)}`
-                    : `连接 ${item?.name || slug}`}
+                    ? dtMcpMarketConnect("connect.titleEdit", { name: formatInstanceDisplayName(item?.name ?? editingInstance!.name, editingInstance!.alias) })
+                    : dtMcpMarketConnect("connect.titleNew", { name: item?.name || slug })}
                 </h1>
                 <p className="mt-0.5 flex items-center gap-1 text-[12px] text-ink-secondary">
                   <Lock size={11} className="text-success" aria-hidden="true" />
-                  密钥仅加密保存在本地 / 专属云保险箱，绝不经过公共网关与模型上下文
+                  {dtMcpMarketConnect("connect.vaultSubtitle")}
                 </p>
               </div>
             </div>
@@ -429,7 +420,7 @@ export function McpMarketConnectModal({
               type="button"
               disabled={busy}
               onClick={onClose}
-              aria-label="关闭"
+              aria-label={dtMcpMarket("common.close")}
               className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
             >
               <X size={16} aria-hidden="true" />
@@ -437,7 +428,7 @@ export function McpMarketConnectModal({
           </div>
 
           {step !== "done" && (
-            <nav aria-label="连接向导步骤">
+            <nav aria-label={dtMcpMarketConnect("connect.wizardNavAria")}>
               <ol className="grid grid-cols-3 gap-2">
                 {STEPS.map((entry, idx) => {
                   const active = step === entry.key;
@@ -467,7 +458,7 @@ export function McpMarketConnectModal({
                       >
                         {completed ? <Check size={12} aria-hidden="true" /> : entry.num}
                       </span>
-                      <span className="truncate">{entry.label}</span>
+                      <span className="truncate">{dtMcpMarketConnect(entry.labelKey)}</span>
                     </li>
                   );
                 })}
@@ -480,7 +471,7 @@ export function McpMarketConnectModal({
           {loadingDetail ? (
             <div className="flex items-center justify-center gap-2 py-14 text-[13px] text-ink-secondary">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-              正在加载配置表单…
+              {dtMcpMarketConnect("connect.loadingForm")}
             </div>
           ) : loadError || !item ? (
             <div
@@ -488,7 +479,7 @@ export function McpMarketConnectModal({
               className="flex items-start gap-2 rounded-xl bg-danger/10 p-4 text-[13px] text-danger"
             >
               <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{loadError || "未找到该服务的配置信息。"}</span>
+              <span>{loadError || dtMcpMarketConnect("connect.notFound")}</span>
             </div>
           ) : step === "credentials" ? (
             <form
@@ -502,13 +493,13 @@ export function McpMarketConnectModal({
                 tabIndex={-1}
                 className="text-[14px] font-semibold text-ink outline-none"
               >
-                第 1 步：填写服务凭据
+                {dtMcpMarketConnect("connect.step1Heading")}
               </h2>
 
               {item.modes.length > 1 && (
                 <fieldset className="space-y-2">
                   <legend className="text-[12px] font-medium text-ink-secondary">
-                    选择连接方式
+                    {dtMcpMarketConnect("connect.modeLegend")}
                   </legend>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {item.modes.map((mode) => {
@@ -536,7 +527,7 @@ export function McpMarketConnectModal({
                               <span className="text-[13px] font-medium text-ink">{mode.label}</span>
                               {mode.recommended && (
                                 <span className="rounded bg-success/14 px-1.5 py-0.5 text-[10px] font-medium text-success">
-                                  推荐
+                                  {dtMcpMarket("common.recommended")}
                                 </span>
                               )}
                             </div>
@@ -560,8 +551,8 @@ export function McpMarketConnectModal({
                     className="flex items-center gap-1.5 text-[13px] font-medium text-ink"
                   >
                     <Store size={13} className="text-accent" aria-hidden="true" />
-                    账号 / 店铺别名
-                    <span className="text-[11px] font-normal text-ink-tertiary">（选填，推荐填写）</span>
+                    {dtMcpMarketConnect("connect.aliasLabel")}
+                    <span className="text-[11px] font-normal text-ink-tertiary">{dtMcpMarketConnect("connect.aliasOptional")}</span>
                   </label>
                   <input
                     id={aliasId}
@@ -569,11 +560,11 @@ export function McpMarketConnectModal({
                     type="text"
                     value={alias}
                     onChange={(e) => setAlias(e.target.value)}
-                    placeholder="例如：女装总店、华东仓库（方便区分多个店铺）"
+                    placeholder={dtMcpMarketConnect("connect.aliasPlaceholder")}
                     className="mcp-field-input w-full rounded-xl border border-hairline bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-tertiary"
                   />
                   <p className="text-[11px] text-ink-secondary">
-                    支持同时连接多个独立店铺或账号，稍后第 3 步可将不同店铺分别绑定给对应 Bot。
+                    {dtMcpMarketConnect("connect.aliasHint")}
                   </p>
                 </div>
               )}
@@ -600,9 +591,9 @@ export function McpMarketConnectModal({
                   <div className="flex items-start gap-2.5 rounded-xl border border-success/25 bg-success/8 px-3.5 py-3 text-[12px] leading-relaxed text-ink">
                     <ShieldCheck size={16} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
                     <div className="space-y-0.5">
-                      <div className="font-medium text-ink">该服务免 Key，即开即用</div>
+                      <div className="font-medium text-ink">{dtMcpMarketConnect("connect.noKeyTitle")}</div>
                       <p className="text-ink-secondary">
-                        无需申请或填写任何密钥，直接点击下方「下一步：连通测试」即可自动校验可用能力并授权给 Bot。
+                        {dtMcpMarketConnect("connect.noKeyBody")}
                       </p>
                     </div>
                   </div>
@@ -637,19 +628,19 @@ export function McpMarketConnectModal({
                           )}
                           {!field.required && (
                             <span className="ml-1.5 text-[11px] font-normal text-ink-tertiary">
-                              选填
+                              {dtMcpMarket("common.optional")}
                             </span>
                           )}
                         </label>
                         {isEphemeralTokenValue(value) ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
                             <ShieldCheck size={11} aria-hidden="true" />
-                            已通过授权助手自动填入
+                            {dtMcpMarketConnect("connect.autoFilledBadge")}
                           </span>
                         ) : hasSaved && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">
                             <ShieldCheck size={11} aria-hidden="true" />
-                            保险箱已保存（留空不改）
+                            {dtMcpMarketConnect("connect.savedInVaultBadge")}
                           </span>
                         )}
                       </div>
@@ -685,8 +676,8 @@ export function McpMarketConnectModal({
                           value={value}
                           placeholder={
                             hasSaved
-                              ? "留空表示保留原保险箱密钥不修改"
-                              : field.placeholder || `请输入 ${field.label}`
+                              ? dtMcpMarketConnect("connect.savedSecretPlaceholder")
+                              : field.placeholder || dtMcpMarketConnect("connect.fieldPlaceholder", { label: field.label })
                           }
                           aria-invalid={errorText ? "true" : "false"}
                           aria-describedby={describedBy || undefined}
@@ -717,7 +708,7 @@ export function McpMarketConnectModal({
                           <button
                             type="button"
                             aria-pressed={revealed}
-                            aria-label={revealed ? `隐藏${field.label}` : `显示${field.label}`}
+                            aria-label={dtMcpMarketConnect(revealed ? "connect.hideSecretAria" : "connect.showSecretAria", { label: field.label })}
                             onClick={() =>
                               setRevealedKeys((prev) => ({
                                 ...prev,
@@ -751,8 +742,8 @@ export function McpMarketConnectModal({
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] font-medium text-ink [&::-webkit-details-marker]:hidden">
                     <span>
                       {(activeMode?.fields ?? []).length === 0
-                        ? "查看服务说明与使用指引"
-                        : "不确定怎么拿 Key？展开查看手把手获取教程"}
+                        ? dtMcpMarketConnect("connect.guideSummaryNoKey")
+                        : dtMcpMarketConnect("connect.guideSummaryWithKey")}
                     </span>
                     <ChevronDown
                       size={14}
@@ -767,14 +758,14 @@ export function McpMarketConnectModal({
                         onClick={() => void openExternalLink(item.console_url!)}
                         className="inline-flex items-center gap-1 rounded-lg bg-accent/12 px-2.5 py-1 font-medium text-accent-text hover:bg-accent/20"
                       >
-                        前往官方控制台
+                        {dtMcpMarket("common.goConsole")}
                         <ExternalLink size={12} aria-hidden="true" />
                       </button>
                     )}
                     {item.requires_ip_whitelist && (
                       <div className="rounded-lg border border-warning/35 bg-warning/10 p-2.5 space-y-1">
                         <div className="font-medium text-warning">
-                          IP 白名单提醒
+                          {dtMcpMarketConnect("connect.ipWhitelistNotice")}
                         </div>
                         {item.ip_whitelist_hint && (
                           <p className="text-ink-secondary">{item.ip_whitelist_hint}</p>
@@ -782,8 +773,9 @@ export function McpMarketConnectModal({
                         {envHint && (
                           <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
                             <span>
-                              当前环境：{runtimeModeLabel(envHint.runtimeMode)}
-                              {envHint.outboundIp ? `（${envHint.outboundIp}）` : ""}
+                              {envHint.outboundIp
+                                ? dtMcpMarketConnect("connect.currentEnvWithIp", { mode: runtimeModeLabel(envHint.runtimeMode), ip: envHint.outboundIp })
+                                : dtMcpMarketConnect("connect.currentEnv", { mode: runtimeModeLabel(envHint.runtimeMode) })}
                             </span>
                             {envHint.outboundIp && (
                               <button
@@ -792,7 +784,7 @@ export function McpMarketConnectModal({
                                 className="inline-flex items-center gap-1 rounded border border-hairline bg-card px-2 py-0.5 text-[11px] text-ink hover:bg-raised"
                               >
                                 {copiedIp ? <Check size={11} className="text-success" /> : <Copy size={11} />}
-                                {copiedIp ? "已复制" : "复制 IP"}
+                                {copiedIp ? dtMcpMarket("common.copied") : dtMcpMarket("common.copyIp")}
                               </button>
                             )}
                           </div>
@@ -884,7 +876,7 @@ export function McpMarketConnectModal({
                       onClick={() => setStep("authorize")}
                       className="rounded-xl px-2.5 py-2 text-[12px] text-accent-text hover:bg-raised"
                     >
-                      跳过测连，直接改 Bot 授权
+                      {dtMcpMarketConnect("connect.skipToAuth")}
                     </button>
                   )}
                 </div>
@@ -894,14 +886,14 @@ export function McpMarketConnectModal({
                     onClick={onClose}
                     className="rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
                   >
-                    取消
+                    {dtMcpMarket("common.cancel")}
                   </button>
                   <button
                     type="submit"
                     form="mcp-connect-step1-form"
                     className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                   >
-                    下一步：连通测试
+                    {dtMcpMarketConnect("connect.nextProbe")}
                     <ArrowRight size={14} aria-hidden="true" />
                   </button>
                 </div>
@@ -917,7 +909,7 @@ export function McpMarketConnectModal({
                   className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
                 >
                   <ArrowLeft size={14} aria-hidden="true" />
-                  返回修改凭据
+                  {dtMcpMarketConnect("connect.backToCredentials")}
                 </button>
                 <div className="flex items-center gap-2">
                   {(!probeResult?.ok || probeError) && (
@@ -928,7 +920,7 @@ export function McpMarketConnectModal({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                     >
                       <RefreshCw size={14} className={probing ? "animate-spin" : ""} aria-hidden="true" />
-                      重试测试
+                      {dtMcpMarketConnect("connect.retryProbe")}
                     </button>
                   )}
                   {probeResult?.ok && stagedServerName && (
@@ -937,7 +929,7 @@ export function McpMarketConnectModal({
                       onClick={() => setStep("authorize")}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                     >
-                      下一步：授权 Bot
+                      {dtMcpMarketConnect("connect.nextAuthorize")}
                       <ArrowRight size={14} aria-hidden="true" />
                     </button>
                   )}
@@ -954,7 +946,7 @@ export function McpMarketConnectModal({
                   className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
                 >
                   <ArrowLeft size={14} aria-hidden="true" />
-                  上一步
+                  {dtMcpMarketConnect("connect.back")}
                 </button>
                 <button
                   type="submit"
@@ -963,7 +955,7 @@ export function McpMarketConnectModal({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {savingAuth ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-                  完成授权并启用
+                  {dtMcpMarketConnect("connect.finishEnable")}
                 </button>
               </>
             )}
@@ -975,7 +967,7 @@ export function McpMarketConnectModal({
                   onClick={onClose}
                   className="rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
                 >
-                  留在此页
+                  {dtMcpMarketConnect("connect.stayHere")}
                 </button>
                 <button
                   type="button"
@@ -983,7 +975,7 @@ export function McpMarketConnectModal({
                   onClick={onGoInstalled}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                 >
-                  去已连接查看
+                  {dtMcpMarketConnect("connect.goInstalled")}
                   <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </>

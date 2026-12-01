@@ -27,12 +27,13 @@ import {
   COLLAB_INPUT,
   displayPersonName,
   TEAM_ROLE_PILL,
-  TEAM_ROLES,
+  teamRoleLabel,
   type CollabOverview,
 } from "./collab-types";
 import { CollabAvatar, CollabTeamBadge } from "./CollabAvatar";
 import { CollabSelect } from "./CollabSelect";
 import { AddGroupMembersDialog, CreateGroupDialog } from "./CollabGroupDialogs";
+import { dtCollabDialogs } from "./i18n/collab-dialogs";
 import "./collab.css";
 
 export function CollabModalDialog({
@@ -113,7 +114,7 @@ export function CollabModalDialog({
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
-              aria-label="关闭窗口"
+              aria-label={dtCollabDialogs("common.closeDialog")}
               className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <X size={15} aria-hidden="true" />
@@ -166,12 +167,12 @@ function AddFriendDialog({
       await refreshCollabOverview({ silent: true });
       if (res?.status === "accepted") {
         if (res.friend?.user_id) setCollabSelection({ kind: "friend", userId: res.friend.user_id });
-        setNotice("对方也发来过申请，你们已成为好友！");
+        setNotice(dtCollabDialogs("dialogs.addFriend.noticeAutoAccepted"));
       } else {
-        setNotice("好友申请已发送，对方将收到实时提醒。");
+        setNotice(dtCollabDialogs("dialogs.addFriend.noticeSent"));
       }
     } catch (cause) {
-      setError(cleanError(cause, "发送好友申请失败，请检查邮箱是否正确。"));
+      setError(cleanError(cause, dtCollabDialogs("dialogs.addFriend.errSend")));
     } finally {
       setBusy(false);
     }
@@ -196,14 +197,14 @@ function AddFriendDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title="添加好友"
-      subtitle="输入对方的 DoneBot 账号邮箱发送好友申请"
+      title={dtCollabDialogs("dialogs.addFriend.title")}
+      subtitle={dtCollabDialogs("dialogs.addFriend.subtitle")}
       icon={<UserPlus size={16} aria-hidden="true" />}
     >
       <div className="flex flex-col gap-4">
         <form onSubmit={e => void send(e)} className="flex flex-col gap-3.5">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={emailId} className="text-[12px] font-medium text-ink-secondary">对方邮箱</label>
+            <label htmlFor={emailId} className="text-[12px] font-medium text-ink-secondary">{dtCollabDialogs("dialogs.addFriend.emailLabel")}</label>
             <input
               id={emailId}
               name="friend_email"
@@ -223,13 +224,13 @@ function AddFriendDialog({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={noteId} className="text-[12px] font-medium text-ink-secondary">附言（选填）</label>
+            <label htmlFor={noteId} className="text-[12px] font-medium text-ink-secondary">{dtCollabDialogs("dialogs.addFriend.noteLabel")}</label>
             <input
               id={noteId}
               name="friend_note"
               type="text"
               maxLength={200}
-              placeholder="例如：我是研发组的老罗"
+              placeholder={dtCollabDialogs("dialogs.addFriend.notePlaceholder")}
               value={note}
               onChange={e => setNote(e.target.value)}
               disabled={busy}
@@ -251,17 +252,17 @@ function AddFriendDialog({
           )}
 
           <div className="flex items-center justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>关闭</button>
+            <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>{dtCollabDialogs("common.close")}</button>
             <button type="submit" disabled={busy || !email.trim()} className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}>
               {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
-              发送申请
+              {dtCollabDialogs("dialogs.addFriend.sendBtn")}
             </button>
           </div>
         </form>
 
         {outgoing.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-hairline/40 pt-3.5">
-            <div className="text-[12px] font-medium text-ink-tertiary">等待对方确认（{outgoing.length}）</div>
+            <div className="text-[12px] font-medium text-ink-tertiary">{dtCollabDialogs("dialogs.addFriend.outgoingHeading", { count: outgoing.length })}</div>
             <ul className="flex flex-col gap-2">
               {outgoing.map(req => {
                 const target = displayPersonName({ nickname: req.recipient_nickname, email: req.recipient_email });
@@ -287,7 +288,7 @@ function AddFriendDialog({
                       onClick={() => void withdraw(req.id)}
                       className="shrink-0 rounded-lg px-2 py-1 text-[12px] text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                     >
-                      撤回
+                      {dtCollabDialogs("dialogs.addFriend.withdrawBtn")}
                     </button>
                   </li>
                 );
@@ -336,7 +337,7 @@ function AddTeamDialog({
       if (createdId) setCollabSelection({ kind: "team", teamId: createdId });
       onClose();
     } catch (cause) {
-      setError(cleanError(cause, "创建团队失败，请稍后重试。"));
+      setError(cleanError(cause, dtCollabDialogs("dialogs.addTeam.errCreate")));
     } finally {
       setBusy(false);
     }
@@ -348,8 +349,8 @@ function AddTeamDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title="新建团队"
-      subtitle="创建后可直接邀请好友或成员加入，对方同意即可进团队"
+      title={dtCollabDialogs("dialogs.addTeam.title")}
+      subtitle={dtCollabDialogs("dialogs.addTeam.subtitle")}
       icon={<Users size={16} aria-hidden="true" />}
     >
       <form
@@ -365,7 +366,7 @@ function AddTeamDialog({
         className="flex flex-col gap-3.5"
       >
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={nameId} className="text-[12px] font-medium text-ink-secondary">团队名称</label>
+          <label htmlFor={nameId} className="text-[12px] font-medium text-ink-secondary">{dtCollabDialogs("dialogs.addTeam.nameLabel")}</label>
           <input
             id={nameId}
             name="team_name"
@@ -373,7 +374,7 @@ function AddTeamDialog({
             autoFocus
             required
             maxLength={100}
-            placeholder="例如：产品研发组、内容工作室"
+            placeholder={dtCollabDialogs("dialogs.addTeam.namePlaceholder")}
             value={teamName}
             onChange={e => setTeamName(e.target.value)}
             disabled={busy}
@@ -387,10 +388,10 @@ function AddTeamDialog({
           </div>
         )}
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>取消</button>
+          <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>{dtCollabDialogs("common.cancel")}</button>
           <button type="submit" disabled={busy || !teamName.trim() || !accountId} className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}>
             {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-            创建团队
+            {dtCollabDialogs("dialogs.addTeam.createBtn")}
           </button>
         </div>
       </form>
@@ -464,10 +465,10 @@ function InviteTeamMemberDialog({
         } satisfies DoneBotTeamCommand),
       });
       setEmail("");
-      setNotice(`已向 ${targetLabel || clean} 发送团队邀请，对方同意后将自动加入团队。`);
+      setNotice(dtCollabDialogs("dialogs.inviteTeam.noticeSent", { target: targetLabel || clean }));
       await loadInvitations();
     } catch (cause) {
-      setError(cleanError(cause, "发送团队邀请失败。"));
+      setError(cleanError(cause, dtCollabDialogs("dialogs.inviteTeam.errSend")));
     } finally {
       setBusy(false);
     }
@@ -498,14 +499,14 @@ function InviteTeamMemberDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title={`邀请成员加入「${team.name}」`}
-      subtitle="发出邀请后对方客户端将收到提醒，直接同意即可加入团队"
+      title={dtCollabDialogs("dialogs.inviteTeam.title", { team: team.name })}
+      subtitle={dtCollabDialogs("dialogs.inviteTeam.subtitle")}
       icon={<UserPlus size={16} aria-hidden="true" />}
     >
       <div className="flex flex-col gap-4">
         {invitableFriends.length > 0 && (
           <div className="flex flex-col gap-2">
-            <div className="text-[12px] font-medium text-ink-secondary">直接邀请好友</div>
+            <div className="text-[12px] font-medium text-ink-secondary">{dtCollabDialogs("dialogs.inviteTeam.directFriends")}</div>
             <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-xl bg-inset/45 p-1.5 ring-1 ring-inset ring-ink/[0.06]">
               {invitableFriends.map(friend => {
                 const label = displayPersonName(friend);
@@ -532,7 +533,7 @@ function InviteTeamMemberDialog({
                       onClick={() => void sendInvite(friend.email, label)}
                       className={`${COLLAB_BUTTON} h-7 shrink-0 px-2.5 text-[12px]`}
                     >
-                      邀请
+                      {dtCollabDialogs("dialogs.inviteTeam.inviteBtn")}
                     </button>
                   </li>
                 );
@@ -549,7 +550,7 @@ function InviteTeamMemberDialog({
           className="flex flex-col gap-3"
         >
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={emailId} className="text-[12px] font-medium text-ink-secondary">或通过 DoneBot 账号邮箱邀请</label>
+            <label htmlFor={emailId} className="text-[12px] font-medium text-ink-secondary">{dtCollabDialogs("dialogs.inviteTeam.emailLabel")}</label>
             <div className="flex gap-2">
               <input
                 id={emailId}
@@ -570,11 +571,11 @@ function InviteTeamMemberDialog({
               />
               {team.role === "owner" && (
                 <CollabSelect
-                  ariaLabel="邀请角色"
+                  ariaLabel={dtCollabDialogs("dialogs.inviteTeam.roleAria")}
                   value={role}
                   options={[
-                    { value: "member", label: "成员" },
-                    { value: "admin", label: "管理员" },
+                    { value: "member", label: teamRoleLabel("member") },
+                    { value: "admin", label: teamRoleLabel("admin") },
                   ]}
                   onChange={next => setRole(next === "admin" ? "admin" : "member")}
                   disabled={busy}
@@ -599,22 +600,22 @@ function InviteTeamMemberDialog({
           )}
 
           <div className="flex items-center justify-end gap-2">
-            <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>关闭</button>
+            <button type="button" onClick={onClose} className={`${COLLAB_BUTTON} text-[13px]`}>{dtCollabDialogs("common.close")}</button>
             <button type="submit" disabled={busy || !email.trim()} className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}>
               {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
-              发送邀请
+              {dtCollabDialogs("dialogs.inviteTeam.sendBtn")}
             </button>
           </div>
         </form>
 
         {invitations.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-hairline/40 pt-3">
-            <div className="text-[12px] font-medium text-ink-tertiary">待对方确认的邀请（{invitations.length}）</div>
+            <div className="text-[12px] font-medium text-ink-tertiary">{dtCollabDialogs("dialogs.inviteTeam.pendingHeading", { count: invitations.length })}</div>
             <ul className="flex flex-col gap-1.5">
               {invitations.map(inv => (
                 <li key={inv.id} className="flex items-center justify-between gap-2 rounded-xl bg-inset/60 px-3 py-2 text-[12px]">
                   <span className="truncate text-ink">
-                    {inv.email} · <span className="text-ink-secondary">{TEAM_ROLES[inv.role]}</span>
+                    {inv.email} · <span className="text-ink-secondary">{teamRoleLabel(inv.role)}</span>
                   </span>
                   <button
                     type="button"
@@ -622,7 +623,7 @@ function InviteTeamMemberDialog({
                     onClick={() => void revoke(inv.id)}
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[12px] text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                   >
-                    <Trash2 size={11} aria-hidden="true" />撤销
+                    <Trash2 size={11} aria-hidden="true" />{dtCollabDialogs("dialogs.inviteTeam.revokeBtn")}
                   </button>
                 </li>
               ))}
@@ -669,8 +670,8 @@ function CollabRequestsDialog({
     <CollabModalDialog
       open={open}
       onClose={onClose}
-      title={`新的申请与邀请${pending > 0 ? `（${pending}）` : ""}`}
-      subtitle="通过后即可在好友与团队列表中聊天与共享资源"
+      title={pending > 0 ? dtCollabDialogs("dialogs.requests.titleCount", { count: pending }) : dtCollabDialogs("dialogs.requests.title")}
+      subtitle={dtCollabDialogs("dialogs.requests.subtitle")}
       icon={<Bell size={16} aria-hidden="true" />}
     >
       <div className="flex flex-col gap-3">
@@ -682,7 +683,7 @@ function CollabRequestsDialog({
         )}
 
         {pending === 0 ? (
-          <p className="py-6 text-center text-[13px] text-ink-tertiary">所有好友申请与团队邀请均已处理。</p>
+          <p className="py-6 text-center text-[13px] text-ink-tertiary">{dtCollabDialogs("dialogs.requests.empty")}</p>
         ) : (
           <ul className="flex flex-col gap-2.5">
             {(overview?.friends.incoming_requests ?? []).map(req => {
@@ -699,9 +700,11 @@ function CollabRequestsDialog({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-semibold text-ink">{sender}</div>
-                      <div className="truncate text-[12px] text-ink-secondary">请求添加你为好友</div>
+                      <div className="truncate text-[12px] text-ink-secondary">{dtCollabDialogs("dialogs.requests.friendSubtitle")}</div>
                       {req.note && (
-                        <p className="mt-1 rounded-lg bg-app/70 px-2.5 py-1 text-[12px] text-ink-secondary">「{req.note}」</p>
+                        <p className="mt-1 rounded-lg bg-app/70 px-2.5 py-1 text-[12px] text-ink-secondary">
+                          {dtCollabDialogs("dialogs.requests.noteQuote", { note: req.note })}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -714,7 +717,7 @@ function CollabRequestsDialog({
                       })}
                       className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}
                     >
-                      拒绝
+                      {dtCollabDialogs("dialogs.requests.reject")}
                     </button>
                     <button
                       type="button"
@@ -726,7 +729,7 @@ function CollabRequestsDialog({
                       className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3 text-[12px]`}
                     >
                       {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
-                      同意
+                      {dtCollabDialogs("dialogs.requests.accept")}
                     </button>
                   </div>
                 </li>
@@ -744,11 +747,11 @@ function CollabRequestsDialog({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-[13px] font-semibold text-ink">{inv.team_name}</span>
                         <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset", TEAM_ROLE_PILL[inv.role])}>
-                          {TEAM_ROLES[inv.role]}
+                          {teamRoleLabel(inv.role)}
                         </span>
                       </div>
                       <div className="mt-0.5 text-[12px] text-ink-secondary">
-                        {inviter} 邀请你加入团队
+                        {dtCollabDialogs("dialogs.requests.teamInviteBody", { inviter })}
                       </div>
                     </div>
                   </div>
@@ -761,7 +764,7 @@ function CollabRequestsDialog({
                       })}
                       className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}
                     >
-                      拒绝
+                      {dtCollabDialogs("dialogs.requests.reject")}
                     </button>
                     <button
                       type="button"
@@ -773,7 +776,7 @@ function CollabRequestsDialog({
                       className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3 text-[12px]`}
                     >
                       {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
-                      加入团队
+                      {dtCollabDialogs("dialogs.requests.joinTeam")}
                     </button>
                   </div>
                 </li>

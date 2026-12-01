@@ -38,6 +38,7 @@ import {
   WORKFLOW_TRIGGER_ID as TRIGGER_ID,
   type WorkflowDraftNode as DraftNode,
 } from "./OpcWorkflowInspector";
+import { opcWfT } from "./i18n/opc-workflow";
 
 const NODE_W = 248;
 const STEP_H = 122;
@@ -120,9 +121,9 @@ function buildInitialDraft(
       nodes: [
         {
           id: id1,
-          name: "信息收集与大纲",
+          name: opcWfT("wf.canvas.defaultStep1Name"),
           botId: firstBot,
-          instruction: "梳理今日重点方向、关键信息与切入角度，整理成结构清晰的执行大纲。",
+          instruction: opcWfT("wf.canvas.defaultStep1Instruction"),
           approvalGate: false,
           x: 412,
           y: 196,
@@ -130,9 +131,9 @@ function buildInitialDraft(
         },
         {
           id: id2,
-          name: "内容与成品输出",
+          name: opcWfT("wf.canvas.defaultStep2Name"),
           botId: secondBot,
-          instruction: "基于上游交接的大纲润色成完整定稿，直接在对话中输出最终结果。",
+          instruction: opcWfT("wf.canvas.defaultStep2Instruction"),
           approvalGate: true,
           x: 752,
           y: 196,
@@ -321,7 +322,7 @@ export function OpcWorkflowCanvasEditor({
 
     const newNode: DraftNode = {
       id,
-      name: `员工节点 ${existing.length + 1}`,
+      name: opcWfT("wf.canvas.newNodeName", { num: existing.length + 1 }),
       botId: defaultBot,
       instruction: "",
       approvalGate: false,
@@ -360,7 +361,7 @@ export function OpcWorkflowCanvasEditor({
       return;
     }
     if (wouldCreateWorkflowCycle(nodesRef.current, fromId, toId)) {
-      setLocalError("不能连接形成循环回路，请连接到下游节点。");
+      setLocalError(opcWfT("wf.canvas.cycleError"));
       return;
     }
     setNodes(prev => prev.map(n =>
@@ -470,7 +471,7 @@ export function OpcWorkflowCanvasEditor({
       if (latestTarget && !latestInvalid) {
         connectEdge(fromId, latestTarget);
       } else if (latestTarget && latestInvalid) {
-        setLocalError("不能连接形成循环回路，请连接到下游节点。");
+        setLocalError(opcWfT("wf.canvas.cycleError"));
       }
     };
 
@@ -552,17 +553,17 @@ export function OpcWorkflowCanvasEditor({
 
   const submitSave = async (runAfterSave: boolean) => {
     if (!name.trim()) {
-      setLocalError("请先在左上角或触发器面板填写工作流名称。");
+      setLocalError(opcWfT("wf.canvas.nameRequired"));
       setSelectedId(TRIGGER_ID);
       return;
     }
     const invalidNode = nodes.find(n => !n.botId || !n.instruction.trim());
     if (nodes.length === 0) {
-      setLocalError("请至少添加 1 个员工节点。");
+      setLocalError(opcWfT("wf.canvas.stepRequired"));
       return;
     }
     if (invalidNode) {
-      setLocalError(`请完善节点「${invalidNode.name || "未命名节点"}」的负责员工与执行指令。`);
+      setLocalError(opcWfT("wf.canvas.stepIncomplete", { name: invalidNode.name || opcWfT("wf.canvas.unnamedNode") }));
       setSelectedId(invalidNode.id);
       return;
     }
@@ -581,10 +582,12 @@ export function OpcWorkflowCanvasEditor({
 
   const selectedNode = selectedId === TRIGGER_ID ? null : (nodes.find(n => n.id === selectedId) ?? null);
   const triggerSummary = scheduleKind === "daily"
-    ? `每天 ${dailyTime} 自动运行`
+    ? opcWfT("wf.canvas.triggerDailySummary", { time: dailyTime })
     : scheduleKind === "interval"
-      ? (intervalMinutes % 60 === 0 ? `每 ${intervalMinutes / 60} 小时自动运行` : `每 ${intervalMinutes} 分钟自动运行`)
-      : "仅手动一键启动";
+      ? (intervalMinutes % 60 === 0
+        ? opcWfT("wf.canvas.triggerHoursSummary", { count: intervalMinutes / 60 })
+        : opcWfT("wf.canvas.triggerMinutesSummary", { count: intervalMinutes }))
+      : opcWfT("wf.canvas.triggerManualSummary");
 
   const activeError = localError || error;
 
@@ -598,18 +601,18 @@ export function OpcWorkflowCanvasEditor({
             onClick={onCancel}
             className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[13px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
           >
-            <ArrowLeft size={14} /> 返回列表
+            <ArrowLeft size={14} /> {opcWfT("wf.canvas.backToList")}
           </button>
           <span className="h-4 w-px bg-hairline/60" />
           <input
-            aria-label="工作流名称"
+            aria-label={opcWfT("wf.canvas.nameAria")}
             value={name}
             onChange={e => setName(e.target.value)}
-            placeholder="输入工作流名称（如：每日爆款内容流水线）"
+            placeholder={opcWfT("wf.canvas.namePlaceholder")}
             className="h-8 w-[240px] rounded-lg border border-transparent bg-transparent px-2 text-[14px] font-semibold text-ink outline-none placeholder:font-normal placeholder:text-ink-tertiary hover:bg-ink/[0.04] focus:border-accent-border focus:bg-inset sm:w-[300px]"
           />
           <span className="hidden text-[12px] tabular-nums text-ink-tertiary md:inline">
-            {nodes.length} 节点 · {edges.length} 连线
+            {opcWfT("wf.canvas.stats", { nodes: nodes.length, edges: edges.length })}
           </span>
         </div>
 
@@ -620,15 +623,15 @@ export function OpcWorkflowCanvasEditor({
             onClick={() => addNodeAfter(selectedNode ? selectedNode.id : TRIGGER_ID)}
             className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink/[0.06] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.11] disabled:opacity-40"
           >
-            <Plus size={13} /> 添加员工节点
+            <Plus size={13} /> {opcWfT("wf.canvas.addNode")}
           </button>
           <button
             type="button"
             onClick={handleAutoLayout}
             className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
-            title="一键按拓扑层级整齐排布所有节点"
+            title={opcWfT("wf.canvas.autoLayoutTitle")}
           >
-            <LayoutGrid size={13} /> 自动排布
+            <LayoutGrid size={13} /> {opcWfT("wf.canvas.autoLayout")}
           </button>
           <button
             type="button"
@@ -637,7 +640,7 @@ export function OpcWorkflowCanvasEditor({
             className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12px] font-medium text-app hover:opacity-85 disabled:opacity-45"
           >
             {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-            保存工作流
+            {opcWfT("wf.canvas.save")}
           </button>
           <button
             type="button"
@@ -645,7 +648,7 @@ export function OpcWorkflowCanvasEditor({
             onClick={() => void submitSave(true)}
             className="hidden h-8 items-center gap-1.5 rounded-full border border-hairline/80 px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.05] disabled:opacity-45 sm:inline-flex"
           >
-            <Play size={12.5} /> 保存并运行
+            <Play size={12.5} /> {opcWfT("wf.canvas.saveAndRun")}
           </button>
         </div>
       </div>
@@ -653,7 +656,7 @@ export function OpcWorkflowCanvasEditor({
       {activeError && (
         <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-danger/20 bg-danger/10 px-5 py-2 text-[12px] text-danger">
           <span>{activeError}</span>
-          <button type="button" onClick={() => setLocalError("")} aria-label="关闭提示" className="rounded-full p-1 hover:bg-danger/15">
+          <button type="button" onClick={() => setLocalError("")} aria-label={opcWfT("wf.canvas.closeNoticeAria")} className="rounded-full p-1 hover:bg-danger/15">
             <X size={13} />
           </button>
         </div>
@@ -742,8 +745,8 @@ export function OpcWorkflowCanvasEditor({
               <button
                 key={`cut:${edge.key}`}
                 type="button"
-                aria-label="断开连线"
-                title="点击断开连线"
+                aria-label={opcWfT("wf.canvas.disconnectAria")}
+                title={opcWfT("wf.canvas.disconnectTitle")}
                 onMouseEnter={() => setHoveredEdgeKey(edge.key)}
                 onMouseLeave={() => setHoveredEdgeKey(prev => (prev === edge.key ? null : prev))}
                 onPointerDown={e => e.stopPropagation()}
@@ -774,24 +777,24 @@ export function OpcWorkflowCanvasEditor({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-app/75">
                   {scheduleKind === "manual" ? <Zap size={12} /> : <Clock size={12} />}
-                  触发起点
+                  {opcWfT("wf.canvas.triggerStart")}
                 </span>
                 <span className="rounded-full bg-app/15 px-2 py-0.5 text-[11px] text-app/90">
-                  {entryStepIds.length} 入口
+                  {opcWfT("wf.canvas.entryCount", { count: entryStepIds.length })}
                 </span>
               </div>
               <div>
                 <div className="truncate text-[14px] font-semibold">{triggerSummary}</div>
                 <div className="mt-0.5 truncate text-[12px] text-app/70">
-                  从右侧圆点拉线连接到首位员工
+                  {opcWfT("wf.canvas.triggerWireHint")}
                 </div>
               </div>
 
               {/* Output port */}
               <button
                 type="button"
-                aria-label="从触发器拉出连线"
-                title="按住拖向员工节点建立连线"
+                aria-label={opcWfT("wf.canvas.triggerPortAria")}
+                title={opcWfT("wf.canvas.triggerPortTitle")}
                 onPointerDown={(e) => handlePortDragStart(e, TRIGGER_ID, triggerPos.x + NODE_W, triggerPos.y + TRIGGER_H / 2)}
                 className="absolute -right-2 top-1/2 flex size-4 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-2 border-app bg-ink shadow-xs transition-transform hover:scale-125"
               />
@@ -837,8 +840,8 @@ export function OpcWorkflowCanvasEditor({
                         </span>
                       )}
                       <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold text-ink">{node.name || "未命名步骤"}</div>
-                        <div className="truncate text-[11px] text-ink-tertiary">{bot?.name ?? "请选择员工"}</div>
+                        <div className="truncate text-[13px] font-semibold text-ink">{node.name || opcWfT("wf.canvas.unnamedStep")}</div>
+                        <div className="truncate text-[11px] text-ink-tertiary">{bot?.name ?? opcWfT("wf.canvas.selectBotPlaceholder")}</div>
                       </div>
                     </div>
                     <span
@@ -847,19 +850,19 @@ export function OpcWorkflowCanvasEditor({
                         orderNum ? "bg-ink/[0.07] font-medium text-ink-secondary" : "bg-danger/10 text-danger",
                       )}
                     >
-                      {orderNum ? `#${orderNum}` : "未接入"}
+                      {orderNum ? `#${orderNum}` : opcWfT("wf.canvas.unconnected")}
                     </span>
                   </div>
 
                   <p className="line-clamp-2 text-[12px] leading-snug text-ink-secondary">
-                    {node.instruction.trim() || "点击右侧面板填写该员工本步的任务指令…"}
+                    {node.instruction.trim() || opcWfT("wf.canvas.instructionEmptyHint")}
                   </p>
 
                   <div className="flex items-center justify-between gap-2 text-[11px] text-ink-tertiary">
                     <div className="flex items-center gap-1.5">
                       {node.approvalGate && (
                         <span className="inline-flex items-center gap-0.5 rounded-full bg-ink/[0.06] px-1.5 py-0.5 text-ink-secondary">
-                          <ShieldCheck size={10} /> 人工审批
+                          <ShieldCheck size={10} /> {opcWfT("wf.canvas.humanApproval")}
                         </span>
                       )}
                     </div>
@@ -872,15 +875,15 @@ export function OpcWorkflowCanvasEditor({
                       }}
                       className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] text-ink-tertiary opacity-0 transition-opacity hover:bg-ink/[0.07] hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                     >
-                      <Plus size={10} /> 下一棒
+                      <Plus size={10} /> {opcWfT("wf.canvas.nextStepBtn")}
                     </button>
                   </div>
 
                   {/* Output port */}
                   <button
                     type="button"
-                    aria-label={`从「${node.name}」拉出连线`}
-                    title="按住拖向下一节点建立连线"
+                    aria-label={opcWfT("wf.canvas.nodePortAria", { name: node.name })}
+                    title={opcWfT("wf.canvas.nodePortTitle")}
                     onPointerDown={(e) => handlePortDragStart(e, node.id, node.x + NODE_W, node.y + STEP_H / 2)}
                     className="absolute -right-2 top-1/2 flex size-4 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-2 border-panel bg-ink shadow-xs transition-transform hover:scale-125"
                   />
@@ -894,12 +897,12 @@ export function OpcWorkflowCanvasEditor({
             onPointerDown={e => e.stopPropagation()}
             className="absolute bottom-4 left-4 z-10 flex items-center gap-3 rounded-full bg-panel/90 px-3.5 py-1.5 text-[12px] text-ink-tertiary ring-[0.5px] ring-hairline/70 backdrop-blur-md"
           >
-            <span className="hidden md:inline">从节点右侧圆点拉线连接 · 悬浮连线点 × 断开</span>
+            <span className="hidden md:inline">{opcWfT("wf.canvas.legendWire")}</span>
             <span className="hidden h-3 w-px bg-hairline/60 md:inline-block" />
-            <button type="button" onClick={() => setZoom(z => Math.max(0.45, +(z - 0.1).toFixed(2)))} aria-label="缩小" className="p-0.5 hover:text-ink"><Minus size={12.5} /></button>
+            <button type="button" onClick={() => setZoom(z => Math.max(0.45, +(z - 0.1).toFixed(2)))} aria-label={opcWfT("org.zoomOut")} className="p-0.5 hover:text-ink"><Minus size={12.5} /></button>
             <span className="min-w-9 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-            <button type="button" onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2)))} aria-label="放大" className="p-0.5 hover:text-ink"><Plus size={12.5} /></button>
-            <button type="button" onClick={() => fitView()} aria-label="自适应居中" title="自适应居中" className="p-0.5 hover:text-ink"><Maximize2 size={12} /></button>
+            <button type="button" onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2)))} aria-label={opcWfT("org.zoomIn")} className="p-0.5 hover:text-ink"><Plus size={12.5} /></button>
+            <button type="button" onClick={() => fitView()} aria-label={opcWfT("wf.canvas.fitView")} title={opcWfT("wf.canvas.fitView")} className="p-0.5 hover:text-ink"><Maximize2 size={12} /></button>
           </div>
         </div>
 

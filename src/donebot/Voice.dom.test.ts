@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("@/lib/tts/useSpeech", () => ({
   useSpeech: () => ({ status: "idle" }),
 }));
 
+import { DoneBotGlobalVoiceSettings } from "./GlobalVoiceSettings";
 import { DoneBotVoiceSettings, formatDoneBotVoiceLabel } from "./Voice";
 import type { Bot } from "@/state/store";
 
@@ -92,6 +94,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  setLocale("zh");
   mocks.api.mockReset();
   mocks.api.mockResolvedValue(CAPABILITIES);
   mocks.dispatch.mockReset();
@@ -106,6 +109,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   host.remove();
+  setLocale("en");
 });
 
 async function renderVoice(bot: Partial<Bot>, onPatch = vi.fn()) {
@@ -174,5 +178,67 @@ describe("DoneBotVoiceSettings & Chinese voice labels", () => {
       botId: "bot-1",
       voiceId: "longanhuan_v3.1",
     });
+  });
+
+  it("localizes voice labels, settings, and global voice engine in English (en)", async () => {
+    setLocale("en");
+    expect(formatDoneBotVoiceLabel("")).toBe("Default voice");
+    expect(formatDoneBotVoiceLabel("longanhuan_v3.1")).toBe("Long Anhuan · Lively upbeat female");
+    expect(formatDoneBotVoiceLabel("xunanchuan_v3.1")).toBe("Xu Nanchuan · Warm steady male");
+    expect(formatDoneBotVoiceLabel("alloy")).toBe("alloy (Natural neutral)");
+
+    await renderVoice({ voice: "alloy" });
+    expect(host.textContent).toContain("DoneBot Voice");
+    expect(host.textContent).toContain("Realtime voice · Barge-in ready");
+    expect(host.textContent).toContain("Long Anhuan");
+    expect(host.textContent).toContain("Upbeat, lively, and expressive");
+    expect(host.textContent).toContain("alloy (Natural neutral)");
+    expect(host.textContent).toContain("Read replies aloud");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Voice"]')).not.toBeNull();
+
+    const previewBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Preview Xu Nanchuan"]');
+    expect(previewBtn).not.toBeNull();
+    await act(async () => previewBtn!.click());
+    expect(mocks.speak).toHaveBeenCalledWith("Hi, I'm 多宝. Happy to help.", {
+      botId: "bot-1",
+      voiceId: "xunanchuan_v3.1",
+    });
+
+    await act(async () => root?.unmount());
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(DoneBotGlobalVoiceSettings));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain("Global Voice Engine");
+    expect(host.textContent).toContain("Global voice model");
+    expect(host.textContent).toContain("Attach voice to every reply by default");
+  });
+
+  it("localizes voice labels, settings, and global voice engine in Traditional Chinese (zh-tw)", async () => {
+    setLocale("zh-tw");
+    expect(formatDoneBotVoiceLabel("")).toBe("預設語音");
+    expect(formatDoneBotVoiceLabel("longanhuan_v3.1")).toBe("龍安歡 · 活潑元氣女聲");
+    expect(formatDoneBotVoiceLabel("xunanchuan_v3.1")).toBe("許南川 · 磁性沉穩男聲");
+    expect(formatDoneBotVoiceLabel("nova")).toBe("nova（清亮女聲）");
+
+    await renderVoice({ voice: "longanhuan_v3.1" });
+    expect(host.textContent).toContain("DoneBot 語音");
+    expect(host.textContent).toContain("即時語音 · 支援隨時插話中斷");
+    expect(host.textContent).toContain("龍安歡");
+    expect(host.textContent).toContain("活潑元氣、開朗大方");
+    expect(host.textContent).toContain("朗讀回覆");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="音色"]')).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="試聽 許南川"]')).not.toBeNull();
+
+    await act(async () => root?.unmount());
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(createElement(DoneBotGlobalVoiceSettings));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain("全域語音引擎");
+    expect(host.textContent).toContain("全域語音模型");
+    expect(host.textContent).toContain("每次回覆預設附帶語音");
   });
 });

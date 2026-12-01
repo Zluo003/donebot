@@ -26,6 +26,7 @@ import type {
 import { BotAvatar } from "@/components/Avatar";
 import { Select } from "@/components/Select";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
+import { tBotMarket } from "@/donebot/i18n/bot-market";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/state/store";
 import { costTierLabel, formatCny, marketApi, marketStatusMeta, safeMarketColor } from "./market-api";
@@ -142,7 +143,7 @@ export function BotMarketPage() {
       setInstalledMap(res.installed_by_listing ?? {});
     } catch (err) {
       if (reqId !== browseReqRef.current) return;
-      setError(err instanceof Error ? err.message : "加载 Bot 广场失败，请确认已登录 DoneBot 账号。");
+      setError(err instanceof Error ? err.message : tBotMarket("page.errorLoadBrowse"));
     } finally {
       if (reqId === browseReqRef.current) setLoading(false);
     }
@@ -154,7 +155,7 @@ export function BotMarketPage() {
     try {
       setMyListings(await marketApi.listMine());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "加载我的发布失败。");
+      setError(err instanceof Error ? err.message : tBotMarket("page.errorLoadMine"));
     } finally {
       setLoading(false);
     }
@@ -180,11 +181,19 @@ export function BotMarketPage() {
       setInstalledMap(prev => ({ ...prev, [item.id]: res.install }));
       setListings(prev => prev.map(x => (x.id === item.id ? { ...x, install_count: x.install_count + 1 } : x)));
       const isStudio = item.listing_type === "studio" || (res.bot_ids?.length ?? 0) > 1;
-      const countMsg = isStudio ? `（已入职 ${res.bot_ids?.length ?? item.bot_count ?? 2} 位 AI 员工）` : "";
-      const skillsMsg = res.enabled_skills.length > 0 ? `，启用 ${res.enabled_skills.length} 个 Skill` : "";
-      showToast(`已雇佣「${item.name}」${countMsg}${skillsMsg}`);
+      const botCount = res.bot_ids?.length ?? item.bot_count ?? 2;
+      const skillCount = res.enabled_skills.length;
+      if (isStudio && skillCount > 0) {
+        showToast(tBotMarket("page.toastHiredWithBotsAndSkills", { name: item.name, botCount, skillCount }));
+      } else if (isStudio) {
+        showToast(tBotMarket("page.toastHiredWithBots", { name: item.name, botCount }));
+      } else if (skillCount > 0) {
+        showToast(tBotMarket("page.toastHiredWithSkills", { name: item.name, skillCount }));
+      } else {
+        showToast(tBotMarket("page.toastHired", { name: item.name }));
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "安装失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : tBotMarket("common.errorInstallFailed"));
     } finally {
       setBusyId(null);
     }
@@ -196,9 +205,9 @@ export function BotMarketPage() {
     try {
       await marketApi.setVisibility(item.id, true);
       await loadMine();
-      showToast(`已重新上架「${item.name}」`);
+      showToast(tBotMarket("page.toastRelisted", { name: item.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "重新上架失败。");
+      setError(err instanceof Error ? err.message : tBotMarket("page.errorRelist"));
     } finally {
       setBusyId(null);
     }
@@ -214,9 +223,9 @@ export function BotMarketPage() {
       <header {...dragProps} className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
         <div className="flex items-center gap-2.5">
           <Store size={18} className="text-accent" />
-          <h1 className="text-[16px] font-semibold">Bot 广场</h1>
+          <h1 className="text-[16px] font-semibold">{tBotMarket("page.title")}</h1>
           <span className="hidden text-[12px] text-ink-secondary sm:inline">
-            一键雇佣整套部门或专家员工 · 分享作品持续赚取算力分润
+            {tBotMarket("page.subtitle")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -229,7 +238,7 @@ export function BotMarketPage() {
             }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-[13px] font-medium text-white hover:opacity-90"
           >
-            <Upload size={14} /> 分享我的 Bot
+            <Upload size={14} /> {tBotMarket("page.shareMyBot")}
           </button>
           <button
             type="button"
@@ -239,7 +248,7 @@ export function BotMarketPage() {
               else if (tab === "mine") void loadMine();
             }}
             className="rounded-xl border border-hairline p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
-            aria-label="刷新"
+            aria-label={tBotMarket("common.refresh")}
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
@@ -249,9 +258,9 @@ export function BotMarketPage() {
       <div className="flex items-center justify-between border-b border-hairline px-6">
         <div className="flex items-center gap-1">
           {([
-            { key: "browse", label: "逛广场", icon: <Store size={14} /> },
-            { key: "mine", label: "我的发布", icon: <PackagePlus size={14} /> },
-            { key: "earnings", label: "创作者收益", icon: <Coins size={14} /> },
+            { key: "browse", labelKey: "page.tabBrowse", icon: <Store size={14} /> },
+            { key: "mine", labelKey: "page.tabMine", icon: <PackagePlus size={14} /> },
+            { key: "earnings", labelKey: "page.tabEarnings", icon: <Coins size={14} /> },
           ] as const).map(item => (
             <button
               key={item.key}
@@ -263,7 +272,7 @@ export function BotMarketPage() {
               )}
             >
               {item.icon}
-              {item.label}
+              {tBotMarket(item.labelKey)}
             </button>
           ))}
         </div>
@@ -288,11 +297,11 @@ export function BotMarketPage() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div role="group" aria-label="类型筛选" className="inline-flex items-center rounded-xl bg-card p-0.5 ring-[0.5px] ring-hairline/70">
+                  <div role="group" aria-label={tBotMarket("page.filterTypeAria")} className="inline-flex items-center rounded-xl bg-card p-0.5 ring-[0.5px] ring-hairline/70">
                     {([
-                      { key: "all", label: "全部" },
-                      { key: "studio", label: "部门" },
-                      { key: "bot", label: "专家 Bot" },
+                      { key: "all", labelKey: "page.filterAll" },
+                      { key: "studio", labelKey: "page.filterStudio" },
+                      { key: "bot", labelKey: "page.filterBot" },
                     ] as const).map(opt => (
                       <button
                         key={opt.key}
@@ -303,7 +312,7 @@ export function BotMarketPage() {
                           listingTypeFilter === opt.key ? "bg-raised text-ink shadow-xs" : "text-ink-secondary hover:text-ink",
                         )}
                       >
-                        {opt.label}
+                        {tBotMarket(opt.labelKey)}
                       </button>
                     ))}
                   </div>
@@ -316,7 +325,7 @@ export function BotMarketPage() {
                         selectedCategoryId === 0 ? "bg-accent text-white" : "bg-card text-ink-secondary hover:bg-raised hover:text-ink",
                       )}
                     >
-                      全部分类
+                      {tBotMarket("page.allCategories")}
                     </button>
                     {categories.map(cat => (
                       <button
@@ -349,7 +358,7 @@ export function BotMarketPage() {
                           setPage(1);
                         }
                       }}
-                      placeholder="搜索 Bot 名称或简介…"
+                      placeholder={tBotMarket("page.searchPlaceholder")}
                       className="w-52 rounded-xl border border-hairline bg-card py-1.5 pl-8 pr-3 text-[13px] text-ink outline-none focus:border-accent"
                     />
                   </form>
@@ -359,28 +368,28 @@ export function BotMarketPage() {
                     size="sm"
                     className="shrink-0"
                   >
-                    <option value="installs">按热门安装</option>
-                    <option value="newest">按最新发布</option>
+                    <option value="installs">{tBotMarket("page.sortInstalls")}</option>
+                    <option value="newest">{tBotMarket("page.sortNewest")}</option>
                   </Select>
                 </div>
               </div>
 
               {loading && listings.length === 0 ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
-                  <Loader2 size={16} className="animate-spin" /> 正在逛 Bot 广场…
+                  <Loader2 size={16} className="animate-spin" /> {tBotMarket("page.loadingBrowse")}
                 </div>
               ) : listings.length === 0 ? (
                 <div className="rounded-2xl border border-hairline bg-card px-6 py-14 text-center space-y-3">
-                  <div className="text-[15px] font-medium text-ink">该分类下暂时还没有上架的 Bot</div>
+                  <div className="text-[15px] font-medium text-ink">{tBotMarket("page.emptyBrowseTitle")}</div>
                   <p className="text-[13px] text-ink-secondary">
-                    成为第一个分享者，其他人安装使用后即可持续获得四品类消费分润！
+                    {tBotMarket("page.emptyBrowseDesc")}
                   </p>
                   <button
                     type="button"
                     onClick={() => { setPublishBotId(null); setUpdatingListing(null); setPublishOpen(true); }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                   >
-                    <Upload size={14} /> 立即分享我的 Bot
+                    <Upload size={14} /> {tBotMarket("page.emptyBrowseCta")}
                   </button>
                 </div>
               ) : (
@@ -437,21 +446,24 @@ export function BotMarketPage() {
                                 </button>
                                 {item.featured && (
                                   <span className="shrink-0 rounded bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                                    精选
+                                    {tBotMarket("page.featured")}
                                   </span>
                                 )}
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-tertiary">
                                 {isStudio && (
                                   <span className="inline-flex items-center gap-1 font-medium text-accent">
-                                    <Users size={11} /> 部门 · {item.bot_count} 位员工
+                                    <Users size={11} /> {tBotMarket("page.studioMeta", { count: item.bot_count ?? 2 })}
                                   </span>
                                 )}
                                 {!isStudio && <span>{item.category_name}</span>}
-                                <span>· {item.author_name || "DoneBot 用户"}</span>
+                                <span>· {item.author_name || tBotMarket("common.defaultAuthor")}</span>
                                 {item.eval_verified && (
-                                  <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400" title="已附带能力实验室实测样例">
-                                    <ShieldCheck size={11} /> 已实测
+                                  <span
+                                    className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400"
+                                    title={tBotMarket("page.evalVerifiedTitle")}
+                                  >
+                                    <ShieldCheck size={11} /> {tBotMarket("page.evalVerifiedShort")}
                                   </span>
                                 )}
                               </div>
@@ -465,16 +477,18 @@ export function BotMarketPage() {
                           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] tabular-nums text-ink-tertiary">
                             <span className="inline-flex items-center gap-1 text-ink-secondary">
                               <Sparkles size={11} className="text-accent" />
-                              SOUL + {item.skill_count} 技能
+                              {tBotMarket("page.soulAndSkills", { count: item.skill_count })}
                             </span>
                             <span>{costTierLabel(item.cost_tier)}</span>
-                            <span>{item.install_count} 次雇佣</span>
+                            <span>{tBotMarket("page.hireCount", { count: item.install_count })}</span>
                             {installed && (
                               <span className={cn(
                                 "font-medium",
                                 hasUpdate ? "text-amber-500" : "text-emerald-500",
                               )}>
-                                {hasUpdate ? `可更新 v${item.published_version}` : "已入职"}
+                                {hasUpdate
+                                  ? tBotMarket("page.updateAvailable", { version: item.published_version })
+                                  : tBotMarket("page.installed")}
                               </span>
                             )}
                           </div>
@@ -486,7 +500,7 @@ export function BotMarketPage() {
                             onClick={() => setDetailId(item.id)}
                             className="rounded-xl px-2.5 py-1.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
                           >
-                            查看详情
+                            {tBotMarket("common.viewDetails")}
                           </button>
                           {installed ? (
                             <button
@@ -494,7 +508,7 @@ export function BotMarketPage() {
                               onClick={() => hasUpdate ? setDetailId(item.id) : openBotChat(installed.bot_id)}
                               className="rounded-xl bg-accent/12 px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-accent/20"
                             >
-                              {hasUpdate ? "查看更新" : "去对话"}
+                              {hasUpdate ? tBotMarket("page.viewUpdate") : tBotMarket("common.chat")}
                             </button>
                           ) : (
                             <button
@@ -504,7 +518,7 @@ export function BotMarketPage() {
                               className="inline-flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                             >
                               {busyId === item.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                              {isStudio ? "雇佣部门" : "安装"}
+                              {isStudio ? tBotMarket("page.hireDepartment") : tBotMarket("common.install")}
                             </button>
                           )}
                         </div>
@@ -514,11 +528,11 @@ export function BotMarketPage() {
                   </div>
 
                   <nav
-                    aria-label="Bot 广场分页"
+                    aria-label={tBotMarket("page.paginationAria")}
                     className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline/70 pt-4"
                   >
                     <div className="text-[12px] tabular-nums text-ink-secondary">
-                      共 {total} 个 · 第 {page} / {totalPages} 页
+                      {tBotMarket("page.paginationSummary", { total, page, totalPages })}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
@@ -531,7 +545,7 @@ export function BotMarketPage() {
                         )}
                       >
                         <ChevronLeft size={14} aria-hidden="true" />
-                        上一页
+                        {tBotMarket("page.paginationPrev")}
                       </button>
                       {buildPaginationItems(page, totalPages).map((entry, idx) => (
                         entry === "ellipsis" ? (
@@ -546,7 +560,7 @@ export function BotMarketPage() {
                           <button
                             key={entry}
                             type="button"
-                            aria-label={`第 ${entry} 页`}
+                            aria-label={tBotMarket("page.paginationPageAria", { page: entry })}
                             aria-current={entry === page ? "page" : undefined}
                             aria-disabled={loading && entry !== page ? true : undefined}
                             onClick={() => goToPage(entry)}
@@ -571,7 +585,7 @@ export function BotMarketPage() {
                           page >= totalPages || loading ? "cursor-not-allowed opacity-45" : "hover:bg-raised hover:text-ink",
                         )}
                       >
-                        下一页
+                        {tBotMarket("page.paginationNext")}
                         <ChevronRight size={14} aria-hidden="true" />
                       </button>
                     </div>
@@ -584,20 +598,20 @@ export function BotMarketPage() {
           {tab === "mine" && (
             loading ? (
               <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
-                <Loader2 size={16} className="animate-spin" /> 正在加载我的发布…
+                <Loader2 size={16} className="animate-spin" /> {tBotMarket("page.loadingMine")}
               </div>
             ) : myListings.length === 0 ? (
               <div className="rounded-2xl border border-hairline bg-card px-6 py-14 text-center space-y-3">
-                <div className="text-[15px] font-medium text-ink">你还没有发布过 Bot</div>
+                <div className="text-[15px] font-medium text-ink">{tBotMarket("page.emptyMineTitle")}</div>
                 <p className="text-[13px] text-ink-secondary">
-                  将自己打磨好的 SOUL.md 和 SKILL.md 分享出来，自动脱敏、免传截图、AI 极速审核上架！
+                  {tBotMarket("page.emptyMineDesc")}
                 </p>
                 <button
                   type="button"
                   onClick={() => { setPublishBotId(null); setUpdatingListing(null); setPublishOpen(true); }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                 >
-                  <Upload size={14} /> 发布第一个 Bot
+                  <Upload size={14} /> {tBotMarket("page.emptyMineCta")}
                 </button>
               </div>
             ) : (
@@ -630,10 +644,10 @@ export function BotMarketPage() {
                             </div>
                             <p className="mt-1 text-[13px] text-ink-secondary">{item.tagline}</p>
                             <div className="mt-1.5 flex flex-wrap gap-3 text-[12px] text-ink-secondary">
-                              <span>安装量：<strong className="text-ink">{item.install_count}</strong></span>
-                              <span>归因消费：<strong className="text-ink">{formatCny(item.total_attributed_cost)}</strong></span>
-                              <span>累计收益：<strong className="text-emerald-500">{formatCny(item.total_creator_reward)}</strong></span>
-                              <span>内置 Skill：<strong className="text-ink">{item.skill_count}</strong></span>
+                              <span>{tBotMarket("page.mineInstalls")}<strong className="text-ink">{item.install_count}</strong></span>
+                              <span>{tBotMarket("page.mineAttributedCost")}<strong className="text-ink">{formatCny(item.total_attributed_cost)}</strong></span>
+                              <span>{tBotMarket("page.mineTotalReward")}<strong className="text-emerald-500">{formatCny(item.total_creator_reward)}</strong></span>
+                              <span>{tBotMarket("page.mineBundledSkills")}<strong className="text-ink">{item.skill_count}</strong></span>
                             </div>
                           </div>
                         </div>
@@ -644,7 +658,7 @@ export function BotMarketPage() {
                             onClick={() => setDetailId(item.id)}
                             className="rounded-xl border border-hairline px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink"
                           >
-                            查看详情
+                            {tBotMarket("common.viewDetails")}
                           </button>
                           <button
                             type="button"
@@ -655,7 +669,7 @@ export function BotMarketPage() {
                             }}
                             className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-[12px] font-medium text-accent hover:bg-accent/20"
                           >
-                            发布新版本
+                            {tBotMarket("page.publishNewVersion")}
                           </button>
                           {item.status === "unlisted" && (
                             <button
@@ -665,7 +679,7 @@ export function BotMarketPage() {
                               className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-50"
                             >
                               <Eye size={13} />
-                              重新上架
+                              {tBotMarket("page.relist")}
                             </button>
                           )}
                         </div>
@@ -676,7 +690,7 @@ export function BotMarketPage() {
                           "rounded-xl px-3.5 py-2.5 text-[12px] leading-relaxed",
                           item.status === "rejected" ? "bg-danger/10 text-danger" : "bg-app text-ink-secondary",
                         )}>
-                          <span className="font-medium">审核意见：</span>{item.last_review_note}
+                          <span className="font-medium">{tBotMarket("page.reviewNoteLabel")}</span>{item.last_review_note}
                         </div>
                       )}
                     </div>

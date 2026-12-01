@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { closeInbox } from "@/state/inbox";
 import { useStore } from "@/state/store";
 import { OPC_OVERVIEW_CHANGED_EVENT, opcApi } from "./opc-api";
+import { opcT } from "./i18n/opc";
 
 /**
  * Primary top-of-sidebar entry for the OPC Workspace Console ("工作台").
@@ -55,12 +56,15 @@ export function OpcBossSidebarRow({
   };
 
   if (icons) {
+    const label = count > 0
+      ? opcT("sidebar.workbenchWithPending", { count })
+      : opcT("common.workbench");
     return (
       <button
         type="button"
         data-sidebar-boss={count}
-        aria-label={count > 0 ? `工作台（${count} 项待审批）` : "工作台"}
-        title={count > 0 ? `工作台（${count} 项待审批）` : "工作台"}
+        aria-label={label}
+        title={label}
         aria-current={active ? "page" : undefined}
         onClick={openBoss}
         className={cn(
@@ -115,7 +119,7 @@ export function OpcBossSidebarRow({
           )}
         </span>
         <span className={cn("min-w-0 flex-1 truncate text-ink", large ? "text-[14px] font-medium leading-5" : "text-[15px] font-semibold leading-5")}>
-          工作台
+          {opcT("common.workbench")}
         </span>
         {count > 0 && (
           <span

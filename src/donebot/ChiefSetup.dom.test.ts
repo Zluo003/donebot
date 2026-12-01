@@ -70,3 +70,17 @@ it("finishes Cloud setup with the same preferences and no second legacy welcome"
   await mount(); await click("保存并开始");
   expect(JSON.parse(f.api.mock.calls[0]![1].body).onboarding.hintsSeen).toEqual(expect.arrayContaining([CHIEF_SETUP_HINT, "cloud-welcome-done", "cloud-intent-asked"]));
 });
+
+it("uses localized default coordinator name and help text in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount();
+  expect(document.body.textContent).toContain("Duobao");
+  expect(document.body.textContent).toContain("Leave blank to use Duobao.");
+  expect(document.querySelector<HTMLInputElement>("input")?.placeholder).toBe("Duobao");
+
+  setLocale("zh-tw");
+  await mount();
+  expect(document.body.textContent).toContain("多寶");
+  expect(document.body.textContent).toContain("不填寫則使用「多寶」。");
+  expect(document.querySelector<HTMLInputElement>("input")?.placeholder).toBe("多寶");
+});

@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import type { DoneBotTurnLimits } from "../../shared/donebot";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn() }));
@@ -14,6 +15,7 @@ let root: Root;
 let limits: DoneBotTurnLimits;
 
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   limits = { maxSteps: 256, maxToolCalls: 800 };
   fixture.api.mockReset().mockImplementation(async (_path: string, init?: { method?: string; body?: string }) => {
@@ -31,6 +33,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  setLocale("en");
 });
 
 const mount = async (simple = true) => {
@@ -89,4 +92,18 @@ it("hides cleanly when the server denies access (non-admin member)", async () =>
   fixture.api.mockRejectedValueOnce(new Error("Forbidden"));
   await mount(true);
   expect(host.innerHTML).toBe("");
+});
+
+it("renders turn limit settings in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount(true);
+  expect(host.textContent).toContain("Bot Per-Turn Execution Limit");
+  expect(host.querySelector('input[aria-label="Max steps per turn"]')).not.toBeNull();
+  expect(host.querySelector('input[aria-label="Max tool calls per turn"]')).not.toBeNull();
+
+  setLocale("zh-tw");
+  await mount(true);
+  expect(host.textContent).toContain("Bot 單輪執行上限");
+  expect(host.querySelector('input[aria-label="單輪最大步數"]')).not.toBeNull();
+  expect(host.querySelector('input[aria-label="單輪最大工具呼叫次數"]')).not.toBeNull();
 });

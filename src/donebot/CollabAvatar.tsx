@@ -25,6 +25,7 @@ import {
   initialGlyph,
   type LocalBotSummary,
 } from "./collab-types";
+import { dtCollabDialogs } from "./i18n/collab-dialogs";
 import "./collab.css";
 
 const AVATAR_TONES = [
@@ -207,7 +208,7 @@ export function resolveCollabBotBadgeFromMessage(
 ): CollabBotBadgeAppearance {
   if (localMatch) {
     return {
-      name: localMatch.name || msg.sender_bot_name || "机器人",
+      name: localMatch.name || msg.sender_bot_name || dtCollabDialogs("common.bot"),
       color: localMatch.color || msg.sender_bot_color || chatBot?.bot_color,
       avatarUrl: localMatch.avatar_crop === "mascot" ? "" : (localMatch.avatar_url || ""),
       avatarCrop: localMatch.avatar_crop,
@@ -222,7 +223,7 @@ export function resolveCollabBotBadgeFromMessage(
   const crop = chatBot?.bot_avatar_crop || msg.sender_bot_avatar_crop;
   const rawAvatarUrl = chatBot ? (chatBot.bot_avatar_crop === "mascot" ? "" : (chatBot.bot_avatar_url || "")) : (msg.sender_bot_avatar_crop === "mascot" ? "" : (msg.sender_bot_avatar_url || ""));
   return {
-    name: chatBot?.bot_name || msg.sender_bot_name || "机器人",
+    name: chatBot?.bot_name || msg.sender_bot_name || dtCollabDialogs("common.bot"),
     color: chatBot?.bot_color || msg.sender_bot_color,
     avatarUrl: rawAvatarUrl,
     avatarCrop: crop,
@@ -369,17 +370,17 @@ export async function compressLocalBotAvatarUrl(url: string): Promise<string> {
 
 export async function compressAvatarFile(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) {
-    throw new Error("请选择 PNG、JPEG 或 WebP 格式的图片文件。");
+    throw new Error(dtCollabDialogs("avatar.err.format"));
   }
   if (file.size > 10 * 1024 * 1024) {
-    throw new Error("所选图片过大，请选择 10 MB 以内的图片。");
+    throw new Error(dtCollabDialogs("avatar.err.tooLarge"));
   }
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("无法解码所选图片，请换一张尝试。"));
+      el.onerror = () => reject(new Error(dtCollabDialogs("avatar.err.decode")));
       el.src = objectUrl;
     });
     const side = 256;
@@ -387,7 +388,7 @@ export async function compressAvatarFile(file: File): Promise<string> {
     canvas.width = side;
     canvas.height = side;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("当前环境不支持图片压缩。");
+    if (!ctx) throw new Error(dtCollabDialogs("avatar.err.noCompression"));
     const minDim = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
     const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - minDim) / 2));
     const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - minDim) / 2));
@@ -486,7 +487,7 @@ export function CollabProfileDialog({
       setAvatarUrl(compressed);
       setAvatarTouched(true);
     } catch (cause) {
-      setError(cleanError(cause, "处理头像图片失败，请重试。"));
+      setError(cleanError(cause, dtCollabDialogs("profile.err.processAvatar")));
     }
   };
 
@@ -496,7 +497,7 @@ export function CollabProfileDialog({
     const trimmedNickname = nickname.trim();
     const nicknameCheck = validateUserNickname(trimmedNickname);
     if (!nicknameCheck.ok) {
-      setError(nicknameCheck.message ?? "昵称包含受限制词汇，请更换其他昵称。");
+      setError(nicknameCheck.message ?? dtCollabDialogs("profile.err.reservedNickname"));
       return;
     }
     setBusy(true);
@@ -532,7 +533,7 @@ export function CollabProfileDialog({
       await onSaved?.({ nickname: nextNickname, avatar_url: nextAvatar });
       dialogRef.current?.close();
     } catch (cause) {
-      setError(cleanError(cause, "保存个人资料失败，请确认网关已升级至最新版本。"));
+      setError(cleanError(cause, dtCollabDialogs("profile.err.save")));
     } finally {
       setBusy(false);
     }
@@ -549,11 +550,11 @@ export function CollabProfileDialog({
       {open && (
         <div className="w-[min(420px,calc(100vw-2rem))] overflow-hidden rounded-2xl bg-menu shadow-2xl ring-1 ring-ink/12">
           <div className="flex items-center justify-between border-b border-hairline/40 px-5 py-4">
-            <h2 id={titleId} className="text-[15px] font-semibold text-ink">编辑个人资料</h2>
+            <h2 id={titleId} className="text-[15px] font-semibold text-ink">{dtCollabDialogs("profile.title")}</h2>
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
-              aria-label="关闭窗口"
+              aria-label={dtCollabDialogs("common.closeDialog")}
               className="flex size-7 items-center justify-center rounded-lg text-ink-tertiary transition-colors hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <X size={15} aria-hidden="true" />
@@ -572,16 +573,16 @@ export function CollabProfileDialog({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="选择新头像"
+                  aria-label={dtCollabDialogs("profile.chooseAvatarAria")}
                   className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full bg-accent text-accent-ink shadow-md ring-2 ring-menu transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   <Camera size={13} aria-hidden="true" />
                 </button>
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <div className="text-[13px] font-medium text-ink">头像</div>
+                <div className="text-[13px] font-medium text-ink">{dtCollabDialogs("profile.avatarLabel")}</div>
                 <p className="text-[12px] leading-relaxed text-ink-secondary">
-                  好友和团队成员都会看到你的头像与昵称。
+                  {dtCollabDialogs("profile.avatarHint")}
                 </p>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2">
                   <input
@@ -597,7 +598,7 @@ export function CollabProfileDialog({
                     htmlFor={fileInputId}
                     className={`${COLLAB_BUTTON} h-7 cursor-pointer px-2.5 text-[12px]`}
                   >
-                    <Camera size={12} aria-hidden="true" />上传头像
+                    <Camera size={12} aria-hidden="true" />{dtCollabDialogs("profile.uploadAvatar")}
                   </label>
                   {avatarUrl && (
                     <button
@@ -606,7 +607,7 @@ export function CollabProfileDialog({
                       onClick={() => { setAvatarUrl(""); setAvatarTouched(true); }}
                       className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                     >
-                      <Trash2 size={12} aria-hidden="true" />移除
+                      <Trash2 size={12} aria-hidden="true" />{dtCollabDialogs("common.remove")}
                     </button>
                   )}
                 </div>
@@ -615,7 +616,7 @@ export function CollabProfileDialog({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor={nicknameId} className="text-[12px] font-medium text-ink-secondary">
-                昵称
+                {dtCollabDialogs("profile.nicknameLabel")}
               </label>
               <input
                 id={nicknameId}
@@ -624,14 +625,14 @@ export function CollabProfileDialog({
                 autoFocus
                 autoComplete="nickname"
                 maxLength={64}
-                placeholder="例如：阿泽、Product Lead"
+                placeholder={dtCollabDialogs("profile.nicknamePlaceholder")}
                 value={nickname}
                 onChange={e => setNickname(e.target.value)}
                 disabled={busy}
                 className={COLLAB_INPUT}
               />
               <span className="text-[11px] text-ink-tertiary">
-                账号邮箱：{email || "未登录"}（最多 64 字，禁止使用官方、管理员、客服等保留词）
+                {dtCollabDialogs("profile.emailHint", { email: email || dtCollabDialogs("profile.notSignedIn") })}
               </span>
             </div>
 
@@ -649,7 +650,7 @@ export function CollabProfileDialog({
                 onClick={() => dialogRef.current?.close()}
                 className={`${COLLAB_BUTTON} text-[13px]`}
               >
-                取消
+                {dtCollabDialogs("common.cancel")}
               </button>
               <button
                 type="submit"
@@ -657,7 +658,7 @@ export function CollabProfileDialog({
                 className={`${COLLAB_BUTTON} ui-button-primary text-[13px]`}
               >
                 {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-                保存资料
+                {dtCollabDialogs("profile.saveBtn")}
               </button>
             </div>
           </form>

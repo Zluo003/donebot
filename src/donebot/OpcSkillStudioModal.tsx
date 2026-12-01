@@ -15,10 +15,12 @@ import {
 } from "lucide-react";
 import type { OpcBotEvalState, OpcConfigSnapshot } from "../../shared/donebot-opc";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/i18n";
 import { useStore, type Bot } from "@/state/store";
 import { opcApi } from "./opc-api";
 import { buildLineDiff } from "./paperclip-line-diff";
 import { OpcNativeDialog } from "./paperclip-ui";
+import { opcT } from "./i18n/opc";
 
 type StudioTab = "snapshots" | "evals";
 
@@ -56,10 +58,10 @@ export function OpcSkillStudioModal({
       setDraftCases(
         evals.cases.length > 0
           ? evals.cases.map(c => ({ id: c.id, title: c.title, prompt: c.prompt }))
-          : [{ title: "代表性真题 1", prompt: "" }],
+          : [{ title: opcT("studio.defaultCaseTitle", { num: 1 }), prompt: "" }],
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "加载能力实验室失败。");
+      setError(err instanceof Error ? err.message : opcT("studio.loadFailed"));
     }
   }, [bot.id]);
 
@@ -86,9 +88,9 @@ export function OpcSkillStudioModal({
       setSnapLabel("");
       setSnapshots(prev => [created, ...prev]);
       setSelectedSnapId(created.id);
-      setNotice(`已保存快照「${created.label}」`);
+      setNotice(opcT("studio.snapshotSaved", { label: created.label }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "保存快照失败。");
+      setError(err instanceof Error ? err.message : opcT("studio.snapshotSaveFailed"));
     } finally {
       setBusy(null);
     }
@@ -101,9 +103,9 @@ export function OpcSkillStudioModal({
     try {
       await opcApi.restoreSnapshot(bot.id, snap.id);
       await loadAll();
-      setNotice(`已安全回滚至「${snap.label}」（回滚前状态已自动备份）`);
+      setNotice(opcT("studio.snapshotRestored", { label: snap.label }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "回滚快照失败。");
+      setError(err instanceof Error ? err.message : opcT("studio.snapshotRestoreFailed"));
     } finally {
       setBusy(null);
     }
@@ -115,7 +117,7 @@ export function OpcSkillStudioModal({
       await opcApi.deleteSnapshot(bot.id, snap.id);
       setSnapshots(prev => prev.filter(s => s.id !== snap.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除快照失败。");
+      setError(err instanceof Error ? err.message : opcT("studio.snapshotDeleteFailed"));
     } finally {
       setBusy(null);
     }
@@ -123,10 +125,10 @@ export function OpcSkillStudioModal({
 
   const handleSaveCasesAndRun = async (runAfterSave: boolean) => {
     const valid = draftCases
-      .map((c, idx) => ({ id: c.id, title: c.title.trim() || `试岗题 ${idx + 1}`, prompt: c.prompt.trim() }))
+      .map((c, idx) => ({ id: c.id, title: c.title.trim() || opcT("studio.fallbackCaseTitle", { num: idx + 1 }), prompt: c.prompt.trim() }))
       .filter(c => c.prompt.length > 0);
     if (valid.length === 0) {
-      setError("请至少填写 1 条测试提示词。");
+      setError(opcT("studio.needOnePrompt"));
       return;
     }
     setBusy(runAfterSave ? "run-eval" : "save-cases");
@@ -143,12 +145,12 @@ export function OpcSkillStudioModal({
           runs: [res.run, ...prev.runs],
           verifiedSamples: res.verifiedSamples,
         }));
-        setNotice(`已完成 ${res.run.results.length} 条真题试岗评测，已生成广场「实测认证」样例。`);
+        setNotice(opcT("studio.evalsDone", { count: res.run.results.length }));
       } else {
-        setNotice("黄金测试题已保存。");
+        setNotice(opcT("studio.casesSaved"));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "操作失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : opcT("common.actionFailed"));
     } finally {
       setBusy(null);
     }
@@ -169,17 +171,17 @@ export function OpcSkillStudioModal({
           <FlaskConical size={17} className="shrink-0 text-accent" aria-hidden="true" />
           <div className="min-w-0">
             <h1 id={titleId} className="truncate text-[15px] font-semibold text-ink">
-              能力实验室 · {bot.name}
+              {opcT("studio.title", { name: bot.name })}
             </h1>
             <p className="text-[12px] text-ink-tertiary">
-              SOUL 与技能版本快照防翻车 · 真题试岗实测对比
+              {opcT("studio.subtitle")}
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭能力实验室"
+          aria-label={opcT("studio.closeAria")}
           className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
         >
           <X size={16} />
@@ -189,8 +191,8 @@ export function OpcSkillStudioModal({
       <div className="flex items-center justify-between border-b border-hairline/50 px-5">
         <div className="flex items-center gap-1" role="tablist">
           {([
-            { id: "snapshots", label: "版本快照与回滚", icon: History },
-            { id: "evals", label: "真题试岗（Evals）", icon: FlaskConical },
+            { id: "snapshots", label: opcT("studio.tabSnapshots"), icon: History },
+            { id: "evals", label: opcT("studio.tabEvals"), icon: FlaskConical },
           ] as const).map(item => (
             <button
               key={item.id}
@@ -218,7 +220,7 @@ export function OpcSkillStudioModal({
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent transition-colors hover:bg-accent/20"
           >
-            <Upload size={12.5} /> 带实测认证发到广场
+            <Upload size={12.5} /> {opcT("studio.publishVerified")}
           </button>
         )}
       </div>
@@ -243,7 +245,7 @@ export function OpcSkillStudioModal({
                 type="text"
                 value={snapLabel}
                 onChange={(e) => setSnapLabel(e.target.value)}
-                placeholder="给当前 SOUL + Skills 起个版本标签（如：v1.2 稳定版）"
+                placeholder={opcT("studio.labelPlaceholder")}
                 className="min-w-0 flex-1 rounded-xl border border-hairline/70 bg-card px-3 py-2 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent"
               />
               <button
@@ -253,13 +255,13 @@ export function OpcSkillStudioModal({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[13px] font-medium text-accent-ink hover:opacity-90 disabled:opacity-50"
               >
                 {busy === "create-snap" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                保存当前快照
+                {opcT("studio.saveSnapshot")}
               </button>
             </div>
 
             {snapshots.length === 0 ? (
               <div className="rounded-xl bg-card/70 px-4 py-10 text-center text-[13px] text-ink-secondary">
-                还没有保存过配置快照。每次大改 SOUL.md 或技能前先存一个快照，改坏随时一键回滚。
+                {opcT("studio.emptySnapshots")}
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-[240px_1fr]">
@@ -281,14 +283,14 @@ export function OpcSkillStudioModal({
                         >
                           <div className="truncate text-[13px] font-medium text-ink">{snap.label}</div>
                           <div className="mt-0.5 text-[11px] tabular-nums text-ink-tertiary">
-                            {new Date(snap.createdAt).toLocaleString("zh-CN", { hour12: false })} · {snap.skills.length} 技能
+                            {new Date(snap.createdAt).toLocaleString(intlLocale(), { hour12: false })} · {opcT("studio.skillCountMeta", { count: snap.skills.length })}
                           </div>
                         </button>
                         <button
                           type="button"
                           disabled={busy !== null}
                           onClick={() => void handleDeleteSnapshot(snap)}
-                          aria-label={`删除快照「${snap.label}」`}
+                          aria-label={opcT("studio.deleteSnapshotAria", { label: snap.label })}
                           className="rounded p-1 text-ink-tertiary opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                         >
                           <Trash2 size={13} />
@@ -303,12 +305,14 @@ export function OpcSkillStudioModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-[13px] font-medium text-ink">
-                          快照「{selectedSnap.label}」vs 当前 SOUL.md
+                          {opcT("studio.diffHeading", { label: selectedSnap.label })}
                         </div>
                         <div className="text-[12px] text-ink-tertiary">
                           {(() => {
                             const supportCount = selectedSnap.skills.reduce((sum, sk) => sum + (sk.files?.length ?? 0), 0);
-                            return `包含 ${selectedSnap.skills.length} 个 Skill${supportCount > 0 ? `（含 ${supportCount} 个附属文件）` : ""} · 回滚前将自动保存当前状态备份`;
+                            return supportCount > 0
+                              ? opcT("studio.diffMetaWithSupport", { skills: selectedSnap.skills.length, files: supportCount })
+                              : opcT("studio.diffMeta", { skills: selectedSnap.skills.length });
                           })()}
                         </div>
                       </div>
@@ -319,14 +323,14 @@ export function OpcSkillStudioModal({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-control disabled:opacity-50"
                       >
                         {busy === `restore:${selectedSnap.id}` ? <Loader2 size={12.5} className="animate-spin" /> : <RotateCcw size={12.5} />}
-                        恢复此版本
+                        {opcT("studio.restoreVersion")}
                       </button>
                     </div>
 
                     <div className="max-h-72 overflow-auto rounded-lg bg-app p-2 font-mono text-[12px] leading-relaxed">
                       {soulDiff.every(r => r.kind === "context") ? (
                         <div className="py-6 text-center font-sans text-[12px] text-ink-tertiary">
-                          当前 SOUL.md 与该快照完全一致。
+                          {opcT("studio.noDiff")}
                         </div>
                       ) : (
                         soulDiff.map((row, idx) => (
@@ -357,7 +361,7 @@ export function OpcSkillStudioModal({
                     {selectedSnap.skills.length > 0 && (
                       <div className="space-y-1.5 border-t border-hairline/40 pt-2.5">
                         <div className="text-[12px] font-medium text-ink-secondary">
-                          快照包含的技能（{selectedSnap.skills.length}）
+                          {opcT("studio.snapshotSkillsHeading", { count: selectedSnap.skills.length })}
                         </div>
                         <div className="space-y-1">
                           {selectedSnap.skills.map(sk => {
@@ -375,8 +379,8 @@ export function OpcSkillStudioModal({
                                   />
                                   <span className="font-mono font-medium">{sk.name}</span>
                                   <span className="text-ink-tertiary">
-                                    {sk.enabled ? "启用" : "停用"}
-                                    {supportFiles.length > 0 ? ` · ${supportFiles.length} 个附属文件` : ""}
+                                    {sk.enabled ? opcT("studio.skillEnabled") : opcT("studio.skillDisabled")}
+                                    {supportFiles.length > 0 ? opcT("studio.supportFilesCount", { count: supportFiles.length }) : ""}
                                   </span>
                                 </summary>
                                 <div className="mt-1.5 space-y-1.5 border-t border-hairline/40 pt-1.5 pl-4">
@@ -411,14 +415,14 @@ export function OpcSkillStudioModal({
           <div className="space-y-4">
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium text-ink">黄金试岗题（1–5 条）</span>
+                <span className="text-[13px] font-medium text-ink">{opcT("studio.goldenCasesHeading")}</span>
                 {draftCases.length < 5 && (
                   <button
                     type="button"
-                    onClick={() => setDraftCases(prev => [...prev, { title: `代表性真题 ${prev.length + 1}`, prompt: "" }])}
+                    onClick={() => setDraftCases(prev => [...prev, { title: opcT("studio.defaultCaseTitle", { num: prev.length + 1 }), prompt: "" }])}
                     className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
                   >
-                    <Plus size={13} /> 添加题目
+                    <Plus size={13} /> {opcT("studio.addCase")}
                   </button>
                 )}
               </div>
@@ -430,7 +434,7 @@ export function OpcSkillStudioModal({
                       type="text"
                       value={c.title}
                       onChange={(e) => setDraftCases(prev => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))}
-                      placeholder={`题目 ${idx + 1} 标题`}
+                      placeholder={opcT("studio.caseTitlePlaceholder", { num: idx + 1 })}
                       className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-ink outline-none placeholder:text-ink-tertiary"
                     />
                     {draftCases.length > 1 && (
@@ -438,7 +442,7 @@ export function OpcSkillStudioModal({
                         type="button"
                         onClick={() => setDraftCases(prev => prev.filter((_, i) => i !== idx))}
                         className="rounded p-1 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
-                        aria-label="移除该试岗题"
+                        aria-label={opcT("studio.removeCaseAria")}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -448,7 +452,7 @@ export function OpcSkillStudioModal({
                     rows={2}
                     value={c.prompt}
                     onChange={(e) => setDraftCases(prev => prev.map((x, i) => (i === idx ? { ...x, prompt: e.target.value } : x)))}
-                    placeholder="输入一句最能检验该 Bot 真实交付水准的任务指令…"
+                    placeholder={opcT("studio.casePromptPlaceholder")}
                     className="w-full resize-none rounded-lg border border-hairline/60 bg-app/70 px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent"
                   />
                 </div>
@@ -462,7 +466,7 @@ export function OpcSkillStudioModal({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-raised px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-control disabled:opacity-50"
                 >
                   {busy === "save-cases" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                  仅保存题目
+                  {opcT("studio.saveCasesOnly")}
                 </button>
                 <button
                   type="button"
@@ -471,7 +475,7 @@ export function OpcSkillStudioModal({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:opacity-90 disabled:opacity-50"
                 >
                   {busy === "run-eval" ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
-                  {busy === "run-eval" ? "正在真题试岗…" : "立即运行试岗评测"}
+                  {busy === "run-eval" ? opcT("studio.runningEvals") : opcT("studio.runEvalsNow")}
                 </button>
               </div>
             </div>
@@ -480,9 +484,9 @@ export function OpcSkillStudioModal({
               <div className="space-y-2.5 border-t border-hairline/50 pt-4">
                 <div className="flex items-center justify-between text-[12px] text-ink-secondary">
                   <span className="font-medium text-ink">
-                    最新实测结果（{latestRun.snapshotLabel}）
+                    {opcT("studio.latestResultHeading", { label: latestRun.snapshotLabel ?? "" })}
                   </span>
-                  {previousRun && <span className="text-ink-tertiary">右侧自动对照上一次试岗</span>}
+                  {previousRun && <span className="text-ink-tertiary">{opcT("studio.compareHint")}</span>}
                 </div>
                 {latestRun.results.map(res => {
                   const prevRes = previousRun?.results.find(r => r.caseId === res.caseId || r.prompt === res.prompt);
@@ -496,18 +500,18 @@ export function OpcSkillStudioModal({
                       </div>
                       <div className={cn("grid gap-2.5", prevRes ? "md:grid-cols-2" : "grid-cols-1")}>
                         <div className="rounded-lg bg-app/80 p-2.5">
-                          <div className="mb-1 text-[11px] font-medium text-accent">本次输出</div>
+                          <div className="mb-1 text-[11px] font-medium text-accent">{opcT("studio.currentOutput")}</div>
                           <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed text-ink">
-                            {res.status === "ok" ? res.output : `执行失败：${res.error || "未知错误"}`}
+                            {res.status === "ok" ? res.output : opcT("studio.runFailedOutput", { error: res.error || opcT("studio.unknownError") })}
                           </pre>
                         </div>
                         {prevRes && (
                           <div className="rounded-lg bg-app/50 p-2.5">
                             <div className="mb-1 text-[11px] font-medium text-ink-tertiary">
-                              上次对照（{(prevRes.latencyMs / 1000).toFixed(1)}s）
+                              {opcT("studio.prevOutput", { seconds: (prevRes.latencyMs / 1000).toFixed(1) })}
                             </div>
                             <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed text-ink-secondary">
-                              {prevRes.status === "ok" ? prevRes.output : `执行失败：${prevRes.error || "未知错误"}`}
+                              {prevRes.status === "ok" ? prevRes.output : opcT("studio.runFailedOutput", { error: prevRes.error || opcT("studio.unknownError") })}
                             </pre>
                           </div>
                         )}

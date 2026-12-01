@@ -17,6 +17,7 @@ import { api } from "@/state/api";
 import { cn } from "@/lib/cn";
 import type { DoneBotBotGrantInput, DoneBotOwnedSharedBot, DoneBotSharedBot } from "../../shared/donebot-collab";
 import { CollabAvatar, CollabTeamBadge } from "./CollabAvatar";
+import { dtCollabRemote } from "./i18n/collab-remote";
 import {
   buildGrantCandidates,
   cleanError,
@@ -80,7 +81,7 @@ export function CollabBotsTab({
   const saveDraft = async () => {
     if (!draft || busy) return;
     if (!draft.id && !draft.botId) {
-      setError("请先选择一个本机 Bot。");
+      setError(dtCollabRemote("bots.err.selectBot"));
       return;
     }
     setBusy(true); setError("");
@@ -105,7 +106,7 @@ export function CollabBotsTab({
       setDraft(null);
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "保存共享 Bot 失败，请重试。"));
+      setError(cleanError(cause, dtCollabRemote("bots.err.save")));
     } finally {
       setBusy(false);
     }
@@ -123,10 +124,10 @@ export function CollabBotsTab({
           grants: item.grants.map(({ subject_type, subject_id }) => ({ subject_type, subject_id })),
         }),
       });
-      setInstalledNotice(`已同步「${item.name}」的最新人设和技能。`);
+      setInstalledNotice(dtCollabRemote("bots.notice.synced", { name: item.name }));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "同步 Bot 最新能力失败。"));
+      setError(cleanError(cause, dtCollabRemote("bots.err.sync")));
     } finally {
       setBusy(false);
     }
@@ -134,7 +135,7 @@ export function CollabBotsTab({
 
   const removeSharedBot = async (item: DoneBotOwnedSharedBot) => {
     if (busy) return;
-    if (!window.confirm(`停止共享「${item.name}」？对方已添加到自己电脑的副本不受影响，但无法再获取新副本。`)) return;
+    if (!window.confirm(dtCollabRemote("bots.confirmRemove", { name: item.name }))) return;
     setBusy(true); setError("");
     try {
       await api(`/api/donebot/collab/bots/${item.id}`, { method: "DELETE" });
@@ -156,9 +157,9 @@ export function CollabBotsTab({
         body: "{}",
       });
       const createdName = res?.bots?.[0]?.name || item.name;
-      setInstalledNotice(`已在本机创建同能力 Bot「${createdName}」（已包含人设与技能，不含原主人记忆），切回左侧「机器人」即可对话。`);
+      setInstalledNotice(dtCollabRemote("bots.notice.installed", { name: createdName }));
     } catch (cause) {
-      setError(cleanError(cause, "添加共享 Bot 失败，请重试。"));
+      setError(cleanError(cause, dtCollabRemote("bots.err.install")));
     } finally {
       setInstallingId(null);
     }
@@ -175,9 +176,9 @@ export function CollabBotsTab({
             <Bot size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-[16px] font-semibold text-ink">共享你的得力 Bot</h2>
+            <h2 className="text-[16px] font-semibold text-ink">{dtCollabRemote("bots.heroTitle")}</h2>
             <p className="mt-0.5 text-[13px] text-ink-secondary">
-              打包 SOUL.md 人设与 Skills 技能，强制剥离聊天记录、个人记忆和密钥；成员一键安装并各自运行。
+              {dtCollabRemote("bots.heroDesc")}
             </p>
           </div>
         </div>
@@ -187,7 +188,7 @@ export function CollabBotsTab({
           onClick={openNewShare}
           className={`${COLLAB_BUTTON} ui-button-primary shrink-0 px-3.5 text-[13px]`}
         >
-          <Plus size={14} aria-hidden="true" />共享我的 Bot
+          <Plus size={14} aria-hidden="true" />{dtCollabRemote("bots.shareMine")}
         </button>
       </section>
 
@@ -205,22 +206,21 @@ export function CollabBotsTab({
         </div>
       )}
 
-      {/* 1. Owned shared bots */}
       <section className="flex flex-col gap-2.5">
-        <h3 className="px-1 text-[13px] font-semibold text-ink">我共享的 Bot（{overview.bots.owned.length}）</h3>
+        <h3 className="px-1 text-[13px] font-semibold text-ink">{dtCollabRemote("bots.ownedHeading", { count: overview.bots.owned.length })}</h3>
         <div className={cn(COLLAB_CARD, "overflow-hidden divide-y divide-ink/[0.06]")}>
           {draft && (
             <div className="flex flex-col gap-4 bg-inset/65 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-[14px] font-semibold text-ink">
-                    {draft.id ? "编辑共享 Bot 授权" : "选择要共享的本机 Bot"}
+                    {draft.id ? dtCollabRemote("bots.draftEditTitle") : dtCollabRemote("bots.draftNewTitle")}
                   </div>
                   <p className="mt-0.5 text-[12px] text-ink-secondary">
-                    将完整带上 SOUL.md 人设和已安装的 Skills，不会包含任何聊天记录、个人记忆或 API 密钥。
+                    {dtCollabRemote("bots.draftDesc")}
                   </p>
                 </div>
-                <button type="button" onClick={() => setDraft(null)} className="rounded-lg p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink" aria-label="取消">
+                <button type="button" onClick={() => setDraft(null)} className="rounded-lg p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink" aria-label={dtCollabRemote("common.cancel")}>
                   <X size={15} aria-hidden="true" />
                 </button>
               </div>
@@ -248,8 +248,8 @@ export function CollabBotsTab({
                           <span className="block truncate text-[14px] font-semibold text-ink">{bot.name}</span>
                           {bot.title && <span className="block truncate text-[12px] text-ink-secondary">{bot.title}</span>}
                           <span className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-ink-tertiary">
-                            <span>{bot.has_soul ? "含 SOUL.md" : "无人设文件"}</span>
-                            <span>· {bot.skill_count} 个技能</span>
+                            <span>{bot.has_soul ? dtCollabRemote("bots.hasSoul") : dtCollabRemote("bots.noSoul")}</span>
+                            <span>· {dtCollabRemote("bots.skillCount", { count: bot.skill_count })}</span>
                           </span>
                         </span>
                       </button>
@@ -262,16 +262,18 @@ export function CollabBotsTab({
                 <div className="flex flex-wrap items-center gap-2 rounded-xl bg-app/75 px-3.5 py-2.5 text-[12px] text-ink-secondary ring-1 ring-inset ring-ink/[0.07]">
                   <Sparkles size={14} className="shrink-0 text-accent-text" aria-hidden="true" />
                   <span>
-                    已选中 <strong className="text-ink">{selectedLocalBot.name}</strong>：
-                    {selectedLocalBot.has_soul ? "包含 SOUL.md、" : ""}{selectedLocalBot.skill_count} 个技能（自动剥离个人记忆）。
+                    {dtCollabRemote(
+                      selectedLocalBot.has_soul ? "bots.selectedWithSoul" : "bots.selectedNoSoul",
+                      { name: selectedLocalBot.name, count: selectedLocalBot.skill_count },
+                    )}
                   </span>
                 </div>
               )}
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-ink-secondary">共享给哪些团队或好友</span>
-                  <span className="text-[12px] text-ink-tertiary">已选 {draft.grants.size} 项</span>
+                  <span className="text-[12px] font-medium text-ink-secondary">{dtCollabRemote("bots.shareWithLabel")}</span>
+                  <span className="text-[12px] text-ink-tertiary">{dtCollabRemote("common.selectedCount", { count: draft.grants.size })}</span>
                 </div>
                 {candidates.length > 0 ? (
                   <div className="max-h-52 divide-y divide-ink/[0.05] overflow-y-auto rounded-xl bg-app/80 ring-1 ring-inset ring-ink/[0.08]">
@@ -301,16 +303,16 @@ export function CollabBotsTab({
                   </div>
                 ) : (
                   <p className="rounded-xl bg-app/50 px-4 py-3 text-[12px] text-ink-secondary ring-1 ring-inset ring-ink/[0.07]">
-                    请先添加好友或创建团队，再选择共享对象。
+                    {dtCollabRemote("bots.noCandidates")}
                   </p>
                 )}
               </div>
 
               <div className="flex justify-end gap-2">
-                <button type="button" className={COLLAB_BUTTON} disabled={busy} onClick={() => setDraft(null)}>取消</button>
+                <button type="button" className={COLLAB_BUTTON} disabled={busy} onClick={() => setDraft(null)}>{dtCollabRemote("common.cancel")}</button>
                 <button type="button" className={`${COLLAB_BUTTON} ui-button-primary`} disabled={busy || (!draft.id && !draft.botId)} onClick={() => void saveDraft()}>
                   {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-                  {draft.id ? "保存授权" : "发布共享"}
+                  {draft.id ? dtCollabRemote("bots.saveAccess") : dtCollabRemote("bots.publishShare")}
                 </button>
               </div>
             </div>
@@ -334,10 +336,10 @@ export function CollabBotsTab({
                               <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">SOUL.md</span>
                             )}
                             <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                              {item.skill_count} 个技能
+                              {dtCollabRemote("bots.skillCount", { count: item.skill_count })}
                             </span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success ring-1 ring-inset ring-success/20">
-                              <ShieldCheck size={11} aria-hidden="true" />不含记忆
+                              <ShieldCheck size={11} aria-hidden="true" />{dtCollabRemote("bots.noMemoryBadge")}
                             </span>
                           </div>
                           {(item.title || item.description) && (
@@ -347,20 +349,20 @@ export function CollabBotsTab({
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         {canSync && (
-                          <button type="button" disabled={busy} onClick={() => void syncLatestBot(item)} className={`${COLLAB_BUTTON} h-8 px-2.5 text-[12px]`} title="将本机最新的人设和技能同步给已授权成员">
-                            <RefreshCw size={12} aria-hidden="true" />同步
+                          <button type="button" disabled={busy} onClick={() => void syncLatestBot(item)} className={`${COLLAB_BUTTON} h-8 px-2.5 text-[12px]`} title={dtCollabRemote("bots.syncTitle")}>
+                            <RefreshCw size={12} aria-hidden="true" />{dtCollabRemote("bots.syncBtn")}
                           </button>
                         )}
                         <button type="button" disabled={busy} onClick={() => openEditShare(item)} className={`${COLLAB_BUTTON} h-8 px-2.5 text-[12px]`}>
-                          <Pencil size={12} aria-hidden="true" />授权
+                          <Pencil size={12} aria-hidden="true" />{dtCollabRemote("bots.accessBtn")}
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void removeSharedBot(item)}
                           className="inline-flex size-8 items-center justify-center rounded-lg text-ink-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-50"
-                          aria-label={`停止共享 ${item.name}`}
-                          title="停止共享"
+                          aria-label={dtCollabRemote("common.stopSharingTarget", { name: item.name })}
+                          title={dtCollabRemote("common.stopSharing")}
                         >
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
@@ -372,7 +374,7 @@ export function CollabBotsTab({
                           {g.label || g.subject_id}
                         </span>
                       )) : (
-                        <span className="text-[12px] text-ink-tertiary">尚未指定共享对象，点击「授权」添加好友或团队。</span>
+                        <span className="text-[12px] text-ink-tertiary">{dtCollabRemote("bots.noGrantsHint")}</span>
                       )}
                     </div>
                   </li>
@@ -384,18 +386,17 @@ export function CollabBotsTab({
               <div className="flex size-11 items-center justify-center rounded-2xl bg-ink/[0.05] text-ink-tertiary">
                 <Bot size={19} aria-hidden="true" />
               </div>
-              <p className="text-[14px] font-medium text-ink">还没有共享任何 Bot</p>
+              <p className="text-[14px] font-medium text-ink">{dtCollabRemote("bots.emptyOwnedTitle")}</p>
               <p className="max-w-md text-[12px] leading-relaxed text-ink-tertiary">
-                把你调教好的得力 Bot（连同 SOUL.md 人设和 Skills 技能）共享给团队或好友，对方一键就能建出同样能力的全新 Bot。
+                {dtCollabRemote("bots.emptyOwnedDesc")}
               </p>
             </div>
           )}
         </div>
       </section>
 
-      {/* 2. Bots shared with me */}
       <section className="flex flex-col gap-2.5">
-        <h3 className="px-1 text-[13px] font-semibold text-ink">共享给我的 Bot（{overview.bots.shared_with_me.length}）</h3>
+        <h3 className="px-1 text-[13px] font-semibold text-ink">{dtCollabRemote("bots.sharedWithMeHeading", { count: overview.bots.shared_with_me.length })}</h3>
         <div className={cn(COLLAB_CARD, "overflow-hidden")}>
           {overview.bots.shared_with_me.length > 0 ? (
             <ul className="divide-y divide-ink/[0.06]">
@@ -418,7 +419,7 @@ export function CollabBotsTab({
                             <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">SOUL.md</span>
                           )}
                           <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                            {item.skill_count} 个技能
+                            {dtCollabRemote("bots.skillCount", { count: item.skill_count })}
                           </span>
                         </div>
                         {(item.title || item.description) && (
@@ -432,7 +433,7 @@ export function CollabBotsTab({
                             email={item.owner_email}
                             size={16}
                           />
-                          <span>来自 {ownerName} · {sourceText(item.sources)}</span>
+                          <span>{dtCollabRemote("bots.fromOwner", { owner: ownerName, source: sourceText(item.sources) })}</span>
                         </div>
                       </div>
                     </div>
@@ -443,7 +444,7 @@ export function CollabBotsTab({
                       className={`${COLLAB_BUTTON} ui-button-primary shrink-0 text-[12px]`}
                     >
                       {installingId === item.id ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
-                      添加到我的电脑
+                      {dtCollabRemote("bots.installToComputer")}
                     </button>
                   </li>
                 );
@@ -451,7 +452,7 @@ export function CollabBotsTab({
             </ul>
           ) : (
             <div className="px-6 py-10 text-center text-[13px] text-ink-tertiary">
-              还没有好友或队友向你共享 Bot。
+              {dtCollabRemote("bots.emptySharedWithMe")}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { UPSTREAM_SETTINGS, doneBotKeyAllowed } from "@/donebot/services";
+import { dtSettings } from "@/donebot/i18n/settings";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import { useStore, type ConfigStatus } from "@/state/store";
@@ -163,7 +164,7 @@ export function KeysPage() {
   return (
     <div ref={pageRef} data-keys-page className="flex flex-col gap-4">
       <p className="text-[13px] leading-[18px] text-ink-secondary">
-        {appKeysOnly ? "用于连接外部应用和扩展工具的项目密钥（如 Composio）。粘贴密钥后会自动保存并检查。" : t("settings.connections.subtitle")}
+        {appKeysOnly ? dtSettings("keys.externalAppsSubtitle") : t("settings.connections.subtitle")}
       </p>
       <div className="flex h-8 items-center gap-2 rounded-lg bg-ink/[0.05] px-[9px] focus-within:ring-2 focus-within:ring-focus/60">
         <Search size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />

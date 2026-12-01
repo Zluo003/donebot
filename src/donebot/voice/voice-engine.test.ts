@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { BargeInGuard, isLikelyTtsEcho, isMeaningfulBargeInText } from "./barge-in";
 import { createCloudSpeechBridge } from "./cloud-speech-bridge";
-import type { MicCaptureHandle, MicChunk } from "./mic-capture";
+import { classifyMicCaptureError, type MicCaptureHandle, type MicChunk } from "./mic-capture";
 import {
   ASR_SAMPLE_RATE,
   LocalVadGate,
@@ -337,8 +338,13 @@ describe("WakeStandbySession zero-cost idle gating", () => {
 });
 
 describe("CloudSpeechBridge streaming & seamless barge-in handoff", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    setLocale("en");
   });
 
   it("keeps 0 ASR WS during quiet TTS playback, then opens WS on sustained speech, fires barge-in, and hands off seamlessly", async () => {
@@ -496,6 +502,15 @@ describe("CloudSpeechBridge streaming & seamless barge-in handoff", () => {
     expect(ws.closed).toBe(true);
     expect(ws.sentText.some((m) => m.type === "stop")).toBe(true);
     expect(mic.isActive()).toBe(false);
+  });
+
+  it("localizes microphone and ASR error messages across zh, en, and zh-tw", () => {
+    setLocale("zh");
+    expect(classifyMicCaptureError({ name: "NotAllowedError" }).message).toContain("麦克风权限被拒绝");
+    setLocale("en");
+    expect(classifyMicCaptureError({ name: "NotAllowedError" }).message).toContain("Microphone permission was denied");
+    setLocale("zh-tw");
+    expect(classifyMicCaptureError({ name: "NotAllowedError" }).message).toContain("麥克風權限遭拒絕");
   });
 });
 

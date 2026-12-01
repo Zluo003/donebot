@@ -146,9 +146,17 @@ export function createDoneBotMarketClient(ctx: () => CollabGatewayTransport) {
     async requestWithdrawal(payload: { amount: number; alipay_account: string; alipay_real_name: string }): Promise<MarketWithdrawalRecord> {
       return marketJsonCall(ctx(), "/creator/withdrawals", "POST", payload, 20_000, { requireUserLogin: true });
     },
-    async getSpendSummary(days = 30): Promise<MarketBotSpendSummary> {
-      const clamped = Math.max(1, Math.min(365, Math.round(days)));
-      return marketJsonCall(ctx(), `/spend-summary?days=${clamped}`, "GET");
+    async getSpendSummary(
+      input: number | { days?: number; start?: string; end?: string } = 30,
+    ): Promise<MarketBotSpendSummary> {
+      const opts = typeof input === "number" ? { days: input } : input;
+      const clamped = Math.max(1, Math.min(365, Math.round(opts.days ?? 30)));
+      const params = new URLSearchParams({ days: String(clamped) });
+      if (opts.start?.trim() && opts.end?.trim()) {
+        params.set("start", opts.start.trim());
+        params.set("end", opts.end.trim());
+      }
+      return marketJsonCall(ctx(), `/spend-summary?${params.toString()}`, "GET");
     },
   };
 }

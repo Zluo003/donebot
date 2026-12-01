@@ -31,8 +31,17 @@ export const opcApi = {
     return api<OpcBossOverview>(`/api/donebot/opc/overview?days=${days}`);
   },
 
-  getSpend(days = 30): Promise<OpcSpendResponse> {
-    return api<OpcSpendResponse>(`/api/donebot/opc/spend?days=${days}`);
+  getSpend(
+    input: number | { days: number; start?: string; end?: string; cutoffDays?: number } = 30,
+  ): Promise<OpcSpendResponse> {
+    if (typeof input === "number") {
+      return api<OpcSpendResponse>(`/api/donebot/opc/spend?days=${input}`);
+    }
+    const params = new URLSearchParams({ days: String(input.days) });
+    if (input.start) params.set("start", input.start);
+    if (input.end) params.set("end", input.end);
+    if (input.cutoffDays) params.set("cutoffDays", String(input.cutoffDays));
+    return api<OpcSpendResponse>(`/api/donebot/opc/spend?${params.toString()}`);
   },
 
   async listGoals(botId?: string): Promise<OpcProjectGoal[]> {

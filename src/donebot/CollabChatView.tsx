@@ -47,9 +47,10 @@ import {
   cleanError,
   displayPersonName,
   formatFileSize,
-  TEAM_ROLES,
+  teamRoleLabel,
   type CollabOverview,
 } from "./collab-types";
+import { dtCollabChat } from "./i18n/collab-chat";
 import { CollabAvatar, CollabBotBadge, CollabTeamBadge, resolveCollabBotBadgeFromMessage } from "./CollabAvatar";
 import {
   buildCollabMentionItems,
@@ -175,16 +176,16 @@ export function CollabChatView({
       ? `#${channel.name}`
       : team
         ? team.name
-        : (group?.name ?? "协作聊天");
+        : (group?.name ?? dtCollabChat("chat.fallbackTitle"));
   const headerAvatarUrl = team?.avatar_url ?? group?.avatar_url;
   const subtitle = friend
     ? (friend.remark && friend.nickname && friend.nickname !== friend.remark ? `${friend.nickname} · ${friend.email}` : friend.email)
     : team && channel && !channel.is_default
-      ? (channel.description?.trim() || (channel.is_private ? `私密频道 · ${channel.member_ids.length} 位成员` : `${team.name} · 公开频道`))
+      ? (channel.description?.trim() || (channel.is_private ? dtCollabChat("chat.privateChannelSub", { count: channel.member_ids.length }) : dtCollabChat("chat.publicChannelSub", { team: team.name })))
       : team
-        ? `${overview.team_members[team.id]?.length ?? 0} 位成员`
+        ? dtCollabChat("common.memberCount", { count: overview.team_members[team.id]?.length ?? 0 })
         : group
-          ? `${group.members.length} 位成员`
+          ? dtCollabChat("common.memberCount", { count: group.members.length })
           : "";
 
   const mentionableMembers = useMemo<MentionableMember[]>(() => {
@@ -197,7 +198,7 @@ export function CollabChatView({
           nickname: m.nickname,
           remark: m.remark,
           avatar_url: m.avatar_url,
-          roleLabel: memberJobTitles?.[m.user_id] || TEAM_ROLES[m.role],
+          roleLabel: memberJobTitles?.[m.user_id] || teamRoleLabel(m.role),
         }));
     }
     if (group) {
@@ -209,7 +210,7 @@ export function CollabChatView({
           nickname: m.nickname,
           remark: m.remark,
           avatar_url: m.avatar_url,
-          roleLabel: m.user_id === group.creator_id ? "群主" : undefined,
+          roleLabel: m.user_id === group.creator_id ? dtCollabChat("common.groupOwner") : undefined,
         }));
     }
     return [];
@@ -322,7 +323,7 @@ export function CollabChatView({
       })
       .catch(cause => {
         if (!alive) return;
-        setError(cleanError(cause, "加载聊天记录失败，请确认网关已升级至最新版本。"));
+        setError(cleanError(cause, dtCollabChat("chat.err.loadHistory")));
         setLoading(false);
       });
 
@@ -437,7 +438,7 @@ export function CollabChatView({
       lastIdRef.current = Math.max(lastIdRef.current, created.id);
       upsertChatSummaryFromMessage(created, -1);
       if (created.denied_bot_names && created.denied_bot_names.length > 0) {
-        setWarning(`「${created.denied_bot_names.join("、")}」尚未向你开放调用权限，请联系机器人所有者在右侧栏「Bot」中授权。`);
+        setWarning(dtCollabChat("chat.warn.deniedBots", { names: created.denied_bot_names.join(dtCollabChat("common.listSeparator")) }));
       }
       if (created.triggered_bot_ids && created.triggered_bot_ids.length > 0) {
         clearBotWait();
@@ -445,7 +446,7 @@ export function CollabChatView({
         botWaitTimerRef.current = window.setTimeout(() => setAwaitingBotReply(false), 45_000);
       }
     } catch (cause) {
-      setError(cleanError(cause, "发送消息失败，请稍后重试。"));
+      setError(cleanError(cause, dtCollabChat("chat.err.sendMessage")));
     } finally {
       setSending(false);
     }
@@ -455,11 +456,11 @@ export function CollabChatView({
     if (uploading) return;
     setError("");
     if (file.size === 0) {
-      setError("不能发送空文件。");
+      setError(dtCollabChat("chat.err.emptyFile"));
       return;
     }
     if (file.size > DONEBOT_COLLAB_MAX_FILE_BYTES) {
-      setError(`「${file.name}」大小为 ${formatFileSize(file.size)}，超过了 100 MB 上限。`);
+      setError(dtCollabChat("chat.err.fileTooLarge", { name: file.name, size: formatFileSize(file.size) }));
       return;
     }
     const caption = draft.trim();
@@ -479,7 +480,7 @@ export function CollabChatView({
       upsertChatSummaryFromMessage(created, -1);
       onChatFileSent?.();
     } catch (cause) {
-      setError(cleanError(cause, "发送文件失败。"));
+      setError(cleanError(cause, dtCollabChat("chat.err.sendFile")));
     } finally {
       setUploading(null);
     }
@@ -492,7 +493,7 @@ export function CollabChatView({
     try {
       await triggerFileDownload(fileId, fileName);
     } catch (cause) {
-      setError(cleanError(cause, "下载文件失败。"));
+      setError(cleanError(cause, dtCollabChat("chat.err.downloadFile")));
     } finally {
       setDownloadingId(null);
     }
@@ -549,7 +550,7 @@ export function CollabChatView({
           type="button"
           data-collab-chat-head-pill=""
           aria-expanded={rightPanelOpen}
-          title={rightPanelOpen ? "收起右侧详情栏" : "展开右侧详情栏"}
+          title={rightPanelOpen ? dtCollabChat("chat.collapseDetails") : dtCollabChat("chat.expandDetails")}
           onClick={() => toggleCollabRightPanel()}
           className={cn(
             "group flex min-w-0 max-w-[min(70%,420px)] items-center gap-2 rounded-full py-[6px] pl-[7px] pr-[13px] text-ink",
@@ -582,8 +583,8 @@ export function CollabChatView({
             <button
               type="button"
               data-collab-chat-invite=""
-              aria-label="邀请团队成员"
-              title="邀请团队成员"
+              aria-label={dtCollabChat("chat.inviteTeamMembers")}
+              title={dtCollabChat("chat.inviteTeamMembers")}
               onClick={() => openCollabDialog({ kind: "invite-team", teamId: team.id })}
               className={roundButtonCls}
             >
@@ -594,8 +595,8 @@ export function CollabChatView({
             <button
               type="button"
               data-collab-group-add-member=""
-              aria-label="添加好友进群"
-              title="添加好友进群"
+              aria-label={dtCollabChat("chat.addFriendsToGroup")}
+              title={dtCollabChat("chat.addFriendsToGroup")}
               onClick={() => openCollabDialog({ kind: "add-group-members", groupId: group.id })}
               className={roundButtonCls}
             >
@@ -605,8 +606,8 @@ export function CollabChatView({
           <button
             type="button"
             data-collab-toggle-panel=""
-            aria-label={rightPanelOpen ? "收起右侧栏" : "展开右侧栏"}
-            title={rightPanelOpen ? "收起右侧栏" : "展开右侧栏"}
+            aria-label={rightPanelOpen ? dtCollabChat("chat.collapsePanel") : dtCollabChat("chat.expandPanel")}
+            title={rightPanelOpen ? dtCollabChat("chat.collapsePanel") : dtCollabChat("chat.expandPanel")}
             aria-pressed={rightPanelOpen}
             onClick={() => toggleCollabRightPanel()}
             className={cn(roundButtonCls, rightPanelOpen && "bg-ink/[0.12]")}
@@ -617,16 +618,14 @@ export function CollabChatView({
       </header>
       )}
 
-      {/* Drop overlay */}
       {draggingOver && (
         <div className="pointer-events-none absolute inset-4 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-app/85 backdrop-blur-xs">
           <div className="rounded-xl bg-menu px-5 py-3 text-[14px] font-medium text-ink shadow-lg ring-1 ring-ink/10">
-            松开鼠标即可发送文件给「{title}」（最大 100 MB）
+            {dtCollabChat("chat.dropToSend", { title })}
           </div>
         </div>
       )}
 
-      {/* Message list */}
       <div
         ref={scrollRef}
         data-collab-chat-scroller=""
@@ -637,7 +636,7 @@ export function CollabChatView({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              <span>正在加载消息…</span>
+              <span>{dtCollabChat("chat.loadingMessages")}</span>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-20 text-center">
@@ -659,9 +658,7 @@ export function CollabChatView({
                 )}
               </div>
               <p className="max-w-xs text-[13px] leading-relaxed text-ink-tertiary">
-                {isGroupLike
-                  ? "在下方发送消息或文件（最大 100 MB）；可在右侧栏「Bot」中添加本机机器人并在群内 @ 调用。"
-                  : "在下方直接发送消息或文件（最大 100 MB）；右侧栏可管理共享文件夹与共享 Bot。"}
+                {isGroupLike ? dtCollabChat("chat.emptyGroupHint") : dtCollabChat("chat.emptyFriendHint")}
               </p>
             </div>
           ) : (
@@ -719,22 +716,22 @@ export function CollabChatView({
                       <button
                         type="button"
                         data-collab-msg-to-task={msg.id}
-                        title="转为团队任务"
-                        aria-label="转为团队任务"
+                        title={dtCollabChat("chat.convertToTeamTask")}
+                        aria-label={dtCollabChat("chat.convertToTeamTask")}
                         onClick={() => onConvertToTask(msg)}
                         className="mb-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-1 text-[11px] font-medium text-ink-secondary opacity-0 transition-opacity hover:bg-ink/[0.12] hover:text-ink group-hover/msg:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                       >
-                        <ListTodo size={12} aria-hidden="true" />转为任务
+                        <ListTodo size={12} aria-hidden="true" />{dtCollabChat("chat.convertToTask")}
                       </button>
                     )}
                     <div className={cn("flex max-w-[min(78%,520px)] flex-col gap-1", mine ? "items-end" : "items-start")}>
                       {isBot ? (
                         <div className="flex items-center gap-1.5 px-1 text-[12px] text-ink-tertiary">
-                          <span className="font-medium text-ink-secondary">{msg.sender_bot_name || "机器人"}</span>
+                          <span className="font-medium text-ink-secondary">{msg.sender_bot_name || dtCollabChat("common.bot")}</span>
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-accent/14 px-1.5 py-0 text-[10px] font-medium text-accent-text ring-1 ring-inset ring-accent/25">
-                            <Bot size={10} aria-hidden="true" />机器人
+                            <Bot size={10} aria-hidden="true" />{dtCollabChat("common.bot")}
                           </span>
-                          <span>来自 {senderLabel}</span>
+                          <span>{dtCollabChat("chat.botFrom", { sender: senderLabel })}</span>
                         </div>
                       ) : isGroupLike ? (
                         <div className="flex items-center gap-1.5 px-1 text-[12px] text-ink-tertiary">
@@ -770,7 +767,7 @@ export function CollabChatView({
                               <ChatFileIcon name={msg.file_name || ""} />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13px] font-medium">{msg.file_name || "未命名文件"}</div>
+                              <div className="truncate text-[13px] font-medium">{msg.file_name || dtCollabChat("common.unnamedFile")}</div>
                               <div className={cn("text-[11px] tabular-nums", mine ? "opacity-75" : "text-ink-tertiary")}>
                                 {formatFileSize(msg.file_size)}
                               </div>
@@ -778,7 +775,7 @@ export function CollabChatView({
                             <button
                               type="button"
                               disabled={downloadingId !== null}
-                              aria-label={`下载 ${msg.file_name || "文件"}`}
+                              aria-label={dtCollabChat("chat.downloadFileAria", { name: msg.file_name || dtCollabChat("common.file") })}
                               onClick={() => void handleDownload(msg.file_id!, msg.file_name || "file")}
                               className={cn(
                                 "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors",
@@ -813,12 +810,12 @@ export function CollabChatView({
                       <button
                         type="button"
                         data-collab-msg-to-task={msg.id}
-                        title="转为团队任务"
-                        aria-label="转为团队任务"
+                        title={dtCollabChat("chat.convertToTeamTask")}
+                        aria-label={dtCollabChat("chat.convertToTeamTask")}
                         onClick={() => onConvertToTask(msg)}
                         className="mb-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-1 text-[11px] font-medium text-ink-secondary opacity-0 transition-opacity hover:bg-ink/[0.12] hover:text-ink group-hover/msg:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                       >
-                        <ListTodo size={12} aria-hidden="true" />转为任务
+                        <ListTodo size={12} aria-hidden="true" />{dtCollabChat("chat.convertToTask")}
                       </button>
                     )}
                     {mine && avatarNode}
@@ -830,20 +827,19 @@ export function CollabChatView({
           {awaitingBotReply && (
             <div role="status" className="flex items-center gap-2 px-1 py-1 text-[12px] text-ink-secondary">
               <Loader2 size={13} className="animate-spin text-accent-text" aria-hidden="true" />
-              <span>正在由机器人所在本机处理并回复…</span>
+              <span>{dtCollabChat("chat.awaitingBotReply")}</span>
             </div>
           )}
         </div>
       </div>
 
-      {/* Composer */}
       <div className="shrink-0 px-5 pb-4 pt-1">
         <div className="relative mx-auto flex w-full max-w-[740px] flex-col gap-2">
           {error && (
             <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger ring-1 ring-inset ring-danger/20">
               <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span className="flex-1">{error}</span>
-              <button type="button" aria-label="关闭提示" onClick={() => setError("")} className="text-danger/70 hover:text-danger">
+              <button type="button" aria-label={dtCollabChat("chat.dismissAlert")} onClick={() => setError("")} className="text-danger/70 hover:text-danger">
                 <X size={13} aria-hidden="true" />
               </button>
             </div>
@@ -853,7 +849,7 @@ export function CollabChatView({
             <div role="status" className="flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2 text-[12px] text-amber-300 ring-1 ring-inset ring-amber-500/25">
               <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span className="flex-1">{warning}</span>
-              <button type="button" aria-label="关闭提示" onClick={() => setWarning("")} className="opacity-70 hover:opacity-100">
+              <button type="button" aria-label={dtCollabChat("chat.dismissAlert")} onClick={() => setWarning("")} className="opacity-70 hover:opacity-100">
                 <X size={13} aria-hidden="true" />
               </button>
             </div>
@@ -862,11 +858,11 @@ export function CollabChatView({
           {uploading && (
             <div role="status" className="flex flex-col gap-1.5 rounded-xl bg-composer px-3.5 py-2.5 ring-1 ring-inset ring-ink/[0.08]">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="truncate font-medium text-ink">正在发送「{uploading.name}」…</span>
+                <span className="truncate font-medium text-ink">{dtCollabChat("chat.uploadingFile", { name: uploading.name })}</span>
                 <span className="shrink-0 tabular-nums text-ink-secondary">{uploading.percent}%</span>
               </div>
               <progress
-                aria-label={`发送文件进度 ${uploading.name}`}
+                aria-label={dtCollabChat("chat.uploadProgressAria", { name: uploading.name })}
                 className="donebot-upload-progress"
                 max={100}
                 value={uploading.percent}
@@ -874,7 +870,6 @@ export function CollabChatView({
             </div>
           )}
 
-          {/* @ member & bot mention picker */}
           {mentionMatch && mentionItems.length > 0 && (
             <CollabMentionMenu
               items={mentionItems}
@@ -902,8 +897,8 @@ export function CollabChatView({
               type="button"
               data-collab-chat-attach=""
               disabled={Boolean(uploading)}
-              aria-label="发送文件（最大 100 MB）"
-              title="发送文件（最大 100 MB）"
+              aria-label={dtCollabChat("chat.attachFile")}
+              title={dtCollabChat("chat.attachFile")}
               onClick={() => fileInputRef.current?.click()}
               className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink disabled:opacity-45"
             >
@@ -914,8 +909,8 @@ export function CollabChatView({
               ref={textareaRef}
               rows={1}
               data-collab-chat-input=""
-              aria-label={`给 ${title} 发消息`}
-              placeholder={hasMentionTargets ? `给 ${title} 发消息，输入 @ 可提及成员或机器人` : `给 ${title} 发消息`}
+              aria-label={dtCollabChat("chat.messageTarget", { title })}
+              placeholder={hasMentionTargets ? dtCollabChat("chat.messageTargetMention", { title }) : dtCollabChat("chat.messageTarget", { title })}
               value={draft}
               onChange={e => handleComposerChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
               onClick={e => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
@@ -956,8 +951,8 @@ export function CollabChatView({
               <button
                 type="button"
                 data-collab-chat-at-btn=""
-                aria-label="提及群成员或机器人"
-                title="输入 @ 提及群成员或机器人"
+                aria-label={dtCollabChat("chat.mentionAria")}
+                title={dtCollabChat("chat.mentionTitle")}
                 onClick={triggerAtPicker}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink"
               >
@@ -969,7 +964,7 @@ export function CollabChatView({
               type="button"
               data-collab-chat-send=""
               disabled={sending || !draft.trim()}
-              aria-label="发送消息"
+              aria-label={dtCollabChat("chat.sendMessageAria")}
               onClick={() => void sendText()}
               className={cn(
                 "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors",

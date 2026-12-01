@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import type { DoneBotChatMessage } from "../../shared/donebot-collab";
 import { formatFileSize } from "./collab-types";
 import type { ChatMediaKind } from "./collab-chat-helpers";
+import { dtCollabChat } from "./i18n/collab-chat";
 import "./collab.css";
 
 export interface CollabMediaPreviewTarget {
@@ -29,7 +30,12 @@ export function CollabMediaBubble({
   bodyNode?: ReactNode;
   onPreview: (target: CollabMediaPreviewTarget) => void;
 }) {
-  const fileName = msg.file_name || (mediaKind === "image" ? "图片" : mediaKind === "video" ? "视频" : "音频");
+  const fileName = msg.file_name
+    || (mediaKind === "image"
+      ? dtCollabChat("media.kind.image")
+      : mediaKind === "video"
+        ? dtCollabChat("media.kind.video")
+        : dtCollabChat("media.kind.audio"));
   const openPreview = () => {
     if (!msg.file_id) return;
     onPreview({
@@ -47,8 +53,8 @@ export function CollabMediaBubble({
         <button
           type="button"
           data-collab-media-bubble="image"
-          aria-label={`预览图片 ${fileName}`}
-          title="点击预览大图"
+          aria-label={dtCollabChat("media.previewImageAria", { name: fileName })}
+          title={dtCollabChat("media.previewImageTitle")}
           onClick={openPreview}
           className="group relative block cursor-zoom-in overflow-hidden rounded-2xl ring-1 ring-ink/10 transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
@@ -65,8 +71,8 @@ export function CollabMediaBubble({
         <button
           type="button"
           data-collab-media-bubble="video"
-          aria-label={`预览视频 ${fileName}`}
-          title="点击播放预览视频"
+          aria-label={dtCollabChat("media.previewVideoAria", { name: fileName })}
+          title={dtCollabChat("media.previewVideoTitle")}
           onClick={openPreview}
           className="group relative block overflow-hidden rounded-2xl bg-black/90 ring-1 ring-ink/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
@@ -97,8 +103,8 @@ export function CollabMediaBubble({
         <button
           type="button"
           data-collab-media-bubble="audio"
-          aria-label={`播放预览音乐 ${fileName}`}
-          title="点击试听音乐"
+          aria-label={dtCollabChat("media.previewAudioAria", { name: fileName })}
+          title={dtCollabChat("media.previewAudioTitle")}
           onClick={openPreview}
           className={cn(
             "group flex w-[min(280px,68vw)] items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
@@ -121,7 +127,7 @@ export function CollabMediaBubble({
             <span className="block truncate text-[14px] font-medium leading-5">{fileName}</span>
             <span className={cn("mt-0.5 flex items-center gap-1.5 text-[11px]", mine ? "opacity-75" : "text-ink-tertiary")}>
               <Music size={11} aria-hidden="true" />
-              <span className="tabular-nums">{formatFileSize(msg.file_size) || "点击试听"}</span>
+              <span className="tabular-nums">{formatFileSize(msg.file_size) || dtCollabChat("media.clickToListen")}</span>
             </span>
           </span>
         </button>
@@ -213,17 +219,17 @@ export function CollabMediaPreviewDialog({
                 type="button"
                 disabled={downloading}
                 onClick={() => onDownload(preview.fileId, preview.name)}
-                aria-label="保存到本地"
-                title="保存到本地"
+                aria-label={dtCollabChat("media.saveLocal")}
+                title={dtCollabChat("media.saveLocal")}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/14 px-3 text-[12px] font-medium text-white transition-colors hover:bg-white/24 disabled:opacity-50"
               >
                 {downloading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
-                保存
+                {dtCollabChat("media.save")}
               </button>
               <button
                 type="button"
-                aria-label="关闭预览"
-                title="关闭预览"
+                aria-label={dtCollabChat("media.closePreview")}
+                title={dtCollabChat("media.closePreview")}
                 onClick={closeDialog}
                 className="flex size-8 items-center justify-center rounded-full bg-white/14 text-white transition-colors hover:bg-white/24"
               >

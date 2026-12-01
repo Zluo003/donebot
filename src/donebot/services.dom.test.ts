@@ -27,6 +27,7 @@ const { PhoneAppDialog } = await import("@/components/PhoneAppDialog");
 const { CloudBackendPicker } = await import("@/components/CloudBackendPicker");
 const { PlaceAddSheet } = await import("@/components/PlaceAddSheet");
 const { DoneBotCloudDialog } = await import("@/donebot/CloudDialog");
+const { DoneBotMobileAccess } = await import("@/donebot/MobileAccess");
 const { useCloudOffer } = await import("@/lib/use-cloud-offer");
 const { IntroChips } = await import("@/components/HelperSetup");
 const { openPlaceAction } = await import("@/lib/place-view");
@@ -54,7 +55,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals();
+  await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals(); setLocale("en");
 });
 
 it("hides upstream sponsor cards and key entry points even with previously saved provider keys", async () => {
@@ -101,18 +102,42 @@ it("keeps local workspaces and self-hosted server connections available when mai
 it.each([true, false])("confirms Cloud inside the add sheet without opening a webpage (local=%s)", async local => {
   await render([createElement(PlaceAddSheet, { choices: { cloud: true, local, link: true, address: true }, onClose: vi.fn() })]);
   const entry = document.querySelector('[data-donebot-cloud-access]')!;
-  expect(entry.textContent).toContain("12.500000 / 月");
-  const open = [...entry.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "购买 Cloud 云主机")!;
+  expect(entry.textContent).toContain("¥12.50 / mo");
+  const open = [...entry.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Purchase Cloud Server")!;
   await act(async () => open.click());
-  expect(entry.querySelector('[aria-label="Cloud 操作确认"]')?.textContent).toContain("余额不足无法购买或续期");
+  expect(entry.querySelector('[aria-label="Confirm Cloud action"]')?.textContent).toContain("Insufficient balance prevents purchase or renewal");
   expect(fixture.api.mock.calls.every(([, init]) => !init?.method)).toBe(true);
   expect(calls).not.toHaveBeenCalled();
 });
 
 it("opens the application's own Cloud dialog without mounting upstream checkout", async () => {
   await render([createElement(DoneBotCloudDialog, { onClose: vi.fn() })]);
-  expect(document.querySelector('[data-donebot-cloud-access]')?.textContent).toContain("购买 Cloud 云主机");
+  expect(document.body.textContent).toContain("Add Cloud Service");
+  expect(document.querySelector('[data-donebot-cloud-access]')?.textContent).toContain("Purchase Cloud Server");
   expect(calls).not.toHaveBeenCalled();
+
+  setLocale("zh");
+  await render([createElement(DoneBotCloudDialog, { onClose: vi.fn() }), createElement(KeysPage, { key: "keys-zh" })]);
+  expect(document.body.textContent).toContain("添加云服务");
+  expect(document.querySelector('[data-donebot-cloud-access]')?.textContent).toContain("购买 Cloud 云主机");
+  expect(host.textContent).toContain("用于连接外部应用和扩展工具的项目密钥");
+
+  setLocale("zh-tw");
+  await render([createElement(DoneBotCloudDialog, { onClose: vi.fn() }), createElement(KeysPage, { key: "keys-tw" })]);
+  expect(document.body.textContent).toContain("新增雲端服務");
+  expect(document.querySelector('[data-donebot-cloud-access]')?.textContent).toContain("購買 Cloud 雲端伺服器");
+  expect(host.textContent).toContain("用於連線外部應用程式與擴充工具的專案金鑰");
+
+  fixture.api.mockResolvedValue({ authenticated: true, registered: true, relay: "connected", node: null, problem: "" });
+  setLocale("en");
+  await render([createElement(DoneBotMobileAccess, { key: "mobile-en" })]);
+  expect(host.textContent).toContain("Phone Connection");
+  expect(host.textContent).toContain("Phone connection ready");
+
+  setLocale("zh-tw");
+  await render([createElement(DoneBotMobileAccess, { key: "mobile-tw" })]);
+  expect(host.textContent).toContain("手機連線");
+  expect(host.textContent).toContain("手機連線已就緒");
 });
 
 it("omits cloud onboarding chips and refuses stale upstream service actions", async () => {

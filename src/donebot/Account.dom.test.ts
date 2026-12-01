@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(), config: {} as Record<string, unknown> }));
 vi.mock("@/state/api", () => ({ api: fixture.api }));
@@ -9,14 +10,16 @@ vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.co
 vi.mock("@/components/DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { windowChrome: "native" } }) }));
 vi.mock("./MediaSettings", () => ({ DoneBotMediaSettingsPanel: () => "Fixture media preferences" }));
 const { DoneBotAccountGate, DoneBotAccountSettings } = await import("./Account");
+const { DoneBotSignIn } = await import("./SignIn");
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   fixture.config = { donebot: { enabled: true, authenticated: true, persistent: true, user: { id: "fixture-user", email: "fixture@example.invalid" } } };
   fixture.api.mockReset().mockResolvedValue({ balance_cents: 1234, concurrency: 30 });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); setLocale("en"); });
 
 it("keeps account and media preferences cleanly separated from Cloud and team pages", async () => {
   await act(async () => root.render(createElement(DoneBotAccountSettings)));
@@ -47,4 +50,30 @@ it("admits team workspaces through the account gate and avoids personal account 
   expect(host.textContent).toContain("Studio Team");
   expect(host.textContent).toContain("owner@example.invalid");
   expect(fixture.api).not.toHaveBeenCalled();
+});
+
+it("renders account card and sign-in gate in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await act(async () => root.render(createElement(DoneBotAccountSettings)));
+  expect(host.textContent).toContain("DoneBot Account");
+  expect(host.textContent).toContain("Available Balance (RMB)");
+  expect(host.textContent).toContain("Total account concurrency: 30");
+
+  setLocale("zh-tw");
+  await act(async () => root.render(createElement(DoneBotAccountSettings)));
+  expect(host.textContent).toContain("DoneBot 帳號");
+  expect(host.textContent).toContain("可用餘額（人民幣）");
+  expect(host.textContent).toContain("帳號總併發：30");
+
+  fixture.config = { donebot: { enabled: true, authenticated: false, persistent: true } };
+  fixture.api.mockResolvedValue({ registration_enabled: true, password_reset_enabled: true, email_verify_enabled: true });
+  setLocale("en");
+  await act(async () => root.render(createElement(DoneBotSignIn)));
+  expect(host.textContent).toContain("Sign In to DoneBot");
+  expect(host.textContent).toContain("Hand the work off.");
+
+  setLocale("zh-tw");
+  await act(async () => root.render(createElement(DoneBotSignIn)));
+  expect(host.textContent).toContain("登入 DoneBot");
+  expect(host.textContent).toContain("你定方向，多寶與團隊推進工作。");
 });

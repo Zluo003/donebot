@@ -169,7 +169,10 @@ describe("Settings in Simple mode", () => {
       vi.stubGlobal("window", { ogb: { ...desktop.ogb, remoteClient: { active: location === "remote" } } });
       const html = open("modelPricing");
       expect(markers(html), location).toContain("modelPricing");
-      expect(html, location).toContain(advanced ? 'data-settings-section="modelPricing" aria-current="page"' : 'data-settings-page="modelPricing" aria-current="page"');
+      expect(html, location).toContain('data-settings-page="accountBilling" aria-current="page"');
+      if (location !== "remote") {
+        expect(html, location).toContain('data-billing-tab="modelPricing" aria-selected="true"');
+      }
     }
   });
   it("hides model prices when the DoneBot gateway is disabled", () => {

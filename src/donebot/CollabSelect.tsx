@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { MENU_SHEET } from "@/components/menu-recipe";
 import { cn } from "@/lib/cn";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 export interface CollabSelectOption {
   value: string;
@@ -39,7 +40,7 @@ export function CollabSelect({
   options,
   onChange,
   ariaLabel,
-  placeholder = "请选择",
+  placeholder,
   variant = "field",
   disabled = false,
   className,
@@ -236,7 +237,7 @@ export function CollabSelect({
             <span className={cn("size-2 shrink-0 rounded-full", selected.dotClass)} aria-hidden="true" />
           )}
           <span className={cn("truncate", !selected && "text-ink-tertiary")}>
-            {selected?.label ?? placeholder}
+            {selected?.label ?? placeholder ?? dtCollabChat("select.placeholder")}
           </span>
         </span>
         <ChevronDown

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { createCloudSpeechBridge } from "@/donebot/voice/cloud-speech-bridge";
 import type { MicCaptureHandle, MicChunk } from "@/donebot/voice/mic-capture";
 import { ASR_SAMPLE_RATE } from "@/donebot/voice/pcm";
@@ -61,8 +62,13 @@ function fakeMic() {
 }
 
 describe("Pet quasi-full-duplex barge-in & native fallback", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    setLocale("en");
   });
 
   it("cancels ongoing TTS playback and queued chunks on barge-in, hands off ASR to listening, and sends new utterance", async () => {

@@ -2,18 +2,20 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { DoneBotBotLink } from "./BotLink";
 
 let host: HTMLDivElement, root: Root;
 let state: ReturnType<typeof vi.fn>, set: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state = vi.fn(async () => ({ enabled: false, connected: false, available: true, error: "" }));
   set = vi.fn(async (enabled: boolean) => ({ enabled, connected: enabled, available: true, error: "" }));
   Object.assign(window, { ogb: { workspaces: { botLink: { state, set } } } });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals(); setLocale("en"); });
 const mount = async (ready = true, accountId = "account-1") => { await act(async () => root.render(createElement(DoneBotBotLink, { accountId, instanceId: "cloud-1", ready }))); };
 const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]')!;
 
@@ -69,4 +71,17 @@ it("refreshes collaboration state when Cloud becomes ready and reflects default-
   expect(state).toHaveBeenCalledTimes(2);
   expect(toggle().getAttribute("aria-checked")).toBe("true");
   expect(host.textContent).toContain("协作已连接");
+});
+
+it("renders collaboration controls in English and Traditional Chinese", async () => {
+  state.mockResolvedValue({ enabled: true, connected: true, available: true, error: "" });
+  setLocale("en");
+  await mount(true);
+  expect(host.textContent).toContain("Local & Cloud Collaboration");
+  expect(host.textContent).toContain("Collaboration Connected");
+
+  setLocale("zh-tw");
+  await mount(true);
+  expect(host.textContent).toContain("本機與 Cloud 協作");
+  expect(host.textContent).toContain("協作已連線");
 });

@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { packageSummary, parsePackageDocument } from "../../shared/package-format";
 import type { ShareResponse } from "@/lib/team-share";
 import { profileMenuItems } from "@/components/SidebarProfileMenu";
@@ -63,6 +63,11 @@ const share: ShareResponse = {
 let host: HTMLElement;
 let root: Root;
 
+beforeAll(async () => {
+  await loadLocale("zh");
+  await loadLocale("zh-tw");
+});
+
 beforeEach(() => {
   setLocale("zh");
   fixture.api.mockReset();
@@ -95,6 +100,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  setLocale("en");
   vi.restoreAllMocks();
 });
 
@@ -148,5 +154,59 @@ describe("ShareTeamDialog Bot Market publish & SidebarProfileMenu cleanup", () =
       onAccount: noop,
     });
     expect(items.some(item => item.key === "edit-profile" || item.label.includes("编辑头像与昵称"))).toBe(false);
+  });
+
+  it("renders department publishing dialog and panel in English", async () => {
+    setLocale("en");
+    await act(async () => {
+      root.render(createElement(ShareTeamDialog, { team: "内容部", onClose: vi.fn() }));
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 300)));
+
+    const marketBtn = findButton("Publish to Bot Market");
+    expect(marketBtn).toBeTruthy();
+
+    await act(async () => { marketBtn!.click(); });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(globalThis.document.body.textContent).toContain('Publish "内容部" to Bot Market');
+    expect(globalThis.document.body.textContent).toContain("Members to publish (2 · Department bundle)");
+    expect(globalThis.document.body.textContent).toContain("Market category *");
+    expect(findButton("Submit for review")).toBeTruthy();
+
+    await act(async () => {
+      globalThis.document.body.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(globalThis.document.body.textContent).toContain("Published");
+    expect(findButton("Open Bot Market")).toBeTruthy();
+  });
+
+  it("renders department publishing dialog and panel in Taiwan Traditional Chinese", async () => {
+    setLocale("zh-tw");
+    await act(async () => {
+      root.render(createElement(ShareTeamDialog, { team: "内容部", onClose: vi.fn() }));
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 300)));
+
+    const marketBtn = findButton("發佈至 Bot 廣場");
+    expect(marketBtn).toBeTruthy();
+
+    await act(async () => { marketBtn!.click(); });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(globalThis.document.body.textContent).toContain("發佈「内容部」至 Bot 廣場");
+    expect(globalThis.document.body.textContent).toContain("待發佈成員（2 位 · 部門整包）");
+    expect(globalThis.document.body.textContent).toContain("廣場分類 *");
+    expect(findButton("送出發佈審核")).toBeTruthy();
+
+    await act(async () => {
+      globalThis.document.body.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(globalThis.document.body.textContent).toContain("已上架");
+    expect(findButton("前往 Bot 廣場")).toBeTruthy();
   });
 });

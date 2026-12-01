@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import type { DoneBotCloudSnapshot } from "../../shared/donebot-cloud";
 
 const fixture = vi.hoisted(() => ({ api: vi.fn() }));
@@ -17,6 +18,7 @@ const click = async (text: string) => {
 const posts = () => fixture.api.mock.calls.filter(([, init]) => init?.method === "POST");
 const mount = async () => { await act(async () => root.render(createElement(DoneBotCloudAccess))); };
 beforeEach(() => {
+  setLocale("zh");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   snapshot = { account_id: "fixture-user", email: "fixture@example.invalid", balance_cents: 5000,
     plan: { enabled: true, monthly_price: "12.500000", retention_days: 7 }, instance: null, operations: [], connection_available: true };
@@ -25,12 +27,12 @@ beforeEach(() => {
   Object.assign(window, { ogb: { workspaces: { add }, openExternal: external } });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete window.ogb; vi.unstubAllGlobals(); setLocale("en"); });
 
 it("shows the same account's plan and balance and never charges before explicit confirmation", async () => {
   await mount();
   expect(host.textContent).toContain("fixture@example.invalid");
-  expect(host.querySelector("[data-cloud-balance]")?.textContent).toBe("50");
+  expect(host.querySelector("[data-cloud-balance]")?.textContent).toBe("¥50.00");
   await click("购买 Cloud 云主机"); expect(posts()).toHaveLength(0);
   await click("返回"); expect(posts()).toHaveLength(0); expect(external).not.toHaveBeenCalled();
   expect(host.querySelector('[aria-label="Cloud 操作确认"]')).toBeNull();
@@ -160,4 +162,21 @@ it("does not apply an old read after the account view was replaced", async () =>
   await mount(); await act(async () => root.render(createElement(DoneBotCloudAccess, { key: "new-account" })));
   await act(async () => release({ ...snapshot, account_id: "old-user", email: "old@example.invalid" }));
   expect(host.textContent).toContain("fixture@example.invalid"); expect(host.textContent).not.toContain("old@example.invalid");
+});
+
+it("localizes CloudAccess controls and status in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount();
+  expect(host.textContent).toContain("Monthly Fee (RMB)");
+  expect(host.querySelector("[data-cloud-price]")?.textContent).toBe("¥12.50 / mo");
+  await click("Purchase Cloud Server");
+  expect(host.querySelector('[aria-label="Confirm Cloud action"]')?.textContent).toContain("Purchase Cloud Server?");
+  await click("Back");
+
+  setLocale("zh-tw");
+  await mount();
+  expect(host.textContent).toContain("月費（人民幣）");
+  expect(host.textContent).toContain("重新整理 Cloud");
+  await click("購買 Cloud 雲端伺服器");
+  expect(host.querySelector('[aria-label="確認 Cloud 操作"]')?.textContent).toContain("確認購買 Cloud 雲端伺服器？");
 });

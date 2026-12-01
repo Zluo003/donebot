@@ -3,17 +3,18 @@ import { AlertCircle, CheckCircle2, ChevronRight, Download, Flag, FlaskConical, 
 import type { MarketInstalledBotInfo } from "../../shared/donebot-market";
 import { BotAvatar } from "@/components/Avatar";
 import { Select } from "@/components/Select";
+import { tBotMarket, type BotMarketKey } from "@/donebot/i18n/bot-market";
 import { cn } from "@/lib/cn";
 import { costTierLabel, marketApi, safeMarketColor, type MarketDetailResponse } from "./market-api";
 
-const REPORT_REASONS = [
-  { value: "token_abuse", label: "恶意刷 Token / 过度消耗算力" },
-  { value: "malicious_loop", label: "死循环 / 自动化滥用" },
-  { value: "data_exfiltration", label: "诱导泄露隐私或敏感文件" },
-  { value: "illegal_content", label: "色情 / 暴力 / 诈骗等违规内容" },
-  { value: "spam_low_quality", label: "垃圾灌水 / 名不副实" },
-  { value: "other", label: "其他原因" },
-] as const;
+const REPORT_REASONS: ReadonlyArray<{ value: string; labelKey: BotMarketKey }> = [
+  { value: "token_abuse", labelKey: "detail.reportReason.tokenAbuse" },
+  { value: "malicious_loop", labelKey: "detail.reportReason.maliciousLoop" },
+  { value: "data_exfiltration", labelKey: "detail.reportReason.dataExfiltration" },
+  { value: "illegal_content", labelKey: "detail.reportReason.illegalContent" },
+  { value: "spam_low_quality", labelKey: "detail.reportReason.spamLowQuality" },
+  { value: "other", labelKey: "detail.reportReason.other" },
+];
 
 export function BotMarketDetailModal({
   listingId,
@@ -43,7 +44,7 @@ export function BotMarketDetailModal({
     setError("");
     marketApi.getDetail(listingId)
       .then(res => { if (alive) setDetail(res); })
-      .catch(err => { if (alive) setError(err instanceof Error ? err.message : "加载 Bot 详情失败。"); })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : tBotMarket("detail.errorLoad")); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [listingId]);
@@ -59,10 +60,13 @@ export function BotMarketDetailModal({
       const res = await marketApi.install(listingId);
       onInstalled(listingId, res.install);
       setDetail(prev => prev ? { ...prev, installed_local: res.install, install_count: prev.install_count + 1 } : prev);
-      const skillText = res.enabled_skills.length > 0 ? `，已默认启用 ${res.enabled_skills.length} 个 Skill` : "";
-      setNotice(`安装成功${skillText}！你现在可以直接开始对话。`);
+      setNotice(
+        res.enabled_skills.length > 0
+          ? tBotMarket("detail.installSuccessWithSkills", { count: res.enabled_skills.length })
+          : tBotMarket("detail.installSuccess"),
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "安装失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : tBotMarket("common.errorInstallFailed"));
     } finally {
       setBusyAction(null);
     }
@@ -77,9 +81,9 @@ export function BotMarketDetailModal({
       const res = await marketApi.updateInstalled(listingId, installed.bot_id);
       onInstalled(listingId, res.install);
       setDetail(prev => prev ? { ...prev, installed_local: res.install } : prev);
-      setNotice(`已更新至 v${res.install.version}，原聊天记录与私有记忆已保留。`);
+      setNotice(tBotMarket("detail.updateSuccess", { version: res.install.version }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "更新失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : tBotMarket("detail.errorUpdate"));
     } finally {
       setBusyAction(null);
     }
@@ -93,9 +97,9 @@ export function BotMarketDetailModal({
       await marketApi.report(listingId, reportReason, reportDetail.trim());
       setReportOpen(false);
       setReportDetail("");
-      setNotice("举报已提交，感谢你共同维护 Bot 广场内容安全。");
+      setNotice(tBotMarket("detail.reportSuccess"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "提交举报失败。");
+      setError(err instanceof Error ? err.message : tBotMarket("detail.errorReport"));
     } finally {
       setBusyAction(null);
     }
@@ -123,7 +127,7 @@ export function BotMarketDetailModal({
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="truncate text-[16px] font-semibold">{detail?.name || "Bot 详情"}</h2>
+                <h2 className="truncate text-[16px] font-semibold">{detail?.name || tBotMarket("detail.fallbackTitle")}</h2>
                 {detail && (
                   <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent">
                     {detail.category_name}
@@ -132,13 +136,13 @@ export function BotMarketDetailModal({
               </div>
               {detail && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-secondary">
-                  <span>创作者：{detail.author_name || "DoneBot 用户"}</span>
+                  <span>{tBotMarket("detail.creator", { author: detail.author_name || tBotMarket("common.defaultAuthor") })}</span>
                   <span>· v{detail.published_version || detail.latest_version}</span>
                   <span>· {costTierLabel(detail.cost_tier)}</span>
-                  <span>· {detail.install_count} 次雇佣</span>
+                  <span>· {tBotMarket("page.hireCount", { count: detail.install_count })}</span>
                   {detail.eval_verified && (
                     <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                      · <ShieldCheck size={12} /> 已实测认证
+                      · <ShieldCheck size={12} /> {tBotMarket("detail.evalVerifiedBadge")}
                     </span>
                   )}
                 </div>
@@ -149,7 +153,7 @@ export function BotMarketDetailModal({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
-            aria-label="关闭"
+            aria-label={tBotMarket("common.close")}
           >
             <X size={16} />
           </button>
@@ -158,7 +162,7 @@ export function BotMarketDetailModal({
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-secondary">
-              <Loader2 size={16} className="animate-spin" /> 正在加载详情…
+              <Loader2 size={16} className="animate-spin" /> {tBotMarket("detail.loading")}
             </div>
           ) : error && !detail ? (
             <div className="flex items-start gap-2 rounded-xl bg-danger/10 p-3.5 text-[13px] text-danger">
@@ -203,9 +207,9 @@ export function BotMarketDetailModal({
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="flex items-center gap-1.5 font-medium text-ink">
                       <Users size={14} className="text-accent" />
-                      部门成员编制（{detail.bot_count ?? detail.bots_summary?.length} 位员工）
+                      {tBotMarket("detail.studioRosterTitle", { count: detail.bot_count ?? detail.bots_summary?.length ?? 0 })}
                     </span>
-                    <span className="text-[12px] text-ink-tertiary">一键入职，按实际算力消耗计费</span>
+                    <span className="text-[12px] text-ink-tertiary">{tBotMarket("detail.studioRosterHint")}</span>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {detail.bots_summary?.map((member, idx) => (
@@ -214,7 +218,8 @@ export function BotMarketDetailModal({
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-medium text-ink">{member.name}</div>
                           <div className="truncate text-[11px] text-ink-secondary">
-                            {member.role || "专业 AI 员工"}{member.skill_count ? ` · ${member.skill_count} 技能` : ""}
+                            {member.role || tBotMarket("detail.memberDefaultRole")}
+                            {member.skill_count ? tBotMarket("detail.memberSkillSuffix", { count: member.skill_count }) : ""}
                           </div>
                         </div>
                       </div>
@@ -228,15 +233,20 @@ export function BotMarketDetailModal({
                   <div className="flex items-center justify-between text-[13px]">
                     <span className="flex items-center gap-1.5 font-medium text-ink">
                       <FlaskConical size={14} className="text-emerald-500" />
-                      能力实验室实测认证样例（{detail.eval_samples?.length}）
+                      {tBotMarket("detail.evalSamplesTitle", { count: detail.eval_samples?.length ?? 0 })}
                     </span>
-                    <span className="text-[11px] text-ink-tertiary">真实跑通交付参考</span>
+                    <span className="text-[11px] text-ink-tertiary">{tBotMarket("detail.evalSamplesHint")}</span>
                   </div>
                   <div className="space-y-1.5">
                     {detail.eval_samples?.map((sample, idx) => (
                       <details key={idx} className="rounded-lg bg-app/70 px-3 py-2">
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[12px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                          <span className="truncate">{sample.title || `实测样例 ${idx + 1}`}：{sample.prompt}</span>
+                          <span className="truncate">
+                            {tBotMarket("detail.sampleSummary", {
+                              title: sample.title || tBotMarket("detail.sampleFallbackTitle", { index: idx + 1 }),
+                              prompt: sample.prompt,
+                            })}
+                          </span>
                           {sample.model && (
                             <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-tertiary">
                               {sample.model}{sample.latency_ms ? ` · ${(sample.latency_ms / 1000).toFixed(1)}s` : ""}
@@ -254,11 +264,11 @@ export function BotMarketDetailModal({
 
               {detail.sample_prompts?.length > 0 && (
                 <div className="rounded-xl border border-hairline bg-card p-3.5 space-y-2">
-                  <div className="text-[13px] font-medium text-ink">示例提问</div>
+                  <div className="text-[13px] font-medium text-ink">{tBotMarket("detail.samplePromptsTitle")}</div>
                   <div className="flex flex-col gap-1.5">
                     {detail.sample_prompts.map((prompt, idx) => (
                       <div key={idx} className="rounded-lg bg-app/70 px-3 py-2 text-[13px] text-ink-secondary">
-                        “{prompt}”
+                        {tBotMarket("detail.quotedPrompt", { prompt })}
                       </div>
                     ))}
                   </div>
@@ -267,11 +277,11 @@ export function BotMarketDetailModal({
 
               <div className="rounded-xl border border-hairline bg-card p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-medium text-ink">SOUL.md 人设与规则</span>
-                  <span className="text-[12px] text-ink-secondary">安装后可自由迭代调整</span>
+                  <span className="text-[13px] font-medium text-ink">{tBotMarket("detail.soulTitle")}</span>
+                  <span className="text-[12px] text-ink-secondary">{tBotMarket("detail.soulHint")}</span>
                 </div>
                 <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-app/70 p-3 text-[12px] leading-relaxed text-ink-secondary">
-                  {detail.soul_preview || "（暂无 SOUL 预览）"}
+                  {detail.soul_preview || tBotMarket("detail.soulEmpty")}
                 </pre>
               </div>
 
@@ -279,12 +289,12 @@ export function BotMarketDetailModal({
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                     <Sparkles size={14} className="text-accent" />
-                    内置 Skill（{detail.skills?.length ?? 0}）
+                    {tBotMarket("detail.skillsTitle", { count: detail.skills?.length ?? 0 })}
                   </span>
-                  <span className="text-[12px] text-emerald-500">安装后默认启用 · 可对话优化</span>
+                  <span className="text-[12px] text-emerald-500">{tBotMarket("detail.skillsHint")}</span>
                 </div>
                 {!detail.skills?.length ? (
-                  <p className="text-[12px] text-ink-secondary">该 Bot 未附带额外 Skill，纯 SOUL 驱动。</p>
+                  <p className="text-[12px] text-ink-secondary">{tBotMarket("detail.skillsEmpty")}</p>
                 ) : (
                   <div className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline">
                     {detail.skills.map(sk => {
@@ -302,7 +312,7 @@ export function BotMarketDetailModal({
                                 <span className="text-[13px] font-medium text-ink">{sk.name}</span>
                                 {supportFiles.length > 0 && (
                                   <span className="rounded bg-raised px-1.5 py-0.5 text-[11px] text-ink-tertiary">
-                                    +{supportFiles.length} 个附属文件
+                                    {tBotMarket("detail.extraFilesBadge", { count: supportFiles.length })}
                                   </span>
                                 )}
                               </div>
@@ -318,7 +328,7 @@ export function BotMarketDetailModal({
                             {supportFiles.length > 0 && (
                               <div className="space-y-1.5 border-t border-hairline/60 pt-2">
                                 <div className="text-[11px] font-medium text-ink-tertiary">
-                                  附属文件（{supportFiles.length}）
+                                  {tBotMarket("detail.extraFilesHeading", { count: supportFiles.length })}
                                 </div>
                                 {supportFiles.map(file => (
                                   <details
@@ -350,7 +360,7 @@ export function BotMarketDetailModal({
 
               {reportOpen && (
                 <form onSubmit={handleReport} className="rounded-xl border border-danger/30 bg-danger/5 p-3.5 space-y-2.5">
-                  <div className="text-[13px] font-medium text-danger">举报该 Bot</div>
+                  <div className="text-[13px] font-medium text-danger">{tBotMarket("detail.reportTitle")}</div>
                   <Select
                     value={reportReason}
                     onChange={e => setReportReason(e.target.value)}
@@ -358,14 +368,14 @@ export function BotMarketDetailModal({
                     className="w-full"
                   >
                     {REPORT_REASONS.map(r => (
-                      <option key={r.value} value={r.value}>{r.label}</option>
+                      <option key={r.value} value={r.value}>{tBotMarket(r.labelKey)}</option>
                     ))}
                   </Select>
                   <textarea
                     value={reportDetail}
                     onChange={e => setReportDetail(e.target.value)}
                     rows={2}
-                    placeholder="请补充具体异常表现（选填）"
+                    placeholder={tBotMarket("detail.reportDetailPlaceholder")}
                     className="w-full rounded-lg border border-hairline bg-app px-3 py-1.5 text-[13px] text-ink"
                   />
                   <div className="flex justify-end gap-2">
@@ -374,14 +384,14 @@ export function BotMarketDetailModal({
                       onClick={() => setReportOpen(false)}
                       className="rounded-lg border border-hairline px-3 py-1 text-[12px] text-ink-secondary hover:bg-raised"
                     >
-                      取消
+                      {tBotMarket("common.cancel")}
                     </button>
                     <button
                       type="submit"
                       disabled={busyAction === "report"}
                       className="rounded-lg bg-danger px-3 py-1 text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                     >
-                      {busyAction === "report" ? "提交中…" : "确认举报"}
+                      {busyAction === "report" ? tBotMarket("detail.reportSubmitting") : tBotMarket("detail.reportConfirm")}
                     </button>
                   </div>
                 </form>
@@ -397,7 +407,7 @@ export function BotMarketDetailModal({
               onClick={() => setReportOpen(v => !v)}
               className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-danger"
             >
-              <Flag size={14} /> 举报违规
+              <Flag size={14} /> {tBotMarket("detail.reportTrigger")}
             </button>
             <div className="flex flex-wrap items-center gap-2">
               {installed && (
@@ -410,7 +420,7 @@ export function BotMarketDetailModal({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-accent px-3.5 py-2 text-[13px] font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
                     >
                       {busyAction === "update" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                      更新至 v{detail.published_version}
+                      {tBotMarket("detail.updateToVersion", { version: detail.published_version })}
                     </button>
                   )}
                   <button
@@ -418,7 +428,7 @@ export function BotMarketDetailModal({
                     onClick={() => onOpenBot(installed.bot_id)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                   >
-                    <MessageSquare size={14} /> 去对话
+                    <MessageSquare size={14} /> {tBotMarket("common.chat")}
                   </button>
                 </>
               )}
@@ -436,10 +446,10 @@ export function BotMarketDetailModal({
                 >
                   {busyAction === "install" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                   {installed
-                    ? "再安装一个副本"
+                    ? tBotMarket("detail.installAnotherCopy")
                     : detail.listing_type === "studio"
-                      ? `一键雇佣整套部门（${detail.bot_count ?? 2} 位员工）`
-                      : "一键安装"}
+                      ? tBotMarket("detail.hireFullDepartment", { count: detail.bot_count ?? 2 })
+                      : tBotMarket("detail.installOneClick")}
                 </button>
               )}
             </div>

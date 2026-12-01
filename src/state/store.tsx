@@ -525,7 +525,7 @@ export type AppSettingsSection =
   | "computer"
   | "logins"
   | "usage"
-  | "cloudServer" | "teamCollaboration" | "purchase"
+  | "cloudServer" | "teamCollaboration" | "purchase" | "voicePet"
   | "people" | "botAccess"
   | "activity"
   | "backups"

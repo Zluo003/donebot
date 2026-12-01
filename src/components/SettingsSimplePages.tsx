@@ -139,7 +139,7 @@ export function SimpleGeneralPage({ has, peopleOpen, onLooks, onMore }: { has: H
   );
 }
 
-function LooksRow({ onLooks }: { onLooks: () => void }) {
+export function LooksRow({ onLooks }: { onLooks: () => void }) {
   const choice = useSkinChoice();
   const current = SKINS.find((skin) => skin.id === resolveSkin(choice))?.name;
   // A fixed theme is named under the label; Follow system says which it switches between.
@@ -268,9 +268,9 @@ export function SimpleBillingPage({ has, cloudAccount }: { has: Has; disclose?: 
   );
 }
 
-const versionTitle = () => `${productName()} ${appVersion()}`;
+export const versionTitle = () => `${productName()} ${appVersion()}`;
 
-function ServerUpdatesRow() {
+export function ServerUpdatesRow() {
   const entry = useServerUpdateItem(true);
   if (!entry) return null;
   const status = entry.phase === "idle" ? undefined : [entry.label, entry.item.subtitle].filter(Boolean).join(" ");

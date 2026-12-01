@@ -5,6 +5,7 @@ import { rankByName } from "@/lib/palette-rank";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
 
@@ -90,7 +91,7 @@ export function SidebarNewChatPanel({
   const bots = rankByName(state.bots.filter((bot) => !bot.hidden), query);
   const actions = [
     ...(onNewBot ? [{ key: "bot", icon: <Plus size={16} />, label: t("sidebar.newChat.createBot"), run: onNewBot }] : []),
-    ...(onAddCodingAgent ? [{ key: "coding-agent", icon: <Terminal size={16} />, label: "接入外部编程 Agent", run: onAddCodingAgent }] : []),
+    ...(onAddCodingAgent ? [{ key: "coding-agent", icon: <Terminal size={16} />, label: dtCollabShell("shell.connectCodingAgent"), run: onAddCodingAgent }] : []),
     { key: "group", icon: <Users size={16} />, label: t("sidebar.newChat.createGroup"), run: onNewGroup },
   ];
   const count = actions.length + bots.length;

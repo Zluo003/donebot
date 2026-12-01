@@ -16,9 +16,11 @@ import {
 import { api } from "@/state/api";
 import { Switch } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
+import { activeLocale } from "@/lib/i18n";
 import type { CollabAccess, DoneBotFolderGrantInput, DoneBotOwnedFolder, DoneBotSharedFolder } from "../../shared/donebot-collab";
 import { CollabAvatar, CollabTeamBadge } from "./CollabAvatar";
 import { CollabFolderBrowser } from "./CollabFolderBrowser";
+import { dtCollabRemote } from "./i18n/collab-remote";
 import {
   accessLabel,
   buildGrantCandidates,
@@ -105,7 +107,7 @@ export function CollabFoldersTab({
         isNew: true,
       });
     } catch (cause) {
-      setError(cleanError(cause, "选择文件夹失败，请选择安全的项目目录。"));
+      setError(cleanError(cause, dtCollabRemote("folders.err.pick")));
     }
   };
 
@@ -150,7 +152,7 @@ export function CollabFoldersTab({
   const saveDraft = async () => {
     if (!draft || busy) return;
     const cleanName = draft.name.trim();
-    if (!cleanName) { setError("请输入共享文件夹名称。"); return; }
+    if (!cleanName) { setError(dtCollabRemote("folders.err.nameRequired")); return; }
     setBusy(true); setError("");
     try {
       const grantList = [...draft.grants.values()];
@@ -178,7 +180,7 @@ export function CollabFoldersTab({
       setDraft(null);
       await Promise.all([onReload(), refreshLocal()]);
     } catch (cause) {
-      setError(cleanError(cause, "保存共享文件夹失败，请重试。"));
+      setError(cleanError(cause, dtCollabRemote("folders.err.save")));
     } finally {
       setBusy(false);
     }
@@ -213,7 +215,7 @@ export function CollabFoldersTab({
 
   const removeFolder = async (folder: DoneBotOwnedFolder) => {
     if (busy) return;
-    if (!window.confirm(`停止共享「${folder.name}」？已授权的好友和团队成员将立刻无法继续访问。`)) return;
+    if (!window.confirm(dtCollabRemote("folders.confirmRemove", { name: folder.name }))) return;
     setBusy(true); setError("");
     try {
       await api(`/api/donebot/collab/folders/${folder.id}`, { method: "DELETE" });
@@ -237,7 +239,7 @@ export function CollabFoldersTab({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold text-ink">本机文件夹直连共享</h2>
+              <h2 className="text-[16px] font-semibold text-ink">{dtCollabRemote("folders.heroTitle")}</h2>
               {relayStatus && relayStatus.activeCount > 0 && (
                 <span className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ring-inset",
@@ -246,12 +248,12 @@ export function CollabFoldersTab({
                     : "bg-accent/12 text-accent-text ring-accent/25",
                 )}>
                   <span className={cn("size-1.5 rounded-full", relayStatus.connected ? "bg-success" : "bg-accent")} aria-hidden="true" />
-                  {relayStatus.connected ? "中继在线" : "正在连接"}
+                  {relayStatus.connected ? dtCollabRemote("folders.relayOnline") : dtCollabRemote("folders.relayConnecting")}
                 </span>
               )}
             </div>
             <p className="mt-0.5 text-[13px] text-ink-secondary">
-              文件始终保留在你的本机硬盘，绝不上传云端存储；单个文件支持最大 100 MB 流式读写与下载。
+              {dtCollabRemote("folders.heroDesc")}
             </p>
           </div>
         </div>
@@ -262,7 +264,7 @@ export function CollabFoldersTab({
             onClick={() => void startPickFolder()}
             className={`${COLLAB_BUTTON} ui-button-primary shrink-0 px-3.5 text-[13px]`}
           >
-            <FolderPlus size={14} aria-hidden="true" />共享本机文件夹
+            <FolderPlus size={14} aria-hidden="true" />{dtCollabRemote("folders.shareLocal")}
           </button>
         )}
       </section>
@@ -274,15 +276,14 @@ export function CollabFoldersTab({
         </div>
       )}
 
-      {/* 1. Owned local folders */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-[13px] font-semibold text-ink">我共享的本机文件夹（{overview.folders.owned.length}）</h3>
+          <h3 className="text-[13px] font-semibold text-ink">{dtCollabRemote("folders.ownedHeading", { count: overview.folders.owned.length })}</h3>
         </div>
         <div className={cn(COLLAB_CARD, "overflow-hidden divide-y divide-ink/[0.06]")}>
           {!bridge && (
             <div className="px-5 py-3.5 text-[13px] text-ink-secondary">
-              请在桌面端本机窗口中添加或管理本机共享文件夹。
+              {dtCollabRemote("folders.desktopOnly")}
             </div>
           )}
 
@@ -293,34 +294,33 @@ export function CollabFoldersTab({
             </div>
           )}
 
-          {/* Inline editor for creating or updating folder ACL */}
           {draft && (
             <div className="flex flex-col gap-4 bg-inset/65 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[14px] font-semibold text-ink">
-                    {draft.isNew ? "配置新共享文件夹" : `编辑「${draft.name}」的共享权限`}
+                    {draft.isNew ? dtCollabRemote("folders.draftNewTitle") : dtCollabRemote("folders.draftEditTitle", { name: draft.name })}
                   </div>
                   {draft.path && (
                     <div className="mt-1 truncate font-mono text-[12px] text-ink-tertiary" title={draft.path}>
-                      本机路径（仅本地可见）：{draft.path}
+                      {dtCollabRemote("folders.localPath", { path: draft.path })}
                     </div>
                   )}
                 </div>
-                <button type="button" onClick={() => setDraft(null)} className="rounded-lg p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink" aria-label="取消">
+                <button type="button" onClick={() => setDraft(null)} className="rounded-lg p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink" aria-label={dtCollabRemote("common.cancel")}>
                   <X size={15} aria-hidden="true" />
                 </button>
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor={folderNameId} className="text-[12px] font-medium text-ink-secondary">共享显示名称</label>
+                <label htmlFor={folderNameId} className="text-[12px] font-medium text-ink-secondary">{dtCollabRemote("folders.displayNameLabel")}</label>
                 <input
                   id={folderNameId}
                   name="folder_name"
                   value={draft.name}
                   onChange={e => setDraft({ ...draft, name: e.target.value })}
                   maxLength={120}
-                  placeholder="例如：产品方案文档"
+                  placeholder={dtCollabRemote("folders.displayNamePlaceholder")}
                   className={COLLAB_INPUT}
                   disabled={busy}
                 />
@@ -328,8 +328,8 @@ export function CollabFoldersTab({
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-medium text-ink-secondary">选择可访问的团队或好友（可按人/团队精确配置只读或可编辑）</span>
-                  <span className="text-[12px] text-ink-tertiary">已选 {draft.grants.size} 项</span>
+                  <span className="text-[12px] font-medium text-ink-secondary">{dtCollabRemote("folders.grantHelp")}</span>
+                  <span className="text-[12px] text-ink-tertiary">{dtCollabRemote("common.selectedCount", { count: draft.grants.size })}</span>
                 </div>
                 {candidates.length > 0 ? (
                   <div className="max-h-60 divide-y divide-ink/[0.05] overflow-y-auto rounded-xl bg-app/80 ring-1 ring-inset ring-ink/[0.08]">
@@ -356,7 +356,7 @@ export function CollabFoldersTab({
                             </span>
                           </label>
                           {granted && (
-                            <div role="group" aria-label={`${item.label} 权限`} className="inline-flex rounded-lg bg-ink/[0.06] p-0.5 ring-1 ring-inset ring-ink/[0.08]">
+                            <div role="group" aria-label={dtCollabRemote("folders.subjectPermissionsAria", { label: item.label })} className="inline-flex rounded-lg bg-ink/[0.06] p-0.5 ring-1 ring-inset ring-ink/[0.08]">
                               {(["read", "write"] as const).map(level => (
                                 <button
                                   key={level}
@@ -369,7 +369,7 @@ export function CollabFoldersTab({
                                       : "text-ink-secondary hover:text-ink",
                                   )}
                                 >
-                                  {level === "read" ? "只读" : "可编辑"}
+                                  {accessLabel(level)}
                                 </button>
                               ))}
                             </div>
@@ -380,16 +380,16 @@ export function CollabFoldersTab({
                   </div>
                 ) : (
                   <p className="rounded-xl bg-app/50 px-4 py-3 text-[12px] text-ink-secondary ring-1 ring-inset ring-ink/[0.07]">
-                    还没有可授权的好友或团队。你可以先保存文件夹，之后添加好友或创建团队后再回来勾选授权。
+                    {dtCollabRemote("folders.noCandidates")}
                   </p>
                 )}
               </div>
 
               <div className="flex justify-end gap-2">
-                <button type="button" className={COLLAB_BUTTON} disabled={busy} onClick={() => setDraft(null)}>取消</button>
+                <button type="button" className={COLLAB_BUTTON} disabled={busy} onClick={() => setDraft(null)}>{dtCollabRemote("common.cancel")}</button>
                 <button type="button" className={`${COLLAB_BUTTON} ui-button-primary`} disabled={busy || !draft.name.trim()} onClick={() => void saveDraft()}>
                   {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-                  保存共享配置
+                  {dtCollabRemote("folders.saveConfig")}
                 </button>
               </div>
             </div>
@@ -417,10 +417,10 @@ export function CollabFoldersTab({
                                 : "bg-ink/[0.05] text-ink-tertiary ring-ink/10",
                             )}>
                               <span className={cn("size-1.5 rounded-full", folder.online ? "bg-success" : "bg-ink-tertiary/50")} aria-hidden="true" />
-                              {folder.online ? "在线" : folder.enabled ? "离线" : "已暂停"}
+                              {folder.online ? dtCollabRemote("folders.status.online") : folder.enabled ? dtCollabRemote("folders.status.offline") : dtCollabRemote("folders.status.paused")}
                             </span>
                             <span className="text-[12px] text-ink-tertiary">
-                              {folder.device_name}{isThisDevice ? "（本机）" : ""}
+                              {folder.device_name}{isThisDevice ? dtCollabRemote("folders.thisDevice") : ""}
                             </span>
                           </div>
                           {local?.path && (
@@ -432,19 +432,19 @@ export function CollabFoldersTab({
                         <Switch
                           checked={folder.enabled}
                           disabled={busy}
-                          aria-label={`启用共享文件夹 ${folder.name}`}
+                          aria-label={dtCollabRemote("folders.enableAria", { name: folder.name })}
                           onClick={() => void toggleFolderEnabled(folder, !folder.enabled)}
                         />
                         <button type="button" disabled={busy} onClick={() => openEditor(folder)} className={`${COLLAB_BUTTON} h-8 px-2.5 text-[12px]`}>
-                          <Pencil size={12} aria-hidden="true" />权限
+                          <Pencil size={12} aria-hidden="true" />{dtCollabRemote("folders.permissionsBtn")}
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void removeFolder(folder)}
                           className="inline-flex size-8 items-center justify-center rounded-lg text-ink-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
-                          aria-label={`停止共享 ${folder.name}`}
-                          title="停止共享"
+                          aria-label={dtCollabRemote("common.stopSharingTarget", { name: folder.name })}
+                          title={dtCollabRemote("common.stopSharing")}
                         >
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
@@ -468,7 +468,7 @@ export function CollabFoldersTab({
                           <span className="opacity-70">· {accessLabel(g.access)}</span>
                         </button>
                       )) : (
-                        <span className="text-[12px] text-ink-tertiary">尚未授权任何好友或团队，点击「权限」添加。</span>
+                        <span className="text-[12px] text-ink-tertiary">{dtCollabRemote("folders.noGrantsHint")}</span>
                       )}
                     </div>
                   </li>
@@ -480,9 +480,9 @@ export function CollabFoldersTab({
               <div className="flex size-11 items-center justify-center rounded-2xl bg-ink/[0.05] text-ink-tertiary">
                 <FolderOpen size={19} aria-hidden="true" />
               </div>
-              <p className="text-[14px] font-medium text-ink">还没有共享本机文件夹</p>
+              <p className="text-[14px] font-medium text-ink">{dtCollabRemote("folders.emptyOwnedTitle")}</p>
               <p className="max-w-md text-[12px] leading-relaxed text-ink-tertiary">
-                选择一个本机目录并指定哪些好友或团队只读/可编辑。对方和对方的本机 Bot 即可实时读写（支持最大 100 MB 文件）。
+                {dtCollabRemote("folders.emptyOwnedDesc")}
               </p>
             </div>
           )}
@@ -494,7 +494,7 @@ export function CollabFoldersTab({
                 onClick={() => setShowActivity(v => !v)}
                 className="flex w-full items-center justify-between text-[12px] font-medium text-ink-secondary hover:text-ink"
               >
-                <span>最近远程访问审计记录（{activity.length}）</span>
+                <span>{dtCollabRemote("folders.auditHeading", { count: activity.length })}</span>
                 <ChevronDown size={14} aria-hidden="true" className={cn("transition-transform", showActivity && "rotate-180")} />
               </button>
               {showActivity && (
@@ -507,9 +507,9 @@ export function CollabFoldersTab({
                         <span>{entry.action}</span>
                         {" · "}
                         <span className="font-mono">{entry.folderName}/{entry.detail}</span>
-                        {!entry.ok && entry.error ? <span className="text-danger">（{entry.error}）</span> : null}
+                        {!entry.ok && entry.error ? <span className="text-danger">{dtCollabRemote("folders.auditError", { error: entry.error })}</span> : null}
                       </div>
-                      <span className="shrink-0 tabular-nums text-ink-tertiary">{new Date(entry.at).toLocaleTimeString()}</span>
+                      <span className="shrink-0 tabular-nums text-ink-tertiary">{new Date(entry.at).toLocaleTimeString(activeLocale())}</span>
                     </li>
                   ))}
                 </ul>
@@ -519,11 +519,10 @@ export function CollabFoldersTab({
         </div>
       </section>
 
-      {/* 2. Folders shared with me */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-[13px] font-semibold text-ink">共享给我的文件夹（{overview.folders.shared_with_me.length}）</h3>
-          <span className="text-[12px] text-ink-tertiary">你的本机 Bot 也可直接访问</span>
+          <h3 className="text-[13px] font-semibold text-ink">{dtCollabRemote("folders.sharedWithMeHeading", { count: overview.folders.shared_with_me.length })}</h3>
+          <span className="text-[12px] text-ink-tertiary">{dtCollabRemote("folders.localBotsCanAccess")}</span>
         </div>
         <div className={cn(COLLAB_CARD, "overflow-hidden")}>
           {overview.folders.shared_with_me.length > 0 ? (
@@ -552,7 +551,7 @@ export function CollabFoldersTab({
                                 : "bg-ink/[0.05] text-ink-tertiary ring-ink/10",
                             )}>
                               <span className={cn("size-1.5 rounded-full", folder.online ? "bg-success" : "bg-ink-tertiary/50")} aria-hidden="true" />
-                              {folder.online ? "在线" : "对方离线"}
+                              {folder.online ? dtCollabRemote("folders.status.online") : dtCollabRemote("folders.status.peerOffline")}
                             </span>
                             <span className={cn(
                               "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset",
@@ -583,7 +582,7 @@ export function CollabFoldersTab({
                         className={cn(COLLAB_BUTTON, "text-[12px]", isOpen && "ui-button-primary")}
                       >
                         <Eye size={13} aria-hidden="true" />
-                        {isOpen ? "收起浏览" : "浏览文件"}
+                        {isOpen ? dtCollabRemote("folders.hideBrowse") : dtCollabRemote("folders.browseFiles")}
                       </button>
                     </div>
 
@@ -594,7 +593,7 @@ export function CollabFoldersTab({
             </ul>
           ) : (
             <div className="px-6 py-10 text-center text-[13px] text-ink-tertiary">
-              还没有好友或队友向你共享文件夹。等对方在「共享文件夹」里勾选你或你的团队后，这里会立即显示。
+              {dtCollabRemote("folders.emptySharedWithMe")}
             </div>
           )}
         </div>

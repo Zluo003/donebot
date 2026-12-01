@@ -20,6 +20,7 @@ import { placeManagedBy, worksOnChoices, worksOnSelected } from "@/components/Wo
 import { approvalModeFor } from "../../shared/approval-mode";
 import { PANEL_TABS } from "@/components/computer-panel-tabs";
 import { OpcArtifactsPane } from "./OpcArtifactsPane";
+import { dtCollabShell } from "./i18n/collab-shell";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
@@ -70,7 +71,7 @@ export function DoneBotDesktopPanel({ bot }: { bot: Bot }) {
           const image = z.object({ png: z.string().max(20 * 1024 * 1024), format: z.literal("png") }).parse(await api("/api/donebot/desktop/frame", { signal: controller.signal, background: true }));
           if (generation.current === current) setFrame(`data:image/png;base64,${image.png}`);
         }
-      } catch (cause) { if (!controller.signal.aborted && generation.current === current) setError(cause instanceof Error ? cause.message : "无法连接 Cloud 桌面。 "); }
+      } catch (cause) { if (!controller.signal.aborted && generation.current === current) setError(cause instanceof Error ? cause.message : dtCollabShell("desktop.err.connect")); }
       finally { loading = false; }
     };
     void refresh(); const timer = setInterval(() => void refresh(), 5000);
@@ -83,7 +84,7 @@ export function DoneBotDesktopPanel({ bot }: { bot: Bot }) {
       await flushBotPatches(bot.id);
       const next = statusSchema.parse(await api("/api/donebot/desktop", { method: "POST", body: JSON.stringify({ action }) }));
       if (current === generation.current) setStatus(next);
-    } catch (cause) { if (current === generation.current) setError(cause instanceof Error ? cause.message : "Cloud 桌面启动未完成。 "); }
+    } catch (cause) { if (current === generation.current) setError(cause instanceof Error ? cause.message : dtCollabShell("desktop.err.start")); }
     finally { flight.current = false; setBusy(false); }
   };
   const localAvailable = localComputerSelectable({ capabilities, providerSupportsLocal: instanceSupportsLocalComputer(state.instances, bot) });
@@ -106,18 +107,18 @@ export function DoneBotDesktopPanel({ bot }: { bot: Bot }) {
     </header>
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4" role="tabpanel">
       {tab === "artifacts" ? <OpcArtifactsPane bot={bot} /> : tab === "browser" ? <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} /> : tab === "data" ? <Suspense fallback={<Loader2 className="animate-spin" />}><DataPanel bot={bot} requestedCard={dataRequest} /></Suspense> : tab === "files" ? <ComputerFilesPane bot={bot} /> : tab === "android" ? <AndroidDevicePanel status={android} /> : tab === "routines" ? <RoutinesSection bot={bot} routines={state.routines.filter(routine => routine.botId === bot.id)} runs={state.routineRuns} /> : <>
-        <div className="mb-3 text-[13px] text-ink-secondary">{bot.name} · DoneBot 云端桌面</div>
+        <div className="mb-3 text-[13px] text-ink-secondary">{dtCollabShell("desktop.heading", { name: bot.name })}</div>
         <div className="relative flex min-h-64 flex-1 items-center justify-center overflow-hidden rounded-xl bg-inset">
-          {viewer ? <Suspense fallback={<Loader2 className="animate-spin" />}><LiveDesktop target="donebot/shared" threadId={bot.threadId} name={bot.name} poster={frame} expanded={expanded} onExpandedChange={setExpanded} onHandBack={() => setViewer(false)} handingBack={false} onUnreachable={() => { setViewer(false); setError("桌面暂不可接管；请确认其他任务已交还操作权。 "); }} /></Suspense>
-            : frame && status?.ready ? <img src={frame} alt={`${bot.name} 的云端桌面`} className="max-h-full w-full object-contain" />
-            : <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-ink-secondary"><Monitor size={28} /><span>{busy ? "正在启动云端桌面…" : status?.ready ? "正在读取桌面…" : "使用自己账号的 DoneBot Cloud 桌面"}</span></div>}
+          {viewer ? <Suspense fallback={<Loader2 className="animate-spin" />}><LiveDesktop target="donebot/shared" threadId={bot.threadId} name={bot.name} poster={frame} expanded={expanded} onExpandedChange={setExpanded} onHandBack={() => setViewer(false)} handingBack={false} onUnreachable={() => { setViewer(false); setError(dtCollabShell("desktop.err.unreachable")); }} /></Suspense>
+            : frame && status?.ready ? <img src={frame} alt={dtCollabShell("desktop.alt", { name: bot.name })} className="max-h-full w-full object-contain" />
+            : <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-ink-secondary"><Monitor size={28} /><span>{busy ? dtCollabShell("desktop.starting") : status?.ready ? dtCollabShell("desktop.loading") : dtCollabShell("desktop.idlePrompt")}</span></div>}
         </div>
         {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
-        {status?.control?.review_required && <p role="alert" className="mt-3 text-[13px] text-danger">上次桌面操作的结果尚未确认。请在 Cloud 中核对结果并停止桌面，再重新启动。</p>}
+        {status?.control?.review_required && <p role="alert" className="mt-3 text-[13px] text-danger">{dtCollabShell("desktop.reviewRequired")}</p>}
         <div className="mt-3 flex gap-2">
-          {!status?.ready && <button onClick={() => void start()} disabled={busy || status?.control?.review_required} className="ui-button flex flex-1 items-center justify-center gap-2 px-3 py-2 text-sm">{busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}启动云桌面</button>}
-          {status?.control?.review_required && <button onClick={() => void start("stop")} disabled={busy || status.control.occupied} className="ui-button px-3 py-2 text-sm">已核对结果，停止桌面</button>}
-          {status?.ready && !viewer && <button onClick={() => setViewer(true)} disabled={Boolean(bot.busy) || status.control?.occupied || status.control?.review_required} className="ui-button flex flex-1 items-center justify-center gap-2 px-3 py-2 text-sm disabled:opacity-50"><Hand size={16} />{bot.busy || status.control?.occupied ? "任务结束后可接管" : "接管云桌面"}</button>}
+          {!status?.ready && <button onClick={() => void start()} disabled={busy || status?.control?.review_required} className="ui-button flex flex-1 items-center justify-center gap-2 px-3 py-2 text-sm">{busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}{dtCollabShell("desktop.start")}</button>}
+          {status?.control?.review_required && <button onClick={() => void start("stop")} disabled={busy || status.control.occupied} className="ui-button px-3 py-2 text-sm">{dtCollabShell("desktop.reviewedStop")}</button>}
+          {status?.ready && !viewer && <button onClick={() => setViewer(true)} disabled={Boolean(bot.busy) || status.control?.occupied || status.control?.review_required} className="ui-button flex flex-1 items-center justify-center gap-2 px-3 py-2 text-sm disabled:opacity-50"><Hand size={16} />{bot.busy || status.control?.occupied ? dtCollabShell("desktop.busyWait") : dtCollabShell("desktop.takeOver")}</button>}
         </div>
         <section className="mt-4 rounded-xl bg-card p-4">
           <h3 className="text-[15px] font-medium">{t("computer.worksOn")}</h3>
@@ -130,7 +131,7 @@ export function DoneBotDesktopPanel({ bot }: { bot: Bot }) {
             <button data-testid="place-unpin" disabled={Boolean(bot.busy)} onClick={() => dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { surface: null } })} className="text-[12px] text-accent-text disabled:opacity-50">{t("place.unpinSimple", { place: t(placeLabelKey(bot.computer ?? "auto")) })}</button>
           </div>}
           <CloudBackendPicker value="donebot" onChange={cloudBackend => dispatch({ type: "updateBot", botId: bot.id, patch: { cloudBackend } })} />
-          <p className="mt-3 text-[12px] leading-5 text-ink-secondary">操作云桌面时仍使用当前 Bot 和会话。本地 Bot 使用云桌面时，本机须保持运行；Cloud 工作空间内的 Bot 可独立运行。</p>
+          <p className="mt-3 text-[12px] leading-5 text-ink-secondary">{dtCollabShell("desktop.footerNote")}</p>
         </section>
       </>}
     </div>

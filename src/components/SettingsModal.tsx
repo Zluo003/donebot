@@ -80,6 +80,7 @@ import { DoneBotCloudAccess } from "@/donebot/CloudAccess";
 import { DoneBotPayments } from "@/donebot/Payments";
 import { DoneBotModelPricing } from "@/donebot/ModelPricing";
 import { DoneBotDeviceName } from "@/donebot/DeviceName";
+import { DoneBotSettingsDialog } from "@/donebot/DoneBotSettingsModal";
 import { doneBotCloudServerVisible, doneBotPurchaseVisible } from "@/donebot/services";
 import { SIMPLE_ADVANCED_ONLY, SIMPLE_MORE_LIMITS, SimpleAiPage, SimpleBillingPage, SimpleComputerPage, SimpleGeneralPage, SimpleLooksPage, SimpleMorePage, SimpleUpdatesPage, type Disclose, type SimpleDisclosureId } from "./SettingsSimplePages";
 
@@ -106,7 +107,7 @@ export const SECTIONS: Array<{
   { id: "appearance", group: "you", labelKey: "settings.section.appearance", icon: Palette, keywords: ["skin", "theme", "appearance", "font", "typeface", "chat width", "width", "wide", "full width", "bubble", "bubbles", "tools", "tool calls", "threads", "show threads", "hide threads", "sidebar", "display", "run", "this run", "run card", "commands", "notifications", "sound", "sounds", "mute", "silent", "chime", "pinned", "circles", "universal", "groups", "top", "send", "enter", "return", "shift+enter", "ctrl+enter", "cmd+enter", "⌘+enter", "new line", "keyboard", "ime", "japanese", "message color", "my messages", "toolbar", "tools layout", "footer", "routines", "triggers", "team map", "color", "colour", "cloud color", "server color", "tint", "sidebar color", "sidebar picture", "picture", "image", "banner", "background", "computers", "your computers", "rail", "strip", "frame", "window frame", "title bar"] },
   { id: "companion", group: "you", labelKey: "settings.section.companion", icon: TabletSmartphone, keywords: ["companion", "device", "phone", "desktop", "client", "host", "pair", "pairing", "mobile", "https", "secure", "tailscale", "wifi", "remote", "advanced", "domain", "dns", "self-hosted", "server", "caddy"] },
   { id: "engines", group: "ai", labelKey: "settings.section.engines", icon: Terminal, keywords: ["models", "model providers", "engines", "claude", "codex", "grok", "providers", "cli", "sign in", "subscription"] },
-  { id: "modelPricing", group: "ai", labelKey: "settings.section.modelPricing", icon: Coins, keywords: ["模型", "价格", "人民币", "计费", "千字", "models", "pricing", "price", "CNY", "LLM", "TTS", "图片", "视频", "音乐", "音频"] },
+  { id: "modelPricing", group: "ai", labelKey: "settings.section.modelPricing", icon: Coins, keywords: ["模型", "价格", "價格", "人民币", "人民幣", "计费", "計費", "千字", "models", "pricing", "price", "CNY", "LLM", "TTS", "图片", "圖片", "视频", "影片", "音乐", "音樂", "音频", "音訊"] },
   { id: "connections", group: "ai", labelKey: "settings.section.connections", icon: KeyRound, keywords: ["keys", "api", "api key", "api keys", "connections", "composio", "box", "xai", "mistral", "cerebras", "meta", "muse", "vps", "router", "openrouter", "base url", "openai", "anthropic", "groq", "greenference", "modelgo", "opencode", "deepseek", "provider", "ollama", "lm studio", "lmstudio", "llm studio", "llmstudio", "bionic"] },
   { id: "decisionModel", group: "ai", labelKey: "settings.section.decisionModel", icon: Zap, keywords: ["decision", "extraction", "jev", "typesafe", "cloudflare", "workers ai", "clef", "clairic", "email", "routing", "auto", "rooms", "who answers"] },
   { id: "imageGeneration", group: "ai", labelKey: "settings.section.imageGeneration", icon: ImagePlus, keywords: ["image", "images", "picture", "generate", "avatar", "gpt image", "grok imagine", "gemini", "nano banana", "openrouter", "flux", "backup"] },
@@ -117,8 +118,8 @@ export const SECTIONS: Array<{
   { id: "cloudAccount", group: "account", labelKey: "settings.section.cloudAccount", icon: Cloud, keywords: ["cloud", "my cloud", "account", "personal", "sign in", "pro", "subscription", "billing", "sync", "send", "this computer", "bots", "logins", "1password"] },
   { id: "organization", group: "account", labelKey: "settings.section.organization", icon: Building2, keywords: ["company", "organization", "organisation", "sign in", "enroll", "managed", "models", "disconnect"] },
   { id: "usage", group: "account", labelKey: "settings.section.usage", icon: Coins, keywords: ["tokens", "cost", "billing", "plan", "quota", "remaining", "weekly", "5-hour", "model", "used"] },
-  { id: "cloudServer", group: "account", labelKey: "settings.section.cloudServer", icon: Cloud, keywords: ["云服务器", "云主机", "个人云", "Cloud", "DoneBot Cloud", "续费", "自动续费", "本机协作", "cloud server", "server"] },
-  { id: "purchase", group: "account", labelKey: "settings.section.purchase", icon: Coins, keywords: ["购买", "算力", "充值", "支付", "支付宝", "微信", "purchase", "credits", "recharge", "payment", "alipay", "wechat"] },
+  { id: "cloudServer", group: "account", labelKey: "settings.section.cloudServer", icon: Cloud, keywords: ["云服务器", "雲端伺服器", "云主机", "雲端主機", "个人云", "個人雲", "Cloud", "DoneBot Cloud", "续费", "續約", "自动续费", "自動續約", "本机协作", "本機協作", "cloud server", "server"] },
+  { id: "purchase", group: "account", labelKey: "settings.section.purchase", icon: Coins, keywords: ["购买", "購買", "算力", "充值", "儲值", "支付", "支付宝", "支付寶", "微信", "purchase", "credits", "recharge", "payment", "alipay", "wechat"] },
   { id: "backups", group: "account", labelKey: "settings.section.backups", icon: Archive, keywords: ["export", "import", "restore", "full backup", "password", "recovery"] },
   { id: "import", group: "account", labelKey: "settings.section.import", icon: Download, keywords: ["import", "grok", "grok bot", "move", "cursor", "claude code", "codex", "gemini", "skills", "mcp", "tools", "bring"] },
   { id: "people", group: "account", labelKey: "settings.section.people", icon: Users, keywords: ["people", "users", "invite", "sign in", "members", "admins", "access"] },
@@ -193,7 +194,7 @@ export function sectionMatches(section: (typeof SECTIONS)[number], query: string
   if (section.id === "connections") {
     if (KEY_CATALOG.some((entry) => doneBotKeyAllowed(entry, donebotEnabled) && keyMatches(entry, query))) return true;
     if (donebotEnabled || !UPSTREAM_SETTINGS.apiKeys) {
-      return [t(section.labelKey), "api", "key", "keys", "api key", "api keys", "connections", "composio", "应用", "密钥"]
+      return [t(section.labelKey), "api", "key", "keys", "api key", "api keys", "connections", "composio", "应用", "應用", "密钥", "金鑰"]
         .some((part) => part.toLowerCase().includes(query));
     }
   }
@@ -209,7 +210,8 @@ export function keySearchResults(query: string, donebotEnabled = false): KeyEntr
 export const openKeyResult = (entry: KeyEntry) => entry.uses ? openKeySettings(entry.uses, entry.id) : openKeySettings(entry.id);
 
 export function SettingsModal() {
-  return <Layer modal><SettingsDialog /></Layer>;
+  const { state } = useStore();
+  return <Layer modal>{state.config?.donebot?.enabled === true ? <DoneBotSettingsDialog /> : <SettingsDialog />}</Layer>;
 }
 
 function SettingsDialog() {

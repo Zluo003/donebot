@@ -25,22 +25,15 @@ import { OpcArtifactPreviewDialog } from "./OpcArtifactPreviewDialog";
 import { resolvePendingBossReports } from "./OpcBossReportCard";
 import { OpcBriefingReportsPanel, type WorkbenchReportsTab } from "./OpcBriefingReportsPanel";
 import { OpcActiveWorkBanner, OpcAutomationFooterSection } from "./OpcWorkbenchAutomationSection";
+import { formatOpcToday, opcT } from "./i18n/opc";
 
 function greetingByHour(): string {
   const hour = new Date().getHours();
-  if (hour < 6) return "夜深了";
-  if (hour < 12) return "早上好";
-  if (hour < 14) return "中午好";
-  if (hour < 18) return "下午好";
-  return "晚上好";
-}
-
-function formattedToday(): string {
-  return new Date().toLocaleDateString("zh-CN", {
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+  if (hour < 6) return opcT("time.greeting.lateNight");
+  if (hour < 12) return opcT("time.greeting.morning");
+  if (hour < 14) return opcT("time.greeting.noon");
+  if (hour < 18) return opcT("time.greeting.afternoon");
+  return opcT("time.greeting.evening");
 }
 
 function isSameLocalDay(ts: number, now: Date): boolean {
@@ -85,9 +78,9 @@ export function OpcBossConsolePage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
-        setRuntimeNotice("当前连接的云端实例镜像版本较旧；升级云端服务镜像后将自动启用完整工作台汇报与工作流能力。");
+        setRuntimeNotice(opcT("console.oldCloudImageNotice"));
       } else {
-        setRuntimeNotice(msg || "暂时无法读取工作台运行状态，请稍后重试。");
+        setRuntimeNotice(msg || opcT("console.loadFailed"));
       }
     } finally {
       setLoading(false);
@@ -368,15 +361,15 @@ export function OpcBossConsolePage() {
 
   const statusLine = actionCounts.total > 0
     ? [
-      actionCounts.approvals > 0 ? `${actionCounts.approvals} 项待审批` : "",
-      actionCounts.questions > 0 ? `${actionCounts.questions} 项待回复/确认` : "",
-      actionCounts.alerts > 0 ? `${actionCounts.alerts} 项异常告警` : "",
+      actionCounts.approvals > 0 ? opcT("console.statusApprovals", { count: actionCounts.approvals }) : "",
+      actionCounts.questions > 0 ? opcT("console.statusQuestions", { count: actionCounts.questions }) : "",
+      actionCounts.alerts > 0 ? opcT("console.statusAlerts", { count: actionCounts.alerts }) : "",
     ].filter(Boolean).join(" · ")
     : runningCount > 0
-      ? `运行平稳 · ${runningCount} 项任务正在后台推进`
+      ? opcT("console.statusSmoothRunning", { count: runningCount })
       : unreadBriefingCount > 0
-        ? `运行平稳 · 有 ${unreadBriefingCount} 份新报告待查阅`
-        : "运行平稳 · 当前暂无待处理事项";
+        ? opcT("console.statusSmoothUnread", { count: unreadBriefingCount })
+        : opcT("console.statusSmoothIdle");
 
   return (
     <main data-opc-boss-console="" className="flex min-w-0 flex-1 flex-col bg-app text-ink">
@@ -388,7 +381,7 @@ export function OpcBossConsolePage() {
           <header className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[12px] font-medium tracking-wide text-ink-tertiary">
-                {formattedToday()} · 工作台
+                {formatOpcToday()} · {opcT("common.workbench")}
               </p>
               <h1 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ink">
                 {greetingByHour()}
@@ -405,8 +398,8 @@ export function OpcBossConsolePage() {
                   void loadAll();
                   void refreshInbox();
                 }}
-                aria-label="刷新工作台"
-                title="刷新"
+                aria-label={opcT("console.refreshAria")}
+                title={opcT("console.refreshTitle")}
                 className="flex size-9 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary transition-colors hover:bg-ink/[0.1] hover:text-ink"
               >
                 <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
@@ -423,37 +416,37 @@ export function OpcBossConsolePage() {
 
           {/* Focused 4-Metric Action & Briefing KPI Strip */}
           <section
-            aria-label="核心运行指标"
+            aria-label={opcT("console.kpiAria")}
             className="grid grid-cols-2 gap-y-5 border-y border-hairline/50 py-5 sm:grid-cols-4 sm:divide-x sm:divide-hairline/40"
           >
             <div className="pr-4 sm:pr-6">
-              <div className="text-[12px] font-medium text-ink-tertiary">待我处理</div>
+              <div className="text-[12px] font-medium text-ink-tertiary">{opcT("console.kpiNeedsYou")}</div>
               <div className={cn("mt-2 text-[30px] font-semibold leading-none tracking-tight tabular-nums", actionCounts.total > 0 ? "text-ink" : "text-ink/50")}>
                 {actionCounts.total}
               </div>
               <div className="mt-2 truncate text-[12px] tabular-nums text-ink-tertiary">
                 {actionCounts.total > 0
                   ? [
-                    actionCounts.approvals > 0 ? `审批 ${actionCounts.approvals}` : "",
-                    actionCounts.questions > 0 ? `提问 ${actionCounts.questions}` : "",
-                    actionCounts.alerts > 0 ? `告警 ${actionCounts.alerts}` : "",
+                    actionCounts.approvals > 0 ? opcT("console.kpiApprovals", { count: actionCounts.approvals }) : "",
+                    actionCounts.questions > 0 ? opcT("console.kpiQuestions", { count: actionCounts.questions }) : "",
+                    actionCounts.alerts > 0 ? opcT("console.kpiAlerts", { count: actionCounts.alerts }) : "",
                   ].filter(Boolean).join(" · ")
-                  : "全部已清空"}
+                  : opcT("console.kpiAllClear")}
               </div>
             </div>
 
             <div className="pl-4 sm:px-6">
-              <div className="text-[12px] font-medium text-ink-tertiary">正在进行</div>
+              <div className="text-[12px] font-medium text-ink-tertiary">{opcT("console.kpiInProgress")}</div>
               <div className={cn("mt-2 text-[30px] font-semibold leading-none tracking-tight tabular-nums", runningCount > 0 ? "text-ink" : "text-ink/50")}>
                 {runningCount}
               </div>
               <div className="mt-2 truncate text-[12px] tabular-nums text-ink-tertiary">
                 {runningCount > 0
                   ? [
-                    activeWorkflowRuns.length > 0 ? `工作流 ${activeWorkflowRuns.length}` : "",
-                    runningThreads.length > 0 ? `任务 ${runningThreads.length}` : "",
+                    activeWorkflowRuns.length > 0 ? opcT("console.kpiWorkflows", { count: activeWorkflowRuns.length }) : "",
+                    runningThreads.length > 0 ? opcT("console.kpiTasks", { count: runningThreads.length }) : "",
                   ].filter(Boolean).join(" · ")
-                  : "当前空闲"}
+                  : opcT("console.kpiIdle")}
               </div>
             </div>
 
@@ -463,15 +456,15 @@ export function OpcBossConsolePage() {
               className="group pr-4 text-left sm:px-6"
             >
               <div className="text-[12px] font-medium text-ink-tertiary transition-colors group-hover:text-ink-secondary">
-                今日报告
+                {opcT("console.kpiTodayReports")}
               </div>
               <div className={cn("mt-2 text-[30px] font-semibold leading-none tracking-tight tabular-nums", todayReportCount > 0 ? "text-ink" : "text-ink/50")}>
                 {todayReportCount}
               </div>
               <div className="mt-2 truncate text-[12px] tabular-nums text-ink-tertiary">
                 {unreadBriefingCount > 0
-                  ? `${unreadBriefingCount} 份未读报告`
-                  : `累计归档 ${approvedReports.length + briefingReports.length} 份`}
+                  ? opcT("console.kpiUnreadReports", { count: unreadBriefingCount })
+                  : opcT("console.kpiArchivedTotal", { count: approvedReports.length + briefingReports.length })}
               </div>
             </button>
 
@@ -481,15 +474,15 @@ export function OpcBossConsolePage() {
               className="group pl-4 text-left sm:pl-6"
             >
               <div className="text-[12px] font-medium text-ink-tertiary transition-colors group-hover:text-ink-secondary">
-                自动化运行
+                {opcT("console.kpiAutomation")}
               </div>
               <div className={cn("mt-2 text-[30px] font-semibold leading-none tracking-tight tabular-nums", activeRoutineCount + activeWorkflowCount > 0 ? "text-ink" : "text-ink/50")}>
                 {activeRoutineCount + activeWorkflowCount}
               </div>
               <div className="mt-2 truncate text-[12px] tabular-nums text-ink-tertiary">
                 {actionCounts.alerts > 0
-                  ? `${actionCounts.alerts} 项异常待处理`
-                  : `近 24h 完成 ${dayAutomationCompleted} 次`}
+                  ? opcT("console.kpiAlertIssues", { count: actionCounts.alerts })
+                  : opcT("console.kpiCompleted24h", { count: dayAutomationCompleted })}
               </div>
             </button>
           </section>

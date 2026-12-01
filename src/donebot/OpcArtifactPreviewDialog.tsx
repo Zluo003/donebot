@@ -14,6 +14,7 @@ import type { OpcBossReportAttachment } from "../../shared/donebot-opc";
 import { requestMessageFile, useLocalFileSave } from "@/components/AttachmentPreview";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { OpcNativeDialog } from "./paperclip-ui";
+import { opcT } from "./i18n/opc";
 
 const MAX_TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
 
@@ -39,11 +40,11 @@ export function classifyAttachmentPreview(att: Pick<OpcBossReportAttachment, "ki
 async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   const lenHeader = response.headers.get("content-length");
   if (lenHeader && Number(lenHeader) > maxBytes) {
-    throw new Error("文件体积超过 2 MB，请直接下载到本地查看。");
+    throw new Error(opcT("preview.tooLarge"));
   }
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > maxBytes) {
-    throw new Error("文件体积超过 2 MB，请直接下载到本地查看。");
+    throw new Error(opcT("preview.tooLarge"));
   }
   return new TextDecoder("utf-8", { fatal: false }).decode(buffer);
 }
@@ -90,7 +91,7 @@ export function OpcArtifactPreviewDialog({
         if (!controller.signal.aborted) setTextContent(content);
       } catch (err) {
         if (!controller.signal.aborted) {
-          setTextError(err instanceof Error ? err.message : "暂时无法读取该附件内容，可直接下载到本地查看。");
+          setTextError(err instanceof Error ? err.message : opcT("preview.loadFailed"));
         }
       }
     })();
@@ -112,7 +113,7 @@ export function OpcArtifactPreviewDialog({
                 {attachment.name}
               </h1>
               <p className="mt-0.5 truncate text-[12px] text-ink-tertiary">
-                汇报附件预览
+                {opcT("preview.subtitle")}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -124,7 +125,7 @@ export function OpcArtifactPreviewDialog({
                   className="inline-flex h-8 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[12px] font-medium text-ink transition-colors hover:bg-ink/[0.11]"
                 >
                   {showSource ? <Eye size={13} aria-hidden="true" /> : <Code2 size={13} aria-hidden="true" />}
-                  {showSource ? "排版预览" : "查看源码"}
+                  {showSource ? opcT("preview.renderedView") : opcT("preview.viewSource")}
                 </button>
               )}
               <button
@@ -138,7 +139,7 @@ export function OpcArtifactPreviewDialog({
                   : save.state === "saved"
                     ? <Check size={13} aria-hidden="true" />
                     : <Download size={13} aria-hidden="true" />}
-                {save.state === "saving" ? "下载中…" : save.state === "saved" ? "已保存" : "下载"}
+                {save.state === "saving" ? opcT("common.downloadingEllipsis") : save.state === "saved" ? opcT("common.saved") : opcT("common.download")}
               </button>
               {onJumpToChat && (
                 <button
@@ -149,13 +150,13 @@ export function OpcArtifactPreviewDialog({
                   }}
                   className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
                 >
-                  原对话 <ArrowUpRight size={13} aria-hidden="true" />
+                  {opcT("common.originalChat")} <ArrowUpRight size={13} aria-hidden="true" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="关闭预览"
+                aria-label={opcT("preview.closeAria")}
                 className="flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
               >
                 <X size={16} aria-hidden="true" />
@@ -201,7 +202,7 @@ export function OpcArtifactPreviewDialog({
                       onClick={() => setAttempt(v => v + 1)}
                       className="inline-flex h-8 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[13px] font-medium text-ink hover:bg-ink/[0.11]"
                     >
-                      <RotateCcw size={13} aria-hidden="true" /> 重试
+                      <RotateCcw size={13} aria-hidden="true" /> {opcT("common.retry")}
                     </button>
                     <button
                       type="button"
@@ -209,13 +210,13 @@ export function OpcArtifactPreviewDialog({
                       onClick={() => void save.save()}
                       className="inline-flex h-8 items-center gap-1 rounded-full bg-ink px-3.5 text-[13px] font-medium text-app hover:opacity-85 disabled:opacity-50"
                     >
-                      <Download size={13} aria-hidden="true" /> 下载到本地
+                      <Download size={13} aria-hidden="true" /> {opcT("preview.downloadLocal")}
                     </button>
                   </div>
                 </div>
               ) : textContent === null ? (
                 <div role="status" className="inline-flex items-center gap-2 text-[13px] text-ink-secondary">
-                  <Loader2 size={16} className="animate-spin" aria-hidden="true" /> 正在加载附件内容…
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" /> {opcT("preview.loading")}
                 </div>
               ) : mode === "markdown" && !showSource ? (
                 <div className="h-[68dvh] w-full overflow-auto rounded-xl border border-hairline/45 bg-panel px-6 py-5 text-[14px] leading-7 text-ink">
@@ -243,7 +244,7 @@ export function OpcArtifactPreviewDialog({
                 <FileText size={34} className="mx-auto text-ink-tertiary" aria-hidden="true" />
                 <p className="text-[14px] font-medium text-ink">{attachment.name}</p>
                 <p className="text-[13px] text-ink-secondary">
-                  该文件格式暂不支持在窗口内直接预览，可直接下载到本地打开。
+                  {opcT("preview.unsupported")}
                 </p>
                 <button
                   type="button"
@@ -254,7 +255,7 @@ export function OpcArtifactPreviewDialog({
                   {save.state === "saving"
                     ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     : <Download size={14} aria-hidden="true" />}
-                  下载附件
+                  {opcT("preview.downloadAttachment")}
                 </button>
               </div>
             )}

@@ -5,6 +5,8 @@ import { Select } from "@/components/Select";
 import { Switch } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
+import { formatOpcInterval } from "./i18n/opc";
+import { opcWfT } from "./i18n/opc-workflow";
 
 export interface WorkflowDraftNode {
   id: string;
@@ -65,46 +67,46 @@ export function OpcWorkflowInspector({
     : (nodes.find(n => n.id === selectedId) ?? null);
 
   return (
-    <aside aria-label="节点属性配置" className="flex w-[320px] shrink-0 flex-col border-l border-hairline/60 bg-panel">
+    <aside aria-label={opcWfT("wf.inspector.asideAria")} className="flex w-[320px] shrink-0 flex-col border-l border-hairline/60 bg-panel">
       {!selectedNode ? (
         <>
           <div className="border-b border-hairline/50 px-5 py-4">
-            <div className="text-[14px] font-semibold text-ink">触发器与工作流设置</div>
-            <div className="mt-0.5 text-[12px] text-ink-tertiary">定义启动方式与首位接棒员工</div>
+            <div className="text-[14px] font-semibold text-ink">{opcWfT("wf.inspector.triggerTitle")}</div>
+            <div className="mt-0.5 text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.triggerSubtitle")}</div>
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[13px]">
             <label className="block space-y-1.5">
-              <span className="text-[12px] text-ink-tertiary">工作流名称</span>
+              <span className="text-[12px] text-ink-tertiary">{opcWfT("wf.canvas.nameAria")}</span>
               <input
                 value={name}
                 onChange={e => onNameChange(e.target.value)}
-                placeholder="如：每日小红书爆款流水线"
+                placeholder={opcWfT("wf.inspector.wfNamePlaceholder")}
                 className="h-8.5 w-full rounded-lg border border-hairline/70 bg-inset px-2.5 text-ink outline-none focus:border-ink/40"
               />
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-[12px] text-ink-tertiary">业务说明（可选）</span>
+              <span className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.description")}</span>
               <textarea
                 value={description}
                 onChange={e => onDescriptionChange(e.target.value)}
                 rows={2}
-                placeholder="简述这条固定工作流产出的结果"
+                placeholder={opcWfT("wf.inspector.descriptionPlaceholder")}
                 className="w-full resize-none rounded-lg border border-hairline/70 bg-inset px-2.5 py-2 text-ink outline-none focus:border-ink/40"
               />
             </label>
 
             <div className="space-y-2 border-t border-hairline/40 pt-4">
-              <span className="text-[12px] font-medium text-ink-tertiary">触发方式</span>
+              <span className="text-[12px] font-medium text-ink-tertiary">{opcWfT("wf.inspector.triggerMode")}</span>
               <Select
                 value={scheduleKind}
                 onChange={e => onScheduleKindChange(e.target.value as OpcWorkflowScheduleKind)}
                 size="sm"
                 className="w-full"
               >
-                <option value="daily">每天定时</option>
-                <option value="interval">按间隔周期</option>
-                <option value="manual">仅手动触发</option>
+                <option value="daily">{opcWfT("wf.inspector.modeDaily")}</option>
+                <option value="interval">{opcWfT("wf.inspector.modeInterval")}</option>
+                <option value="manual">{opcWfT("wf.inspector.modeManual")}</option>
               </Select>
               {scheduleKind === "daily" && (
                 <input
@@ -121,23 +123,23 @@ export function OpcWorkflowInspector({
                   size="sm"
                   className="w-full"
                 >
-                  <option value={30}>每 30 分钟</option>
-                  <option value={60}>每 1 小时</option>
-                  <option value={120}>每 2 小时</option>
-                  <option value={360}>每 6 小时</option>
-                  <option value={720}>每 12 小时</option>
+                  <option value={30}>{formatOpcInterval(30)}</option>
+                  <option value={60}>{formatOpcInterval(60)}</option>
+                  <option value={120}>{formatOpcInterval(120)}</option>
+                  <option value={360}>{formatOpcInterval(360)}</option>
+                  <option value={720}>{formatOpcInterval(720)}</option>
                 </Select>
               )}
             </div>
 
             <div className="space-y-2 border-t border-hairline/40 pt-4">
-              <div className="text-[12px] font-medium text-ink-tertiary">入口节点（触发后首先启动）</div>
+              <div className="text-[12px] font-medium text-ink-tertiary">{opcWfT("wf.inspector.entryNodes")}</div>
               <div className="space-y-1">
                 {nodes.map(n => {
                   const checked = entryStepIds.includes(n.id);
                   return (
                     <label key={n.id} className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 hover:bg-ink/[0.04]">
-                      <span className="truncate text-[13px] text-ink">{n.name || "未命名步骤"}</span>
+                      <span className="truncate text-[13px] text-ink">{n.name || opcWfT("wf.canvas.unnamedStep")}</span>
                       <input
                         type="checkbox"
                         checked={checked}
@@ -158,14 +160,14 @@ export function OpcWorkflowInspector({
         <>
           <div className="flex items-center justify-between border-b border-hairline/50 px-5 py-4">
             <div className="min-w-0">
-              <div className="truncate text-[14px] font-semibold text-ink">{selectedNode.name || "员工节点"}</div>
-              <div className="text-[12px] text-ink-tertiary">配置执行员工、任务指令与下游连线</div>
+              <div className="truncate text-[14px] font-semibold text-ink">{selectedNode.name || opcWfT("wf.inspector.stepNodeDefault")}</div>
+              <div className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.stepSubtitle")}</div>
             </div>
             {nodes.length > 1 && (
               <button
                 type="button"
                 onClick={() => onRemoveNode(selectedNode.id)}
-                aria-label="删除此节点"
+                aria-label={opcWfT("wf.inspector.deleteNodeAria")}
                 className="rounded-full p-1.5 text-ink-tertiary hover:bg-danger/10 hover:text-danger"
               >
                 <Trash2 size={14} />
@@ -175,17 +177,17 @@ export function OpcWorkflowInspector({
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[13px]">
             <label className="block space-y-1.5">
-              <span className="text-[12px] text-ink-tertiary">节点名称</span>
+              <span className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.nodeName")}</span>
               <input
                 value={selectedNode.name}
                 onChange={e => onPatchNode(selectedNode.id, { name: e.target.value })}
-                placeholder="如：热点选题 / 文案撰写 / 海报设计"
+                placeholder={opcWfT("wf.inspector.nodeNamePlaceholder")}
                 className="h-8.5 w-full rounded-lg border border-hairline/70 bg-inset px-2.5 text-ink outline-none focus:border-ink/40"
               />
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-[12px] text-ink-tertiary">执行 AI 员工</span>
+              <span className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.assignedBot")}</span>
               <Select
                 value={selectedNode.botId}
                 onChange={e => onPatchNode(selectedNode.id, { botId: e.target.value })}
@@ -198,26 +200,26 @@ export function OpcWorkflowInspector({
 
             <label className="block space-y-1.5">
               <span className="text-[12px] text-ink-tertiary">
-                任务指令（自然语言）
+                {opcWfT("wf.inspector.instruction")}
               </span>
               <textarea
                 value={selectedNode.instruction}
                 onChange={e => onPatchNode(selectedNode.id, { instruction: e.target.value })}
                 rows={5}
-                placeholder="直接用自然语言写明本节点要完成的任务；上游连线机器人的真实回复会自动通过对话交接给当前机器人。"
+                placeholder={opcWfT("wf.inspector.instructionPlaceholder")}
                 className="w-full resize-none rounded-lg border border-hairline/70 bg-inset px-2.5 py-2 leading-relaxed text-ink outline-none focus:border-ink/40"
               />
               <span className="block text-[11px] leading-relaxed text-ink-tertiary">
                 {selectedNode.nextStepIds.length === 0
-                  ? "此节点为最终步骤，完成后将在该机器人的聊天窗口直接输出最终结果。"
-                  : "完成后，当前机器人的真实回复将自动交接给下游连线机器人。"}
+                  ? opcWfT("wf.inspector.finalStepHint")
+                  : opcWfT("wf.inspector.handoffHint")}
               </span>
             </label>
 
             <div className="flex items-center justify-between gap-3 border-t border-hairline/40 pt-4">
               <div>
-                <div className="text-[13px] font-medium text-ink">完成后等待审批</div>
-                <div className="text-[12px] text-ink-tertiary">暂停流水线，通过后才流向下一节点</div>
+                <div className="text-[13px] font-medium text-ink">{opcWfT("wf.inspector.approvalGate")}</div>
+                <div className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.approvalGateDesc")}</div>
               </div>
               <Switch
                 checked={selectedNode.approvalGate}
@@ -227,18 +229,18 @@ export function OpcWorkflowInspector({
 
             <div className="space-y-2 border-t border-hairline/40 pt-4">
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-medium text-ink-tertiary">流向下游节点（连线）</span>
+                <span className="text-[12px] font-medium text-ink-tertiary">{opcWfT("wf.inspector.downstream")}</span>
                 <button
                   type="button"
                   onClick={() => onAddNodeAfter(selectedNode.id)}
                   className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
                 >
-                  <Plus size={11} /> 新接一棒
+                  <Plus size={11} /> {opcWfT("wf.inspector.addDownstream")}
                 </button>
               </div>
               <div className="space-y-1">
                 {nodes.filter(n => n.id !== selectedNode.id).length === 0 ? (
-                  <p className="text-[12px] text-ink-tertiary">点上方「新接一棒」或在画布新增节点后拉线连接。</p>
+                  <p className="text-[12px] text-ink-tertiary">{opcWfT("wf.inspector.noDownstreamHint")}</p>
                 ) : (
                   nodes.filter(n => n.id !== selectedNode.id).map(candidate => {
                     const linked = selectedNode.nextStepIds.includes(candidate.id);
@@ -251,7 +253,7 @@ export function OpcWorkflowInspector({
                           blockedCycle ? "opacity-45" : "cursor-pointer hover:bg-ink/[0.04]",
                         )}
                       >
-                        <span className="truncate text-[13px] text-ink">{candidate.name || "未命名步骤"}</span>
+                        <span className="truncate text-[13px] text-ink">{candidate.name || opcWfT("wf.canvas.unnamedStep")}</span>
                         <input
                           type="checkbox"
                           checked={linked}

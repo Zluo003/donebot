@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DoneBotGatewayModel, DoneBotModelKind } from "../../shared/donebot";
 import { setLocale } from "@/lib/i18n";
 import { doneBotModelPrices, formatModelPrice, hasReferenceVideoPrice } from "./model-pricing";
 
 const model = (pricing?: Record<string, unknown>): DoneBotGatewayModel => ({ id: "fixture-model", display_name: "Fixture model", media_types: ["text"], interfaces: [], platforms: [], pricing });
 beforeEach(() => setLocale("zh"));
+afterEach(() => setLocale("en"));
 
 describe("DoneBot catalog selling prices", () => {
   it("keeps CNY input and output prices per million tokens, including zero", () => {
@@ -64,5 +65,18 @@ describe("DoneBot catalog selling prices", () => {
     for (const [kind, unit] of [["text", "millionTokens"], ["image", "image"]] as const satisfies ReadonlyArray<readonly [DoneBotModelKind, string]>) {
       expect(doneBotModelPrices(multimodal, kind)[0]?.unit).toBe(unit);
     }
+  });
+  it("formats labels and numbers using the active locale in English and Traditional Chinese", () => {
+    setLocale("en");
+    expect(doneBotModelPrices(model({ currency: "CNY", input_per_million: 2, output_per_million: 8 }), "text")).toEqual([
+      { label: "Input", amount: 2, unit: "millionTokens" }, { label: "Output", amount: 8, unit: "millionTokens" },
+    ]);
+    expect(formatModelPrice(1234.5)).toBe("1,234.5");
+
+    setLocale("zh-tw");
+    expect(doneBotModelPrices(model({ currency: "CNY", input_per_million: 2, output_per_million: 8 }), "text")).toEqual([
+      { label: "輸入", amount: 2, unit: "millionTokens" }, { label: "輸出", amount: 8, unit: "millionTokens" },
+    ]);
+    expect(formatModelPrice(1234.5)).toBe("1,234.5");
   });
 });

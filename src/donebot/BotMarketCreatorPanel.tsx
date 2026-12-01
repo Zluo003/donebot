@@ -5,17 +5,20 @@ import type {
   MarketDailyRewardSummary,
   MarketWithdrawalRecord,
 } from "../../shared/donebot-market";
+import { tBotMarket } from "@/donebot/i18n/bot-market";
+import { tBotMarketCreator } from "@/donebot/i18n/bot-market-creator";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/i18n";
 import { formatCny, marketApi } from "./market-api";
 
 function withdrawalStatusBadge(status: string): { label: string; className: string } {
   switch (status) {
     case "paid":
-      return { label: "已打款", className: "bg-emerald-500/15 text-emerald-500" };
+      return { label: tBotMarketCreator("creator.withdrawPaid"), className: "bg-emerald-500/15 text-emerald-500" };
     case "rejected":
-      return { label: "已驳回（已退回）", className: "bg-danger/15 text-danger" };
+      return { label: tBotMarketCreator("creator.withdrawRejected"), className: "bg-danger/15 text-danger" };
     default:
-      return { label: "待审核打款", className: "bg-amber-500/15 text-amber-500" };
+      return { label: tBotMarketCreator("creator.withdrawPending"), className: "bg-amber-500/15 text-amber-500" };
   }
 }
 
@@ -23,14 +26,14 @@ function formatTokenCount(tokens: number): string {
   const n = Math.max(0, Math.round(Number(tokens) || 0));
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
-  return n.toLocaleString();
+  return n.toLocaleString(intlLocale());
 }
 
 function formatMediaBreakdown(row: MarketDailyRewardSummary): string {
   const parts: string[] = [];
-  if (row.image_count > 0) parts.push(`图 ${row.image_count}`);
-  if (row.video_count > 0) parts.push(`视 ${row.video_count}`);
-  if (row.music_count > 0) parts.push(`乐 ${row.music_count}`);
+  if (row.image_count > 0) parts.push(tBotMarketCreator("creator.mediaImg", { count: row.image_count }));
+  if (row.video_count > 0) parts.push(tBotMarketCreator("creator.mediaVid", { count: row.video_count }));
+  if (row.music_count > 0) parts.push(tBotMarketCreator("creator.mediaMus", { count: row.music_count }));
   return parts.join(" · ");
 }
 
@@ -64,7 +67,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
       setDailySummaries(d.items ?? []);
       setWithdrawals(wd.items ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "加载创作者收益失败。");
+      setError(err instanceof Error ? err.message : tBotMarketCreator("creator.errorLoad"));
     } finally {
       setLoading(false);
     }
@@ -87,7 +90,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
     setNotice("");
     const amt = transferAmount.trim() === "" ? undefined : Number(transferAmount);
     if (amt !== undefined && (!Number.isFinite(amt) || amt < 1)) {
-      setError("单次转入算力余额不能少于 ¥1.00。");
+      setError(tBotMarketCreator("creator.errorMinTransfer"));
       return;
     }
     setTransferring(true);
@@ -95,11 +98,20 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
       const res = await marketApi.transferToBalance(amt);
       setTransferAmount("");
       setNotice(
-        `已成功转入 ${formatCny(res.amount)}${res.bonus_amount > 0 ? `（含加成 ${formatCny(res.bonus_amount)}）` : ""}，实际到账算力余额 ${formatCny(res.credit_amount)}！`,
+        res.bonus_amount > 0
+          ? tBotMarketCreator("creator.transferSuccessWithBonus", {
+            amount: formatCny(res.amount),
+            bonus: formatCny(res.bonus_amount),
+            credit: formatCny(res.credit_amount),
+          })
+          : tBotMarketCreator("creator.transferSuccess", {
+            amount: formatCny(res.amount),
+            credit: formatCny(res.credit_amount),
+          }),
       );
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "转入算力余额失败。");
+      setError(err instanceof Error ? err.message : tBotMarketCreator("creator.errorTransfer"));
     } finally {
       setTransferring(false);
     }
@@ -112,11 +124,11 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
     setNotice("");
     const amt = Number(withdrawAmount);
     if (!Number.isFinite(amt) || amt < wallet.min_withdraw_amount) {
-      setError(`提现金额不能低于最低门槛 ${formatCny(wallet.min_withdraw_amount)}。`);
+      setError(tBotMarketCreator("creator.errorMinWithdraw", { min: formatCny(wallet.min_withdraw_amount) }));
       return;
     }
     if (!alipayAccount.trim() || !alipayRealName.trim()) {
-      setError("请填写完整的支付宝收款账号和实名姓名。");
+      setError(tBotMarketCreator("creator.errorAlipayFields"));
       return;
     }
     setWithdrawing(true);
@@ -127,11 +139,14 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
         alipay_real_name: alipayRealName.trim(),
       });
       setWithdrawAmount("");
-      setNotice(`已提交 ${formatCny(amt)} 支付宝提现申请，审核通过后将打款至 ${alipayAccount.trim()}。`);
+      setNotice(tBotMarketCreator("creator.withdrawSuccess", {
+        amount: formatCny(amt),
+        account: alipayAccount.trim(),
+      }));
       setSubTab("withdrawals");
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "提交提现申请失败。");
+      setError(err instanceof Error ? err.message : tBotMarketCreator("creator.errorWithdraw"));
     } finally {
       setWithdrawing(false);
     }
@@ -140,7 +155,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
   if (loading && !wallet) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
-        <Loader2 size={16} className="animate-spin" /> 正在加载收益账户…
+        <Loader2 size={16} className="animate-spin" /> {tBotMarketCreator("creator.loading")}
       </div>
     );
   }
@@ -164,27 +179,27 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-2xl border border-hairline bg-card p-4">
-              <div className="text-[12px] text-ink-secondary">可支配收益</div>
+              <div className="text-[12px] text-ink-secondary">{tBotMarketCreator("creator.availableTitle")}</div>
               <div className="mt-1 text-[22px] font-semibold text-emerald-500">{formatCny(wallet.available_amount)}</div>
-              <div className="mt-1 text-[12px] text-ink-secondary">可转算力或申请提现</div>
+              <div className="mt-1 text-[12px] text-ink-secondary">{tBotMarketCreator("creator.availableHint")}</div>
             </div>
             <div className="rounded-2xl border border-hairline bg-card p-4">
-              <div className="text-[12px] text-ink-secondary">冻结中收益</div>
+              <div className="text-[12px] text-ink-secondary">{tBotMarketCreator("creator.frozenTitle")}</div>
               <div className="mt-1 text-[22px] font-semibold text-amber-500">{formatCny(wallet.frozen_amount)}</div>
-              <div className="mt-1 text-[12px] text-ink-secondary">消费满 {wallet.freeze_days} 天自动解冻</div>
+              <div className="mt-1 text-[12px] text-ink-secondary">{tBotMarketCreator("creator.frozenHint", { days: wallet.freeze_days })}</div>
             </div>
             <div className="rounded-2xl border border-hairline bg-card p-4">
-              <div className="text-[12px] text-ink-secondary">累计获得分润</div>
+              <div className="text-[12px] text-ink-secondary">{tBotMarketCreator("creator.totalEarnedTitle")}</div>
               <div className="mt-1 text-[22px] font-semibold text-ink">{formatCny(wallet.total_earned)}</div>
-              <div className="mt-1 text-[12px] text-ink-secondary">仅统计网关真实结算消费</div>
+              <div className="mt-1 text-[12px] text-ink-secondary">{tBotMarketCreator("creator.totalEarnedHint")}</div>
             </div>
             <div className="rounded-2xl border border-hairline bg-card p-4">
-              <div className="text-[12px] text-ink-secondary">已转算力 / 已提现</div>
+              <div className="text-[12px] text-ink-secondary">{tBotMarketCreator("creator.settledTitle")}</div>
               <div className="mt-1 text-[18px] font-semibold text-ink">
                 {formatCny(wallet.total_transferred)} / {formatCny(wallet.total_withdrawn)}
               </div>
               <div className="mt-1 text-[12px] text-ink-secondary">
-                待处理提现：{wallet.pending_withdraw_count} 笔
+                {tBotMarketCreator("creator.pendingWithdrawCount", { count: wallet.pending_withdraw_count })}
               </div>
             </div>
           </div>
@@ -192,11 +207,11 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline bg-card px-4 py-3 text-[13px]">
             <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
               <Coins size={15} className="text-accent" />
-              <span className="font-medium text-ink">当前各品类分润比例：</span>
-              <span className="rounded-md bg-app px-2 py-0.5 text-ink">LLM {wallet.rebate_llm_percent}%</span>
-              <span className="rounded-md bg-app px-2 py-0.5 text-ink">图片 {wallet.rebate_image_percent}%</span>
-              <span className="rounded-md bg-app px-2 py-0.5 text-ink">视频 {wallet.rebate_video_percent}%</span>
-              <span className="rounded-md bg-app px-2 py-0.5 text-ink">音乐 {wallet.rebate_music_percent}%</span>
+              <span className="font-medium text-ink">{tBotMarketCreator("creator.rebateRatesLabel")}</span>
+              <span className="rounded-md bg-app px-2 py-0.5 text-ink">{tBotMarketCreator("creator.rebateLlm", { rate: wallet.rebate_llm_percent })}</span>
+              <span className="rounded-md bg-app px-2 py-0.5 text-ink">{tBotMarketCreator("creator.rebateImage", { rate: wallet.rebate_image_percent })}</span>
+              <span className="rounded-md bg-app px-2 py-0.5 text-ink">{tBotMarketCreator("creator.rebateVideo", { rate: wallet.rebate_video_percent })}</span>
+              <span className="rounded-md bg-app px-2 py-0.5 text-ink">{tBotMarketCreator("creator.rebateMusic", { rate: wallet.rebate_music_percent })}</span>
             </div>
             <button
               type="button"
@@ -204,14 +219,14 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
               disabled={loading}
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink"
             >
-              <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> 刷新
+              <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> {tBotMarket("common.refresh")}
             </button>
           </div>
 
           {cloudManaged && (
             <div className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-4 py-3 text-[13px] text-amber-500">
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
-              <span>当前位于云空间，可随时查看创作者收益与明细；为保障资金安全，转入算力余额与申请支付宝提现请切回「这台电脑」本机登录空间操作。</span>
+              <span>{tBotMarketCreator("creator.cloudManagedNotice")}</span>
             </div>
           )}
 
@@ -220,16 +235,16 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-                    <ArrowRightLeft size={16} className="text-accent" /> 转为算力余额
+                    <ArrowRightLeft size={16} className="text-accent" /> {tBotMarketCreator("creator.transferTitle")}
                   </div>
                   {transferBonusRate > 0 && (
                     <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[12px] font-medium text-emerald-500">
-                      额外赠送 +{transferBonusRate}%
+                      {tBotMarketCreator("creator.transferBonus", { rate: transferBonusRate })}
                     </span>
                   )}
                 </div>
                 <p className="text-[12px] text-ink-secondary">
-                  即时到账你的 DoneBot 算力账户（最低 ¥1.00，留空即全部转入），立即可用于调用模型。
+                  {tBotMarketCreator("creator.transferDesc")}
                 </p>
                 <input
                   type="number"
@@ -239,13 +254,17 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                   value={transferAmount}
                   onChange={e => setTransferAmount(e.target.value)}
                   disabled={cloudManaged}
-                  placeholder={`留空全部转入（可用 ${formatCny(wallet.available_amount)}）`}
+                  placeholder={tBotMarketCreator("creator.transferPlaceholder", { amount: formatCny(wallet.available_amount) })}
                   className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50"
                 />
                 {transferPreviewBase >= 1 && (
                   <div className="rounded-xl bg-app/70 px-3 py-2 text-[12px] text-ink-secondary">
-                    预计到账算力余额：<span className="font-semibold text-emerald-500">{formatCny(transferPreviewTotal)}</span>
-                    {transferPreviewBonus > 0 && `（本金 ${formatCny(transferPreviewBase)} + 加成 ${formatCny(transferPreviewBonus)}）`}
+                    {tBotMarketCreator("creator.transferPreviewLabel")}
+                    <span className="font-semibold text-emerald-500">{formatCny(transferPreviewTotal)}</span>
+                    {transferPreviewBonus > 0 && tBotMarketCreator("creator.transferPreviewBreakdown", {
+                      base: formatCny(transferPreviewBase),
+                      bonus: formatCny(transferPreviewBonus),
+                    })}
                   </div>
                 )}
               </div>
@@ -255,7 +274,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {transferring && <Loader2 size={14} className="animate-spin" />}
-                {cloudManaged ? "请在本机空间操作转入" : "立即转入算力余额"}
+                {cloudManaged ? tBotMarketCreator("creator.transferBtnCloud") : tBotMarketCreator("creator.transferBtn")}
               </button>
             </form>
 
@@ -263,10 +282,10 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-                    <Wallet size={16} className="text-accent" /> 申请支付宝提现
+                    <Wallet size={16} className="text-accent" /> {tBotMarketCreator("creator.withdrawTitle")}
                   </div>
                   <span className="text-[12px] text-ink-secondary">
-                    最低门槛 {formatCny(wallet.min_withdraw_amount)}
+                    {tBotMarketCreator("creator.withdrawMinBadge", { min: formatCny(wallet.min_withdraw_amount) })}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -274,7 +293,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                     value={alipayAccount}
                     onChange={e => setAlipayAccount(e.target.value)}
                     disabled={cloudManaged}
-                    placeholder="支付宝账号（手机号或邮箱）"
+                    placeholder={tBotMarketCreator("creator.alipayAccountPlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50"
                     required
                   />
@@ -282,7 +301,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                     value={alipayRealName}
                     onChange={e => setAlipayRealName(e.target.value)}
                     disabled={cloudManaged}
-                    placeholder="支付宝实名姓名"
+                    placeholder={tBotMarketCreator("creator.alipayNamePlaceholder")}
                     className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50"
                     required
                   />
@@ -295,7 +314,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                   value={withdrawAmount}
                   onChange={e => setWithdrawAmount(e.target.value)}
                   disabled={cloudManaged}
-                  placeholder={`提现金额（>= ${formatCny(wallet.min_withdraw_amount)}）`}
+                  placeholder={tBotMarketCreator("creator.withdrawAmountPlaceholder", { min: formatCny(wallet.min_withdraw_amount) })}
                   className="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50"
                   required
                 />
@@ -307,10 +326,10 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
               >
                 {withdrawing && <Loader2 size={14} className="animate-spin" />}
                 {cloudManaged
-                  ? "请在本机空间申请提现"
+                  ? tBotMarketCreator("creator.withdrawBtnCloud")
                   : wallet.available_amount < wallet.min_withdraw_amount
-                    ? `满 ${formatCny(wallet.min_withdraw_amount)} 可申请提现`
-                    : "提交支付宝提现申请"}
+                    ? tBotMarketCreator("creator.withdrawBtnBelowMin", { min: formatCny(wallet.min_withdraw_amount) })
+                    : tBotMarketCreator("creator.withdrawBtn")}
               </button>
             </form>
           </div>
@@ -328,7 +347,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                 subTab === "daily" ? "border-accent text-ink" : "border-transparent text-ink-secondary hover:text-ink",
               )}
             >
-              每日收益汇总（{dailySummaries.length}）
+              {tBotMarketCreator("creator.subTabDaily", { count: dailySummaries.length })}
             </button>
             <button
               type="button"
@@ -338,12 +357,12 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                 subTab === "withdrawals" ? "border-accent text-ink" : "border-transparent text-ink-secondary hover:text-ink",
               )}
             >
-              提现申请记录（{withdrawals.length}）
+              {tBotMarketCreator("creator.subTabWithdrawals", { count: withdrawals.length })}
             </button>
           </div>
           {subTab === "daily" && (
             <span className="pb-2.5 text-[12px] text-ink-secondary">
-              每天汇总前一日数据（次日生成，不实时刷新）
+              {tBotMarketCreator("creator.dailyScheduleHint")}
             </span>
           )}
         </div>
@@ -351,18 +370,18 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
         {subTab === "daily" ? (
           dailySummaries.length === 0 ? (
             <div className="px-4 py-10 text-center text-[13px] text-ink-secondary">
-              暂无每日收益记录。分享你调教好的 Bot 或部门，其他用户安装并在网关消费后，次日将自动汇总生成一条记录！
+              {tBotMarketCreator("creator.dailyEmpty")}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px]">
                 <thead className="border-b border-hairline text-ink-secondary">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">日期</th>
-                    <th className="px-4 py-2.5 font-medium">已安装数量</th>
-                    <th className="px-4 py-2.5 font-medium">当日消耗 Token（LLM）</th>
-                    <th className="px-4 py-2.5 font-medium">当日媒体生成</th>
-                    <th className="px-4 py-2.5 font-medium">获得分润</th>
+                    <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colDate")}</th>
+                    <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colInstalledCount")}</th>
+                    <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colLlmTokens")}</th>
+                    <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colMediaCount")}</th>
+                    <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colReward")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-hairline">
@@ -381,16 +400,18 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                         </td>
                         <td
                           className="whitespace-nowrap px-4 py-2.5 text-ink"
-                          title={row.llm_tokens > 0 ? `${row.llm_tokens.toLocaleString()} tokens` : undefined}
+                          title={row.llm_tokens > 0 ? `${row.llm_tokens.toLocaleString(intlLocale())} tokens` : undefined}
                         >
                           {formatTokenCount(row.llm_tokens)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-ink">
                           {row.media_count > 0 ? (
                             <>
-                              <span>{row.media_count} 次</span>
+                              <span>{tBotMarketCreator("creator.mediaCountUnit", { count: row.media_count })}</span>
                               {mediaDetail ? (
-                                <span className="ml-1.5 text-[11px] text-ink-secondary">（{mediaDetail}）</span>
+                                <span className="ml-1.5 text-[11px] text-ink-secondary">
+                                  {tBotMarketCreator("creator.parenWrap", { text: mediaDetail })}
+                                </span>
                               ) : null}
                             </>
                           ) : (
@@ -403,7 +424,9 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                           </span>
                           {row.reward_amount > 0 ? (
                             <span className="ml-2 text-[11px] text-ink-secondary">
-                              {row.status === "frozen" ? "冻结中" : "已解冻"}
+                              {row.status === "frozen"
+                                ? tBotMarketCreator("creator.rewardFrozen")
+                                : tBotMarketCreator("creator.rewardUnlocked")}
                             </span>
                           ) : null}
                         </td>
@@ -415,17 +438,17 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
             </div>
           )
         ) : withdrawals.length === 0 ? (
-          <div className="px-4 py-10 text-center text-[13px] text-ink-secondary">暂无提现申请记录。</div>
+          <div className="px-4 py-10 text-center text-[13px] text-ink-secondary">{tBotMarketCreator("creator.withdrawalsEmpty")}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="border-b border-hairline text-ink-secondary">
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">申请时间</th>
-                  <th className="px-4 py-2.5 font-medium">提现金额</th>
-                  <th className="px-4 py-2.5 font-medium">收款支付宝</th>
-                  <th className="px-4 py-2.5 font-medium">状态</th>
-                  <th className="px-4 py-2.5 font-medium">打款流水 / 备注</th>
+                  <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colRequestedAt")}</th>
+                  <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colWithdrawAmount")}</th>
+                  <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colAlipay")}</th>
+                  <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colStatus")}</th>
+                  <th className="px-4 py-2.5 font-medium">{tBotMarketCreator("creator.colTradeNo")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
@@ -434,11 +457,14 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                   return (
                     <tr key={w.id} className="hover:bg-raised/40">
                       <td className="whitespace-nowrap px-4 py-2.5 text-ink-secondary">
-                        {new Date(w.created_at).toLocaleString()}
+                        {new Date(w.created_at).toLocaleString(intlLocale())}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-ink">{formatCny(w.amount)}</td>
                       <td className="px-4 py-2.5 text-ink">
-                        {w.alipay_account} <span className="text-ink-secondary">（{w.alipay_real_name}）</span>
+                        {w.alipay_account}{" "}
+                        <span className="text-ink-secondary">
+                          {tBotMarketCreator("creator.parenWrap", { text: w.alipay_real_name })}
+                        </span>
                       </td>
                       <td className="px-4 py-2.5">
                         <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-medium", badge.className)}>
@@ -446,7 +472,7 @@ export function BotMarketCreatorPanel({ cloudManaged = false }: { cloudManaged?:
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-ink-secondary">
-                        {w.payout_trade_no ? `流水号：${w.payout_trade_no}` : (w.admin_note || "-")}
+                        {w.payout_trade_no ? tBotMarketCreator("creator.tradeNoLabel", { no: w.payout_trade_no }) : (w.admin_note || "-")}
                       </td>
                     </tr>
                   );

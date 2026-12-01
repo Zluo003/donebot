@@ -11,6 +11,7 @@ import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStore } from "@/state/store";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -133,7 +134,7 @@ function TeamMcpMarketNavRow({
   return (
     <NavRow
       id="mcp-market"
-      label="MCP 市场"
+      label={dtCollabShell("shell.mcpMarket")}
       iconsOnly={iconsOnly}
       active={active}
       icon={(isActive) => <Blocks size={iconSize} className={isActive ? "text-accent" : "text-ink-secondary"} />}
@@ -224,7 +225,7 @@ export function SidebarFooterNav({
       {state.config?.donebot?.enabled === true && !state.config?.team && window.ogb?.remoteClient?.active !== true && (
         <NavRow
           id="bot-market"
-          label="Bot 广场"
+          label={dtCollabShell("shell.botMarket")}
           iconsOnly={iconsOnly || toolbar}
           active={state.activeView === "market"}
           icon={(active) => <Store size={iconSize} className={tone(active)} />}
@@ -242,7 +243,7 @@ export function SidebarFooterNav({
         ) : (
           <NavRow
             id="mcp-market"
-            label="MCP 市场"
+            label={dtCollabShell("shell.mcpMarket")}
             iconsOnly={iconsOnly || toolbar}
             active={state.activeView === "mcp-market"}
             icon={(active) => <Blocks size={iconSize} className={tone(active)} />}

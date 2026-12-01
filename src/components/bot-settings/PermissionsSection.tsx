@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Crown } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStore, type Bot } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
@@ -36,33 +37,26 @@ export function PermissionsSection({
   const { draft } = useBotEditor();
   const displaySectionName = sectionName === "General" ? t("botAccess.teams.general") : sectionName;
   const inNamedDept = Boolean(bot.section?.trim());
-  const isZh = activeLocale() === "zh" || activeLocale() === "zh-tw" || activeLocale() === "zh-hant" || activeLocale() === "zh-hk";
   const chiefTitle = inNamedDept
-    ? (isZh ? "部门协调机器人" : "Department Coordinator")
+    ? dtCollabShell("role.departmentCoordinator")
     : t("permissions.chief.title");
   const chiefSubtitle = inNamedDept
-    ? (isZh ? `「${displaySectionName}」的部门协调机器人（非总协调）` : `Coordinator for ${displaySectionName} (not global System Coordinator)`)
+    ? dtCollabShell("permissions.deptChief.subtitle", { section: displaySectionName })
     : t("permissions.chief.oneFor", { section: displaySectionName });
   const chiefDescription = bot.chiefOfStaff && !canCoordinate
     ? t("permissions.chief.unsupportedCurrent")
     : bot.chiefOfStaff
       ? (inNamedDept
-        ? (isZh
-          ? `这是「${displaySectionName}」的部门协调机器人，负责统筹本部门内的专业机器人分工、验收并向总协调机器人汇报。`
-          : `Coordinates specialists inside ${displaySectionName} and reports to the System Coordinator.`)
+        ? dtCollabShell("permissions.deptChief.active", { section: displaySectionName })
         : t("permissions.chief.active", { section: displaySectionName }))
       : !canCoordinate
         ? t("permissions.chief.unsupported")
         : currentChief
           ? (inNamedDept
-            ? (isZh
-              ? `将此机器人设为「${displaySectionName}」的部门协调机器人，并替换 ${currentChief.name}。`
-              : `Make this bot the ${displaySectionName} Department Coordinator and replace ${currentChief.name}.`)
+            ? dtCollabShell("permissions.deptChief.replace", { section: displaySectionName, current: currentChief.name })
             : t("permissions.chief.replace", { section: displaySectionName, current: currentChief.name }))
           : (inNamedDept
-            ? (isZh
-              ? `将此机器人设为「${displaySectionName}」的部门协调机器人，负责统筹本部门成员任务。`
-              : `Make this bot the Department Coordinator for ${displaySectionName}.`)
+            ? dtCollabShell("permissions.deptChief.make", { section: displaySectionName })
             : t("permissions.chief.make", { section: displaySectionName }));
   const [localAutoWarning, setLocalAutoWarning] = useState<string | null>(null);
   const [commandAllowlistTarget, setCommandAllowlistTarget] = useState<{ botId: string; botName: string } | null>(null);

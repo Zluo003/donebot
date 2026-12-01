@@ -16,6 +16,7 @@ import type {
   MarketWithdrawalRecord,
 } from "../../shared/donebot-market";
 import type { MausColor } from "../../shared/wire";
+import { tBotMarket } from "@/donebot/i18n/bot-market";
 import { api } from "@/state/api";
 
 const VALID_MAUS_COLORS = new Set<MausColor>([
@@ -169,32 +170,32 @@ export const marketApi = {
 export function marketStatusMeta(status: string): { label: string; className: string } {
   switch (status) {
     case "published":
-      return { label: "已上架", className: "bg-emerald-500/15 text-emerald-500" };
+      return { label: tBotMarket("status.published"), className: "bg-emerald-500/15 text-emerald-500" };
     case "pending_review":
     case "ai_reviewing":
-      return { label: "AI 审核中", className: "bg-sky-500/15 text-sky-500" };
+      return { label: tBotMarket("status.aiReviewing"), className: "bg-sky-500/15 text-sky-500" };
     case "manual_review":
     case "pending_manual":
-      return { label: "人工复审中", className: "bg-amber-500/15 text-amber-500" };
+      return { label: tBotMarket("status.manualReview"), className: "bg-amber-500/15 text-amber-500" };
     case "rejected":
-      return { label: "审核驳回", className: "bg-danger/15 text-danger" };
+      return { label: tBotMarket("status.rejected"), className: "bg-danger/15 text-danger" };
     case "unlisted":
-      return { label: "已自行下架", className: "bg-ink-secondary/15 text-ink-secondary" };
+      return { label: tBotMarket("status.unlisted"), className: "bg-ink-secondary/15 text-ink-secondary" };
     case "suspended":
     case "removed":
-      return { label: "管理员封禁", className: "bg-danger/15 text-danger" };
+      return { label: tBotMarket("status.removed"), className: "bg-danger/15 text-danger" };
     default:
-      return { label: status || "未知", className: "bg-ink-secondary/15 text-ink-secondary" };
+      return { label: status || tBotMarket("status.unknown"), className: "bg-ink-secondary/15 text-ink-secondary" };
   }
 }
 
 export function marketCategoryLabel(cat: string): string {
   switch (cat) {
-    case "llm": return "LLM 对话";
-    case "image": return "图片生成";
-    case "video": return "视频生成";
-    case "music": return "音乐生成";
-    default: return cat || "综合";
+    case "llm": return tBotMarket("category.llm");
+    case "image": return tBotMarket("category.image");
+    case "video": return tBotMarket("category.video");
+    case "music": return tBotMarket("category.music");
+    default: return cat || tBotMarket("category.general");
   }
 }
 
@@ -205,8 +206,8 @@ export function formatCny(value: number | undefined | null): string {
 
 export function costTierLabel(tier?: MarketCostTier | string): string {
   switch (tier) {
-    case "light": return "省流";
-    case "heavy": return "高算力";
-    default: return "标准算力";
+    case "light": return tBotMarket("costTier.light");
+    case "heavy": return tBotMarket("costTier.heavy");
+    default: return tBotMarket("costTier.standard");
   }
 }

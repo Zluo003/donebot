@@ -2,6 +2,7 @@ import { Check, Loader2, ShieldCheck, Store, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { tBotMarketPublish } from "@/donebot/i18n/bot-market-publish";
 import { UPSTREAM_SERVICES } from "@/donebot/services";
 import { ShareDepartmentToMarketPanel } from "@/donebot/ShareDepartmentToMarketPanel";
 import { t, tFromServer } from "@/lib/i18n";
@@ -298,10 +299,12 @@ export function ShareTeamDialog({ team, onClose, publishTarget, onPublished }: {
         <header className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 id="share-team-title" className="text-[17px] font-semibold">
-              {marketPublishOpen ? `发布「${team || t("teamLibrary.general")}」到 Bot 广场` : t("teamShare.title", { name: team || t("teamLibrary.general") })}
+              {marketPublishOpen
+                ? tBotMarketPublish("dept.dialogTitle", { name: team || t("teamLibrary.general") })
+                : t("teamShare.title", { name: team || t("teamLibrary.general") })}
             </h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-              {marketPublishOpen ? "选择分类并补充简介后提交网关 AI 专项安全审核，审核通过后其他用户即可一键雇佣该部门。" : t("teamShare.intro")}
+              {marketPublishOpen ? tBotMarketPublish("dept.dialogIntro") : t("teamShare.intro")}
             </p>
           </div>
           <button aria-label={t("teamShare.close")} disabled={saving} onClick={onClose} className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised"><X size={18} /></button>
@@ -315,7 +318,7 @@ export function ShareTeamDialog({ team, onClose, publishTarget, onPublished }: {
             selectedSkills={skillChoice === null ? undefined : [...ticked]}
             avatars={includePictures ? pictures?.avatars : undefined}
             initialName={name || team || t("teamLibrary.general")}
-            initialTagline={tagline || summary || `${name || team} 协作部门`}
+            initialTagline={tagline || summary || tBotMarketPublish("dept.defaultTagline", { name: name || team })}
             initialDescription={summary}
             initialChangelog={notes}
             onBack={() => setMarketPublishOpen(false)}
@@ -408,7 +411,7 @@ export function ShareTeamDialog({ team, onClose, publishTarget, onPublished }: {
                       className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40"
                     >
                       <Store size={14} />
-                      发布到 Bot 广场
+                      {tBotMarketPublish("dept.publishButton")}
                     </button>
                   )}
                   {publishTarget && <button disabled={saving || !preview || !name.trim()} onClick={() => void publishToTeamLibrary()}

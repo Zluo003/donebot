@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2, LogOut, Pencil } from "lucide-react";
+import { Coins, Loader2, LogOut, Pencil } from "lucide-react";
 import { doneBotMediaConcurrency, type DoneBotAccountState } from "../../shared/donebot";
 import { api } from "@/state/api";
 import { useStore } from "@/state/store";
@@ -8,25 +8,27 @@ import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { DoneBotSignIn } from "./SignIn";
+import { formatRmbBalance, formatRmbBalanceFull } from "./currency";
 import { isDoneBotCloudBrowser } from "./services";
 import { DoneBotMediaSettingsPanel } from "./MediaSettings";
 import { CollabAvatar, CollabProfileDialog } from "./CollabAvatar";
 import { isCollabEligible, isHumanTeamCollabVisible, refreshCollabOverview } from "./collab-store";
+import { dtSettings } from "./i18n/settings";
 
 const buttonClass = "ui-button inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50";
-const errorText = (error: unknown) => error instanceof Error ? error.message : "请求失败，请稍后重试。";
+const errorText = (error: unknown) => error instanceof Error ? error.message : dtSettings("account.requestFailed");
 const post = <T,>(path: string, body: Record<string, unknown>) => api<T>(`/api/donebot/${path}`, { method: "POST", body: JSON.stringify(body) });
 
 export function DoneBotAccountGate({ children }: { children: ReactNode }) {
   const { state } = useStore();
   const { capabilities } = useDesktopCapabilities();
   const enabled = state.config?.donebot?.enabled === true;
-  if (!state.config) return <main className="flex h-full items-center justify-center bg-app text-ink-secondary"><Loader2 size={20} className="animate-spin" aria-label="正在加载 DoneBot" /></main>;
+  if (!state.config) return <main className="flex h-full items-center justify-center bg-app text-ink-secondary"><Loader2 size={20} className="animate-spin" aria-label={dtSettings("account.loadingAria")} /></main>;
   if (!enabled || state.config?.team || state.config?.donebot?.authenticated) return children;
   return <div className="flex h-full flex-col bg-app"><WindowFrameBar /><main className="min-h-0 flex-1 overflow-auto"><DoneBotSignIn /></main><WindowCaptionButtons visible={capabilities.windowChrome === "win-caption" && Boolean(window.ogb?.windowControls)} /></div>;
 }
 
-export function DoneBotAccountSettings() {
+export function DoneBotAccountCard({ onPurchase }: { onPurchase?: () => void } = {}) {
   const { state, dispatch } = useStore();
   const team = state.config?.team;
   const [balance, setBalance] = useState<number | null>(null);
@@ -90,13 +92,11 @@ export function DoneBotAccountSettings() {
   };
   useEffect(() => { if (team) return; void refresh(); return () => { epoch.current++; }; }, [team, email, state.config?.donebot?.user?.id]);
   if (team) {
-    return <div data-donebot-account className="flex flex-col gap-4">
-      <Card title="DoneBot 团队空间" subtitle="当前工作空间由团队统一提供模型服务。">
-        <p className="text-[14px] text-ink">当前团队：{team.name}</p>
-        {email && <p className="mt-2 text-[13px] text-ink-secondary">当前成员：{email}</p>}
-        <p className="mt-3 text-[13px] text-ink-secondary">团队模型费用由团队 Owner 统一结算；个人账号、余额充值、Cloud 订阅及团队成员管理请切回本机或个人空间操作。</p>
-      </Card>
-    </div>;
+    return <Card title={dtSettings("account.team.title")} subtitle={dtSettings("account.team.subtitle")}>
+      <p className="text-[14px] text-ink">{dtSettings("account.team.currentTeam", { name: team.name })}</p>
+      {email && <p className="mt-2 text-[13px] text-ink-secondary">{dtSettings("account.team.currentMember", { email })}</p>}
+      <p className="mt-3 text-[13px] text-ink-secondary">{dtSettings("account.team.billingNote")}</p>
+    </Card>;
   }
   const logout = async () => {
     ++epoch.current; setBusy(true); setError("");
@@ -105,8 +105,8 @@ export function DoneBotAccountSettings() {
       if (state.config) dispatch({ type: "configStatus", config: { ...state.config, donebot: account } });
     } catch (error) { setError(errorText(error)); setBusy(false); }
   };
-  return <div data-donebot-account className="flex flex-col gap-4">
-    <Card title="DoneBot 账号" subtitle="模型服务由 DoneBot 统一提供。">
+  return <>
+    <Card title={dtSettings("account.title")} subtitle={dtSettings("account.subtitle")}>
       <div className="flex flex-wrap items-center justify-between gap-3 text-[14px] text-ink">
         <div className="flex min-w-0 items-center gap-3">
           <CollabAvatar
@@ -117,7 +117,7 @@ export function DoneBotAccountSettings() {
           />
           <div className="min-w-0">
             <div className="truncate font-medium text-ink">
-              {profile.nickname || state.config?.profile?.name || email || "已登录"}
+              {profile.nickname || state.config?.profile?.name || email || dtSettings("account.signedIn")}
             </div>
             {(profile.nickname || state.config?.profile?.name) && email && (
               <div className="truncate text-[12px] text-ink-secondary">{email}</div>
@@ -127,16 +127,42 @@ export function DoneBotAccountSettings() {
         <div className="flex flex-wrap items-center gap-2">
           {canEditProfile && (
             <button type="button" disabled={busy} onClick={() => setProfileDialogOpen(true)} className={buttonClass}>
-              <Pencil size={13} aria-hidden="true" />编辑资料
+              <Pencil size={13} aria-hidden="true" />{dtSettings("account.editProfile")}
             </button>
           )}
-          {!isDoneBotCloudBrowser() && <button type="button" disabled={busy} onClick={() => void logout()} className={buttonClass}><LogOut size={14} aria-hidden="true" />退出登录</button>}
+          {!isDoneBotCloudBrowser() && <button type="button" disabled={busy} onClick={() => void logout()} className={buttonClass}><LogOut size={14} aria-hidden="true" />{dtSettings("account.signOut")}</button>}
         </div>
       </div>
-      {balance !== null && <p className="mt-3 text-[13px] text-ink-secondary">可用余额（CNY）：{balance.toLocaleString(undefined, { maximumFractionDigits: 4 })}</p>}
-      <p className="mt-3 text-[13px] text-ink-secondary">{concurrency === null ? "账号并发尚未同步，媒体任务将等待配置。" : `账号总并发：${doneBotMediaConcurrency(concurrency)}；文本、语音和媒体共同使用全部额度。`}</p>
-      <p className="mt-2 text-[13px] text-ink-secondary">文本、语音和媒体共用账号并发，图片、视频和音乐任务在并发用满时自动排队。</p>
-      {!state.config?.donebot?.persistent && <p className="mt-3 text-[13px] text-ink-secondary">当前设备未启用凭据持久保存，重启后需要重新登录。</p>}
+      {(balance !== null || onPurchase) && (
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-inset/75 px-3.5 py-2.5 ring-1 ring-inset ring-ink/[0.06]">
+          <div className="min-w-0">
+            <div className="text-[12px] text-ink-secondary">{dtSettings("account.balanceLabel")}</div>
+            <div
+              data-account-balance=""
+              title={balance !== null ? formatRmbBalanceFull(balance) : undefined}
+              className="mt-0.5 text-[20px] font-semibold leading-tight tabular-nums text-ink"
+            >
+              {balance !== null ? formatRmbBalance(balance) : "—"}
+            </div>
+          </div>
+          {onPurchase && (
+            <button
+              type="button"
+              data-account-purchase=""
+              onClick={onPurchase}
+              className={`${buttonClass} ui-button-primary`}
+            >
+              <Coins size={14} aria-hidden="true" />{dtSettings("account.buyCredits")}
+            </button>
+          )}
+        </div>
+      )}
+      <p className="mt-3 text-[13px] text-ink-secondary">
+        {concurrency === null
+          ? dtSettings("account.concurrencyPending")
+          : dtSettings("account.concurrencyInfo", { count: doneBotMediaConcurrency(concurrency) ?? concurrency })}
+      </p>
+      {!state.config?.donebot?.persistent && <p className="mt-3 text-[13px] text-ink-secondary">{dtSettings("account.nonPersistent")}</p>}
       {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
     </Card>
     {canEditProfile && (
@@ -154,6 +180,13 @@ export function DoneBotAccountSettings() {
         }}
       />
     )}
-    <DoneBotMediaSettingsPanel key={state.config?.donebot?.user?.id} />
+  </>;
+}
+
+export function DoneBotAccountSettings() {
+  const { state } = useStore();
+  return <div data-donebot-account className="flex flex-col gap-4">
+    <DoneBotAccountCard />
+    {!state.config?.team && <DoneBotMediaSettingsPanel key={state.config?.donebot?.user?.id} />}
   </div>;
 }

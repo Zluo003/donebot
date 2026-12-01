@@ -30,6 +30,7 @@ import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capabili
 import { onCallStartRequest } from "@/lib/call-start-request";
 import { cloudAsrReady, fishListeningReady, listensHere, speechBridge } from "@/lib/speech";
 import { isCloudSpeechBridge } from "@/donebot/voice/cloud-speech-bridge";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { VoiceSetupDialog } from "./VoiceSetupDialog";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
@@ -892,7 +893,7 @@ function Call({ bot }: { bot: Bot }) {
 
       <div className="text-[12px] text-ink-tertiary">
         {cloudAsr && phase === "speaking"
-          ? "可直接开口插话打断 · Esc 挂断"
+          ? dtVoicePet("call.interruptHint")
           : t("call.turns.keysHint", { keys: pushToTalkKeys() })}
       </div>
     </>

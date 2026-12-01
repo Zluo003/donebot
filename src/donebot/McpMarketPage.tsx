@@ -33,6 +33,7 @@ import {
   sourceBadgeMeta,
   thresholdBadgeMeta,
 } from "./mcp-market-api";
+import { dtMcpMarket, type McpMarketMessageKey } from "./i18n/mcp-market";
 import { McpMarketConnectModal } from "./McpMarketConnectModal";
 import { McpMarketDetailModal } from "./McpMarketDetailModal";
 import { McpMarketIcon } from "./McpMarketIcon";
@@ -44,11 +45,11 @@ type ThresholdFilter = "all" | McpMarketThresholdLevel;
 
 export const MCP_MARKET_PAGE_SIZE = 12;
 
-const THRESHOLD_OPTIONS: ReadonlyArray<{ key: ThresholdFilter; label: string }> = [
-  { key: "all", label: "全部门槛" },
-  { key: "L1_FREE", label: "个人免费" },
-  { key: "L2_OAUTH", label: "扫码授权" },
-  { key: "L3_BUSINESS", label: "商家企业" },
+const THRESHOLD_OPTIONS: ReadonlyArray<{ key: ThresholdFilter; labelKey: McpMarketMessageKey }> = [
+  { key: "all", labelKey: "threshold.all" },
+  { key: "L1_FREE", labelKey: "threshold.l1FreeShort" },
+  { key: "L2_OAUTH", labelKey: "threshold.l2OauthShort" },
+  { key: "L3_BUSINESS", labelKey: "threshold.l3BusinessShort" },
 ];
 
 export function McpMarketPage() {
@@ -136,7 +137,7 @@ export function McpMarketPage() {
       setCatalogOffline(Boolean(res.offline));
     } catch (cause) {
       if (reqId !== catalogReqRef.current) return;
-      setError(cause instanceof Error ? cause.message : "加载 MCP 市场失败，请稍后重试。");
+      setError(cause instanceof Error ? cause.message : dtMcpMarket("page.loadCatalogError"));
     } finally {
       if (reqId === catalogReqRef.current) setCatalogLoading(false);
     }
@@ -150,7 +151,7 @@ export function McpMarketPage() {
       setInstalled(res.instances ?? []);
       setInstalledOffline(Boolean(res.catalogOffline));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "加载已连接 MCP 实例失败。");
+      setError(cause instanceof Error ? cause.message : dtMcpMarket("page.loadInstalledError"));
     } finally {
       setInstalledLoading(false);
     }
@@ -221,15 +222,15 @@ export function McpMarketPage() {
     badge?: number;
     hasUpdate?: boolean;
   }> = [
-    { key: "catalog", label: "连接市场", icon: <Blocks size={14} aria-hidden="true" /> },
+    { key: "catalog", label: dtMcpMarket("page.tabCatalog"), icon: <Blocks size={14} aria-hidden="true" /> },
     {
       key: "installed",
-      label: "已连接",
+      label: dtMcpMarket("page.tabInstalled"),
       icon: <PlugZap size={14} aria-hidden="true" />,
       badge: installed.length,
       hasUpdate: upgradeCount > 0,
     },
-    { key: "custom", label: "自定义 MCP", icon: <SlidersHorizontal size={14} aria-hidden="true" /> },
+    { key: "custom", label: dtMcpMarket("page.tabCustom"), icon: <SlidersHorizontal size={14} aria-hidden="true" /> },
   ];
 
   const isLoadingNow = tab === "catalog" ? catalogLoading : tab === "installed" ? installedLoading : false;
@@ -242,9 +243,9 @@ export function McpMarketPage() {
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <Blocks size={18} className="shrink-0 text-accent" aria-hidden="true" />
-          <h1 className="truncate text-[16px] font-semibold">MCP 市场</h1>
+          <h1 className="truncate text-[16px] font-semibold">{dtMcpMarket("page.title")}</h1>
           <span className="hidden truncate text-[12px] text-ink-secondary sm:inline">
-            精选国内常用服务 · 3 步填好凭据，让 Bot 直接接管外部工具
+            {dtMcpMarket("page.subtitle")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -252,7 +253,7 @@ export function McpMarketPage() {
             type="button"
             onClick={handleRefreshClick}
             className="rounded-xl border border-hairline p-1.5 text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
-            aria-label="刷新 MCP 市场"
+            aria-label={dtMcpMarket("page.refreshAria")}
           >
             <RefreshCw size={14} className={isLoadingNow ? "animate-spin" : ""} aria-hidden="true" />
           </button>
@@ -262,7 +263,7 @@ export function McpMarketPage() {
       <div className="flex items-center justify-between border-b border-hairline px-6">
         <div
           role="tablist"
-          aria-label="MCP 市场视图"
+          aria-label={dtMcpMarket("page.tabsAria")}
           className="flex items-center gap-1 overflow-x-auto"
         >
           {tabsMeta.map((entry) => {
@@ -299,9 +300,9 @@ export function McpMarketPage() {
                 )}
                 {entry.hasUpdate && (
                   <span
-                    title={`有 ${upgradeCount} 个连接可热更新`}
+                    title={dtMcpMarket("page.updatesAvailableTitle", { count: upgradeCount })}
                     className="size-2 rounded-full bg-accent"
-                    aria-label="有可用热更新"
+                    aria-label={dtMcpMarket("page.updatesAvailableAria")}
                   />
                 )}
               </button>
@@ -338,7 +339,6 @@ export function McpMarketPage() {
               aria-labelledby={`${baseId}-tab-catalog`}
               className="space-y-4"
             >
-              {/* Vault security highlight strip */}
               <div
                 data-vault-notice=""
                 className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline/70 bg-card px-4 py-2.5 text-[12px]"
@@ -346,8 +346,8 @@ export function McpMarketPage() {
                 <div className="flex items-center gap-2 text-ink">
                   <ShieldCheck size={16} className="shrink-0 text-success" aria-hidden="true" />
                   <span>
-                    <strong className="font-semibold">安全保障：</strong>
-                    所有密钥加密存于本地 / 专属云保险箱，绝不经过公共网关与模型上下文。
+                    <strong className="font-semibold">{dtMcpMarket("page.vaultTitle")}</strong>
+                    {dtMcpMarket("page.vaultBody")}
                   </span>
                 </div>
                 {upgradeCount > 0 && (
@@ -357,7 +357,7 @@ export function McpMarketPage() {
                     className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-medium text-accent-text hover:bg-accent/25"
                   >
                     <ArrowUpCircle size={12} aria-hidden="true" />
-                    {upgradeCount} 个已连接服务可热更新
+                    {dtMcpMarket("page.updatesBannerCta", { count: upgradeCount })}
                   </button>
                 )}
               </div>
@@ -368,12 +368,11 @@ export function McpMarketPage() {
                   className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
                 >
                   <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-                  <span>当前处于离线缓存模式，展示最近同步的目录数据。</span>
+                  <span>{dtMcpMarket("page.offlineNotice")}</span>
                 </div>
               )}
 
-              {/* Search + Threshold + Categories */}
-              <div role="search" aria-label="筛选 MCP 服务" className="space-y-3">
+              <div role="search" aria-label={dtMcpMarket("page.filterAria")} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <form
                     onSubmit={(e) => {
@@ -390,7 +389,7 @@ export function McpMarketPage() {
                     />
                     <input
                       type="search"
-                      aria-label="搜索 MCP 服务"
+                      aria-label={dtMcpMarket("page.searchAria")}
                       value={searchInput}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -400,13 +399,13 @@ export function McpMarketPage() {
                           setPage(1);
                         }
                       }}
-                      placeholder="搜索高德、飞书、妙手 ERP 或使用场景…"
+                      placeholder={dtMcpMarket("page.searchPlaceholder")}
                       className="w-full rounded-xl border border-hairline bg-card py-1.5 pl-8 pr-8 text-[13px] text-ink placeholder:text-ink-tertiary outline-none focus:border-accent"
                     />
                     {searchInput && (
                       <button
                         type="button"
-                        aria-label="清空搜索"
+                        aria-label={dtMcpMarket("page.clearSearchAria")}
                         onClick={() => {
                           setSearchInput("");
                           setQuery("");
@@ -421,7 +420,7 @@ export function McpMarketPage() {
 
                   <div
                     role="group"
-                    aria-label="接入门槛筛选"
+                    aria-label={dtMcpMarket("page.thresholdFilterAria")}
                     className="inline-flex flex-wrap items-center rounded-xl bg-card p-0.5 ring-[0.5px] ring-hairline/70"
                   >
                     {THRESHOLD_OPTIONS.map((opt) => (
@@ -440,13 +439,13 @@ export function McpMarketPage() {
                             : "text-ink-secondary hover:text-ink",
                         )}
                       >
-                        {opt.label}
+                        {dtMcpMarket(opt.labelKey)}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="服务分类">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={dtMcpMarket("page.categoryFilterAria")}>
                   <button
                     type="button"
                     aria-pressed={selectedCategory === ""}
@@ -461,7 +460,7 @@ export function McpMarketPage() {
                         : "bg-card text-ink-secondary hover:bg-raised hover:text-ink",
                     )}
                   >
-                    全部
+                    {dtMcpMarket("common.all")}
                   </button>
                   {categories.map((cat) => {
                     const active = selectedCategory === cat.slug;
@@ -488,17 +487,16 @@ export function McpMarketPage() {
                 </div>
               </div>
 
-              {/* Catalog Grid */}
               {catalogLoading && items.length === 0 ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
                   <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                  正在加载 MCP 市场服务…
+                  {dtMcpMarket("page.loadingCatalog")}
                 </div>
               ) : items.length === 0 ? (
                 <div className="rounded-2xl border border-hairline bg-card px-6 py-14 text-center space-y-3">
-                  <div className="text-[15px] font-medium text-ink">没有找到匹配的 MCP 服务</div>
+                  <div className="text-[15px] font-medium text-ink">{dtMcpMarket("page.emptyTitle")}</div>
                   <p className="text-[13px] text-ink-secondary">
-                    可以切换分类或门槛筛选，也可以前往「自定义 MCP」手动接入任意标准 MCP 服务。
+                    {dtMcpMarket("page.emptyBody")}
                   </p>
                   <div className="flex items-center justify-center gap-2">
                     {(selectedCategory || thresholdFilter !== "all" || query) && (
@@ -513,7 +511,7 @@ export function McpMarketPage() {
                         }}
                         className="rounded-xl border border-hairline px-3.5 py-1.5 text-[13px] text-ink hover:bg-raised"
                       >
-                        重置筛选条件
+                        {dtMcpMarket("page.resetFilters")}
                       </button>
                     )}
                     <button
@@ -521,7 +519,7 @@ export function McpMarketPage() {
                       onClick={() => setTab("custom")}
                       className="rounded-xl bg-accent px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90"
                     >
-                      去自定义 MCP
+                      {dtMcpMarket("page.goCustomMcp")}
                     </button>
                   </div>
                 </div>
@@ -539,9 +537,9 @@ export function McpMarketPage() {
                       const isConnected = item.installedCount > 0;
                       const primaryLabel = isConnected
                         ? item.supports_multi_instance
-                          ? "添加账号"
-                          : "管理连接"
-                        : "立即连接";
+                          ? dtMcpMarket("page.cardAddAccount")
+                          : dtMcpMarket("page.cardManage")
+                        : dtMcpMarket("page.cardConnect");
 
                       return (
                         <article
@@ -570,7 +568,7 @@ export function McpMarketPage() {
                                   </button>
                                   {item.source_type === "official" && (
                                     <span className="shrink-0 rounded bg-accent/12 px-1.5 py-0.5 text-[11px] font-medium text-accent-text">
-                                      官方
+                                      {dtMcpMarket("source.officialShort")}
                                     </span>
                                   )}
                                 </div>
@@ -590,14 +588,14 @@ export function McpMarketPage() {
                             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] tabular-nums text-ink-tertiary">
                               <span className="inline-flex items-center gap-1 text-ink-secondary">
                                 <Wrench size={12} className="text-accent" aria-hidden="true" />
-                                {item.tool_count} 个工具
+                                {dtMcpMarket("page.cardToolsCount", { count: item.tool_count })}
                               </span>
                               {(item.has_high_risk_tools || item.max_risk_level === "L2_FUNDS") && (
                                 <span
                                   title={
                                     item.max_risk_level === "L2_FUNDS"
-                                      ? "含涉及资金/交易的高风险操作，连接时需确认授权范围"
-                                      : "含写入外部数据的操作"
+                                      ? dtMcpMarket("page.cardFundsTitle")
+                                      : dtMcpMarket("page.cardWriteTitle")
                                   }
                                   className={cn(
                                     "inline-flex items-center gap-0.5 font-medium",
@@ -607,15 +605,17 @@ export function McpMarketPage() {
                                   )}
                                 >
                                   <ShieldAlert size={12} aria-hidden="true" />
-                                  {item.max_risk_level === "L2_FUNDS" ? "含资金操作" : "含写入"}
+                                  {item.max_risk_level === "L2_FUNDS"
+                                    ? dtMcpMarket("page.cardFundsBadge")
+                                    : dtMcpMarket("page.cardWriteBadge")}
                                 </span>
                               )}
                               {item.requires_ip_whitelist && (
                                 <span
-                                  title="需在服务商控制台添加出口 IP 白名单"
+                                  title={dtMcpMarket("page.cardIpWhitelistTitle")}
                                   className="text-warning"
                                 >
-                                  需 IP 白名单
+                                  {dtMcpMarket("page.cardIpWhitelistBadge")}
                                 </span>
                               )}
                               {isConnected && (
@@ -629,10 +629,10 @@ export function McpMarketPage() {
                                 >
                                   <CheckCircle2 size={12} aria-hidden="true" />
                                   {item.installedCount > 1
-                                    ? `已连 ${item.installedCount} 个账号`
+                                    ? dtMcpMarket("page.cardConnectedMulti", { count: item.installedCount })
                                     : item.updateAvailable
-                                      ? "已连接 · 可热更新"
-                                      : "已连接"}
+                                      ? dtMcpMarket("page.cardConnectedUpdate")
+                                      : dtMcpMarket("page.cardConnected")}
                                 </span>
                               )}
                             </div>
@@ -645,7 +645,7 @@ export function McpMarketPage() {
                               className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[13px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
                             >
                               <BookOpen size={13} aria-hidden="true" />
-                              查看教程
+                              {dtMcpMarket("page.cardGuide")}
                             </button>
                             <button
                               type="button"
@@ -668,11 +668,11 @@ export function McpMarketPage() {
 
                   {totalPages > 1 && (
                     <nav
-                      aria-label="MCP 市场分页"
+                      aria-label={dtMcpMarket("page.paginationAria")}
                       className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline/70 pt-4"
                     >
                       <div className="text-[12px] tabular-nums text-ink-secondary">
-                        共 {total} 个服务 · 第 {page} / {totalPages} 页
+                        {dtMcpMarket("page.paginationSummary", { total, page, totalPages })}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -682,7 +682,7 @@ export function McpMarketPage() {
                           className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-hairline bg-card px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <ChevronLeft size={14} aria-hidden="true" />
-                          上一页
+                          {dtMcpMarket("page.prevPage")}
                         </button>
                         <button
                           type="button"
@@ -690,7 +690,7 @@ export function McpMarketPage() {
                           onClick={() => goToPage(page + 1)}
                           className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-hairline bg-card px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
                         >
-                          下一页
+                          {dtMcpMarket("page.nextPage")}
                           <ChevronRight size={14} aria-hidden="true" />
                         </button>
                       </div>
@@ -766,7 +766,11 @@ export function McpMarketPage() {
           }}
           onCompleted={(inst) => {
             void refreshAll();
-            showToast(`「${inst.alias ? `${inst.name} · ${inst.alias}` : inst.name}」已配置完成并启用`);
+            showToast(
+              dtMcpMarket("page.toastConfigured", {
+                name: inst.alias ? `${inst.name} · ${inst.alias}` : inst.name,
+              }),
+            );
           }}
           onGoInstalled={() => {
             setConnectTarget(null);

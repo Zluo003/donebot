@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type { CollabOverview } from "./collab-types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -228,6 +229,16 @@ async function renderHarness() {
   await act(async () => { await Promise.resolve(); });
 }
 
+beforeAll(async () => {
+  await loadLocale("zh");
+  await loadLocale("zh-tw");
+  setLocale("en");
+});
+
+beforeEach(() => {
+  setLocale("zh");
+});
+
 afterEach(async () => {
   if (root) {
     await act(async () => { root!.unmount(); });
@@ -244,6 +255,7 @@ afterEach(async () => {
   fixture.storeState.appSettingsOpen = false;
   fixture.storeState.pluginsOpen = false;
   fixture.storeState.shortcutsOpen = false;
+  setLocale("en");
 });
 
 describe("Collab sidebar switcher, chat workspace, right drawer, and modals", () => {
@@ -918,5 +930,38 @@ describe("Collab sidebar switcher, chat workspace, right drawer, and modals", ()
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders sidebar switcher, notifications, dialogs, and error helpers dynamically in en and zh-tw", async () => {
+    fixture.dispatch.mockImplementation((action: { type: string }) => {
+      if (action.type === "showCollab") fixture.storeState.activeView = "collab";
+    });
+    const overview = makeOverview();
+    fixture.api.mockImplementation(async (path) => {
+      if (path === "/api/donebot/collab/overview") return overview;
+      if (path.startsWith("/api/donebot/collab/chats/")) return [];
+      return { ok: true };
+    });
+
+    setLocale("en");
+    expect(cleanError(new Error("fetch failed"))).toContain("Unable to reach the collaboration service");
+    await renderHarness();
+    expect(container!.querySelector('[data-collab-switch-option="bots"]')?.textContent).toBe("Bots");
+    expect(container!.querySelector('[data-collab-switch-option="collab"]')?.textContent).toContain("Friends & Teams");
+    expect(container!.querySelector("[data-collab-toast-region]")?.textContent).toContain("wants to add you as a friend");
+
+    const collabOption = container!.querySelector<HTMLButtonElement>('[data-collab-switch-option="collab"]')!;
+    await act(async () => { collabOption.click(); });
+    await renderHarness();
+    expect(container!.querySelector('[data-collab-sidebar-list="full"]')?.textContent).toContain("Teams · 1");
+    expect(container!.querySelector('[data-collab-sidebar-list="full"]')?.textContent).toContain("Friends · 1");
+
+    setLocale("zh-tw");
+    expect(cleanError(new Error("fetch failed"))).toContain("暫時無法連線至協作服務");
+    await renderHarness();
+    expect(container!.querySelector('[data-collab-switch-option="bots"]')?.textContent).toBe("機器人");
+    expect(container!.querySelector('[data-collab-switch-option="collab"]')?.textContent).toContain("好友與團隊");
+    expect(container!.querySelector('[data-collab-sidebar-list="full"]')?.textContent).toContain("團隊 · 1");
+    expect(container!.querySelector('[data-collab-sidebar-list="full"]')?.textContent).toContain("好友 · 1");
   });
 });

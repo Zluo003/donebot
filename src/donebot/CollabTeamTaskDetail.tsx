@@ -41,8 +41,8 @@ import {
   formatShortDueDate,
   isTaskOverdue,
   TASK_PRIORITY_DOT,
-  TASK_PRIORITY_LABEL,
-  TASK_STATUS_LABEL,
+  taskPriorityLabel,
+  taskStatusLabel,
   TASK_STATUS_PILL,
 } from "./collab-types";
 import { classifyChatMediaKind } from "./collab-chat-helpers";
@@ -57,6 +57,7 @@ import {
   taskFileUrl,
   uploadTaskFile,
 } from "./CollabTeamTaskSections";
+import { dtCollabTeam, TEAM_NEW_TASK_MSG_MARKERS } from "./i18n/collab-team";
 
 const DETAIL_AUTO_REFRESH_MS = 5_000;
 const MAX_SUBMIT_FILES = 10;
@@ -128,7 +129,7 @@ export function CollabTeamTaskDetailPanel({
       setDetail(next);
     } catch (cause) {
       if (seq !== detailSeqRef.current) return;
-      if (!silent) setError(cleanError(cause, "加载任务详情失败。"));
+      if (!silent) setError(cleanError(cause, dtCollabTeam("taskDetail.err.load")));
     } finally {
       if (!silent && seq === detailSeqRef.current) setLoading(false);
     }
@@ -173,9 +174,9 @@ export function CollabTeamTaskDetailPanel({
   );
 
   const personLabel = (uid?: number) => {
-    if (!uid) return "未指定";
+    if (!uid) return dtCollabTeam("taskDetail.unassigned");
     const m = memberById.get(uid);
-    if (!m) return `成员 #${uid}`;
+    if (!m) return dtCollabTeam("common.memberFallback", { id: uid });
     const name = displayPersonName(m);
     const title = jobTitles[uid];
     return title ? `${name} · ${title}` : name;
@@ -202,11 +203,11 @@ export function CollabTeamTaskDetailPanel({
   const canReopen = Boolean(task && task.status === "done" && (canReview || canExecute || canDelete));
 
   const assigneeShortName = task?.assignee_id
-    ? (memberById.get(task.assignee_id) ? displayPersonName(memberById.get(task.assignee_id)!) : `成员 #${task.assignee_id}`)
-    : "负责人";
+    ? (memberById.get(task.assignee_id) ? displayPersonName(memberById.get(task.assignee_id)!) : dtCollabTeam("common.memberFallback", { id: task.assignee_id }))
+    : dtCollabTeam("taskDetail.meta.assignee");
   const reviewerShortName = task?.reviewer_id
-    ? (memberById.get(task.reviewer_id) ? displayPersonName(memberById.get(task.reviewer_id)!) : `成员 #${task.reviewer_id}`)
-    : "验收人";
+    ? (memberById.get(task.reviewer_id) ? displayPersonName(memberById.get(task.reviewer_id)!) : dtCollabTeam("common.memberFallback", { id: task.reviewer_id }))
+    : dtCollabTeam("taskDetail.meta.reviewer");
   const showStartBtn = Boolean(task && canExecute && task.status === "todo");
   const showSubmitBtn = Boolean(
     task && canExecute && (
@@ -232,14 +233,14 @@ export function CollabTeamTaskDetailPanel({
   );
   const hasActionButtons = showStartBtn || showSubmitBtn || showReviewBtns || showBlockBtn || canReopen || showHandoffBtn;
   const passiveStatusNote = !task ? "" : (
-    task.status === "todo" ? `已指派给 ${assigneeShortName}，等待对方开始处理`
-      : task.status === "in_progress" ? `${assigneeShortName} 正在处理中`
-      : task.status === "bot_revising" ? `${assigneeShortName} 的助手正在按二审意见自动返工`
-      : task.status === "changes_requested" ? `已退回给 ${assigneeShortName} 修改`
-      : task.status === "blocked" ? `任务已阻塞，等待 ${assigneeShortName} 处理`
+    task.status === "todo" ? dtCollabTeam("taskDetail.passive.todo", { name: assigneeShortName })
+      : task.status === "in_progress" ? dtCollabTeam("taskDetail.passive.inProgress", { name: assigneeShortName })
+      : task.status === "bot_revising" ? dtCollabTeam("taskDetail.passive.botRevising", { name: assigneeShortName })
+      : task.status === "changes_requested" ? dtCollabTeam("taskDetail.passive.changesRequested", { name: assigneeShortName })
+      : task.status === "blocked" ? dtCollabTeam("taskDetail.passive.blocked", { name: assigneeShortName })
       : task.status === "in_review" || task.status === "bot_reviewing" || task.status === "ready_for_review"
-        ? `已提交交付物，等待 ${reviewerShortName} 验收`
-      : "任务已完成"
+        ? dtCollabTeam("taskDetail.passive.awaitingReview", { name: reviewerShortName })
+      : dtCollabTeam("taskDetail.passive.done")
   );
 
   const quickStatus = async (status: DoneBotTeamTaskStatus, note?: string) => {
@@ -254,7 +255,7 @@ export function CollabTeamTaskDetailPanel({
       await loadDetail();
       await onMutated(updated);
     } catch (cause) {
-      setError(cleanError(cause, "更新任务状态失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.updateStatus")));
     } finally {
       setBusy(false);
     }
@@ -267,9 +268,9 @@ export function CollabTeamTaskDetailPanel({
     setError("");
     try {
       for (const file of submitFiles) {
-        if (file.size === 0) throw new Error(`不能上传空文件「${file.name}」。`);
+        if (file.size === 0) throw new Error(dtCollabTeam("taskDetail.err.emptyNamedFile", { name: file.name }));
         if (file.size > DONEBOT_COLLAB_MAX_FILE_BYTES) {
-          throw new Error(`「${file.name}」超过 100 MB 限制。`);
+          throw new Error(dtCollabTeam("taskDetail.err.fileTooLarge", { name: file.name }));
         }
       }
       let next: DoneBotTeamTaskDetail;
@@ -313,7 +314,7 @@ export function CollabTeamTaskDetailPanel({
       setSubmitFiles([]);
       await onMutated(next.task);
     } catch (cause) {
-      setError(cleanError(cause, "提交验收失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.submit")));
     } finally {
       setUploadPct(null);
       setBusy(false);
@@ -323,7 +324,7 @@ export function CollabTeamTaskDetailPanel({
   const handleReview = async (decision: "approve" | "request_changes") => {
     if (!task || busy) return;
     if (decision === "request_changes" && !reviewBody.trim()) {
-      setError("退回修改时请填写具体的修改意见。");
+      setError(dtCollabTeam("taskDetail.err.rejectNoteRequired"));
       return;
     }
     setBusy(true);
@@ -342,7 +343,7 @@ export function CollabTeamTaskDetailPanel({
       setReviewBody("");
       await onMutated(next.task);
     } catch (cause) {
-      setError(cleanError(cause, decision === "approve" ? "验收通过操作失败。" : "退回修改操作失败。"));
+      setError(cleanError(cause, dtCollabTeam(decision === "approve" ? "taskDetail.err.approve" : "taskDetail.err.reject")));
     } finally {
       setBusy(false);
     }
@@ -363,7 +364,7 @@ export function CollabTeamTaskDetailPanel({
       setCommentDraft("");
       await onMutated(next.task);
     } catch (cause) {
-      setError(cleanError(cause, "发送评论失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.comment")));
     } finally {
       setBusy(false);
     }
@@ -373,11 +374,11 @@ export function CollabTeamTaskDetailPanel({
     if (!task || busy) return;
     setError("");
     if (file.size === 0) {
-      setError("不能上传空文件。");
+      setError(dtCollabTeam("taskDetail.err.emptyFile"));
       return;
     }
     if (file.size > DONEBOT_COLLAB_MAX_FILE_BYTES) {
-      setError(`「${file.name}」超过 100 MB 限制。`);
+      setError(dtCollabTeam("taskDetail.err.fileTooLarge", { name: file.name }));
       return;
     }
     setBusy(true);
@@ -388,7 +389,7 @@ export function CollabTeamTaskDetailPanel({
       setCommentDraft("");
       await onMutated(next.task);
     } catch (cause) {
-      setError(cleanError(cause, "上传参考附件失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.uploadRef")));
     } finally {
       setUploadPct(null);
       setBusy(false);
@@ -397,14 +398,14 @@ export function CollabTeamTaskDetailPanel({
 
   const handleDelete = async () => {
     if (!task || busy) return;
-    if (!window.confirm(`确定删除任务「${task.title}」及其全部记录和附件？此操作不可撤销。`)) return;
+    if (!window.confirm(dtCollabTeam("taskDetail.deleteConfirm", { title: task.title }))) return;
     setBusy(true);
     setError("");
     try {
       await api(`/api/donebot/collab/teams/${team.id}/tasks/${task.id}`, { method: "DELETE" });
       await onDeleted(task.id);
     } catch (cause) {
-      setError(cleanError(cause, "删除任务失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.delete")));
     } finally {
       setBusy(false);
     }
@@ -438,13 +439,14 @@ export function CollabTeamTaskDetailPanel({
         if (updated) void onMutated(updated);
       }
       const recentMsgs = (bot.messages ?? []).slice(-12);
-      const alreadyIntroducedTask = !latestFeedback && recentMsgs.some(
-        m => typeof m.text === "string" && m.text.includes("[团队新任务") && m.text.includes(task.title),
-      );
+      const alreadyIntroducedTask = !latestFeedback && recentMsgs.some(m => {
+        const text = m.text;
+        return typeof text === "string"
+          && TEAM_NEW_TASK_MSG_MARKERS.some(marker => text.includes(marker))
+          && text.includes(task.title);
+      });
       const prompt = alreadyIntroducedTask
-        ? (isChief
-            ? `好的，按上面任务「${task.title}」的要求现在就开始编排推进：严禁亲自干活，请派发匹配能力的专长子助手（缺少则自动创建并配好 SOUL.md 和 Skill），子助手完成后由你一审，再按当前代审设置提交或汇报给我确认。`
-            : `好的，按上面任务「${task.title}」的要求现在就开始执行吧；完成后先发给我审核，等我说「提交任务」再提交团队验收。`)
+        ? dtCollabTeam(isChief ? "taskDetail.handoff.chiefResume" : "taskDetail.handoff.botResume", { title: task.title })
         : buildBotHandOffPrompt(team.name, task, latestFeedback, { isChief });
       setCollabSidebarTab("bots");
       openBot(dispatch, bot, false);
@@ -469,7 +471,7 @@ export function CollabTeamTaskDetailPanel({
     try {
       await downloadTaskFile(fileId, fileName);
     } catch (cause) {
-      setError(cleanError(cause, "下载附件失败。"));
+      setError(cleanError(cause, dtCollabTeam("taskDetail.err.download")));
     } finally {
       setDownloadingId(null);
     }
@@ -486,7 +488,7 @@ export function CollabTeamTaskDetailPanel({
       kind: mediaKind,
       fileId: u.file_id,
       src: taskFileUrl(u.file_id, true),
-      name: u.file_name || "交付物",
+      name: u.file_name || dtCollabTeam("taskDetail.deliverableFallback"),
       size: u.file_size,
     });
   };
@@ -498,18 +500,17 @@ export function CollabTeamTaskDetailPanel({
       data-collab-task-detail={taskId}
       className="flex min-h-0 w-full flex-col border-l border-ink/[0.08] bg-app lg:w-[460px] xl:w-[500px] lg:shrink-0"
     >
-      {/* Detail header */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink/[0.07] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {task && (
             <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset", TASK_STATUS_PILL[task.status])}>
-              {TASK_STATUS_LABEL[task.status]}
+              {taskStatusLabel(task.status)}
             </span>
           )}
           {task && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-ink-tertiary">
               <span className={cn("size-1.5 rounded-full", TASK_PRIORITY_DOT[task.priority])} />
-              {TASK_PRIORITY_LABEL[task.priority]}优先级
+              {dtCollabTeam("task.priorityWithSuffix", { priority: taskPriorityLabel(task.priority) })}
             </span>
           )}
         </div>
@@ -517,8 +518,8 @@ export function CollabTeamTaskDetailPanel({
           {task && (
             <button
               type="button"
-              title="编辑任务"
-              aria-label="编辑任务"
+              title={dtCollabTeam("taskDetail.editTask")}
+              aria-label={dtCollabTeam("taskDetail.editTask")}
               onClick={() => onEdit(task)}
               className="flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
             >
@@ -528,8 +529,8 @@ export function CollabTeamTaskDetailPanel({
           {canDelete && (
             <button
               type="button"
-              title="删除任务"
-              aria-label="删除任务"
+              title={dtCollabTeam("taskDetail.deleteTask")}
+              aria-label={dtCollabTeam("taskDetail.deleteTask")}
               disabled={busy}
               onClick={() => void handleDelete()}
               className="flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-danger/10 hover:text-danger"
@@ -539,8 +540,8 @@ export function CollabTeamTaskDetailPanel({
           )}
           <button
             type="button"
-            title="关闭详情"
-            aria-label="关闭任务详情"
+            title={dtCollabTeam("taskDetail.closeDetailTitle")}
+            aria-label={dtCollabTeam("taskDetail.closeDetailAria")}
             onClick={onClose}
             className="flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
           >
@@ -549,15 +550,14 @@ export function CollabTeamTaskDetailPanel({
         </div>
       </div>
 
-      {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            <span>正在加载任务详情…</span>
+            <span>{dtCollabTeam("taskDetail.loading")}</span>
           </div>
         ) : !task ? (
-          <div className="py-12 text-center text-[13px] text-danger">{error || "任务不存在或无权查看。"}</div>
+          <div className="py-12 text-center text-[13px] text-danger">{error || dtCollabTeam("taskDetail.notFound")}</div>
         ) : (
           <div className="flex flex-col gap-4">
             {error && (
@@ -583,7 +583,6 @@ export function CollabTeamTaskDetailPanel({
               )}
             </div>
 
-            {/* Primary workflow action bar */}
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-card/85 p-3 ring-1 ring-inset ring-ink/[0.07]">
               {showStartBtn && (
                 <button
@@ -593,7 +592,7 @@ export function CollabTeamTaskDetailPanel({
                   onClick={() => void quickStatus("in_progress")}
                   className={`${COLLAB_BUTTON} ui-button-primary h-8 px-3.5 text-[13px]`}
                 >
-                  <Play size={12.5} aria-hidden="true" />开始处理
+                  <Play size={12.5} aria-hidden="true" />{dtCollabTeam("taskDetail.action.start")}
                 </button>
               )}
 
@@ -608,7 +607,7 @@ export function CollabTeamTaskDetailPanel({
                     task.status !== "todo" && "ui-button-primary",
                   )}
                 >
-                  <Upload size={13} aria-hidden="true" />提交验收
+                  <Upload size={13} aria-hidden="true" />{dtCollabTeam("taskDetail.action.submit")}
                 </button>
               )}
 
@@ -621,7 +620,7 @@ export function CollabTeamTaskDetailPanel({
                     onClick={() => setActionPane(prev => (prev === "approve" ? null : "approve"))}
                     className={`${COLLAB_BUTTON} h-8 bg-success/16 px-3.5 text-[13px] font-medium text-success ring-1 ring-inset ring-success/30 hover:bg-success/24`}
                   >
-                    <CheckCircle2 size={13.5} aria-hidden="true" />验收通过
+                    <CheckCircle2 size={13.5} aria-hidden="true" />{dtCollabTeam("taskDetail.action.approve")}
                   </button>
                   <button
                     type="button"
@@ -630,7 +629,7 @@ export function CollabTeamTaskDetailPanel({
                     onClick={() => setActionPane(prev => (prev === "reject" ? null : "reject"))}
                     className={`${COLLAB_BUTTON} h-8 bg-orange-500/14 px-3.5 text-[13px] font-medium text-orange-500 ring-1 ring-inset ring-orange-500/30 hover:bg-orange-500/22`}
                   >
-                    <RotateCcw size={13} aria-hidden="true" />退回修改
+                    <RotateCcw size={13} aria-hidden="true" />{dtCollabTeam("taskDetail.action.reject")}
                   </button>
                 </>
               )}
@@ -642,7 +641,7 @@ export function CollabTeamTaskDetailPanel({
                   onClick={() => void quickStatus("blocked")}
                   className={`${COLLAB_BUTTON} h-8 px-3 text-[12px] text-danger hover:bg-danger/10`}
                 >
-                  <AlertTriangle size={12.5} aria-hidden="true" />标记阻塞
+                  <AlertTriangle size={12.5} aria-hidden="true" />{dtCollabTeam("taskDetail.action.block")}
                 </button>
               )}
 
@@ -653,7 +652,7 @@ export function CollabTeamTaskDetailPanel({
                   onClick={() => void quickStatus("in_progress")}
                   className={`${COLLAB_BUTTON} h-8 px-3 text-[12px]`}
                 >
-                  <RotateCcw size={12.5} aria-hidden="true" />重新打开
+                  <RotateCcw size={12.5} aria-hidden="true" />{dtCollabTeam("taskDetail.action.reopen")}
                 </button>
               )}
 
@@ -665,7 +664,7 @@ export function CollabTeamTaskDetailPanel({
                   onClick={() => setActionPane(prev => (prev === "bot" ? null : "bot"))}
                   className={`${COLLAB_BUTTON} ml-auto h-8 bg-accent/12 px-3 text-[12px] font-medium text-accent-text ring-1 ring-inset ring-accent/25 hover:bg-accent/20`}
                 >
-                  <Sparkles size={12.5} aria-hidden="true" />带给我的助手干活
+                  <Sparkles size={12.5} aria-hidden="true" />{dtCollabTeam("taskDetail.action.handoff")}
                 </button>
               )}
 
@@ -676,18 +675,17 @@ export function CollabTeamTaskDetailPanel({
               )}
             </div>
 
-            {/* Contextual inline action panes */}
             {actionPane === "submit" && canExecute && (
               <form
                 onSubmit={e => void handleSubmitReview(e)}
                 data-collab-task-submit-form=""
                 className="flex flex-col gap-2.5 rounded-2xl bg-card p-3.5 ring-1 ring-inset ring-accent/30"
               >
-                <div className="text-[13px] font-medium text-ink">提交交付物并送审</div>
+                <div className="text-[13px] font-medium text-ink">{dtCollabTeam("taskDetail.submit.title")}</div>
                 <textarea
                   rows={2}
                   data-collab-task-submit-note=""
-                  placeholder="写明交付说明、版本变化或文件所在共享文件夹位置（可选）"
+                  placeholder={dtCollabTeam("taskDetail.submit.placeholder")}
                   value={submitBody}
                   onChange={e => setSubmitBody(e.target.value)}
                   className={`${COLLAB_INPUT} resize-y`}
@@ -714,7 +712,9 @@ export function CollabTeamTaskDetailPanel({
                       className={`${COLLAB_BUTTON} h-8 px-3 text-[12px]`}
                     >
                       <Paperclip size={13} aria-hidden="true" />
-                      {submitFiles.length > 0 ? `继续添加文件（${submitFiles.length}/${MAX_SUBMIT_FILES}）` : "上传图片 / 视频 / 文件（支持多选）"}
+                      {submitFiles.length > 0
+                        ? dtCollabTeam("taskDetail.submit.addMoreFiles", { count: submitFiles.length, max: MAX_SUBMIT_FILES })
+                        : dtCollabTeam("taskDetail.submit.pickFiles")}
                     </button>
                   </div>
                   {submitFiles.length > 0 && (
@@ -746,17 +746,17 @@ export function CollabTeamTaskDetailPanel({
                       onChange={e => setSubmitNotify(e.target.checked)}
                       className="size-3.5 accent-accent"
                     />
-                    <span>通知到频道</span>
+                    <span>{dtCollabTeam("taskDetail.submit.notify")}</span>
                   </label>
                   <div className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => setActionPane(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>取消</button>
+                    <button type="button" onClick={() => setActionPane(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>{dtCollabTeam("common.cancel")}</button>
                     <button
                       type="submit"
                       data-collab-task-submit-confirm=""
                       disabled={busy}
                       className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3.5 text-[12px]`}
                     >
-                      {busy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}确认提交验收
+                      {busy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}{dtCollabTeam("taskDetail.submit.confirm")}
                     </button>
                   </div>
                 </div>
@@ -772,15 +772,13 @@ export function CollabTeamTaskDetailPanel({
                 )}
               >
                 <div className="text-[13px] font-medium text-ink">
-                  {actionPane === "approve" ? "确认验收通过并定稿" : "退回修改（请写明修改意见）"}
+                  {dtCollabTeam(actionPane === "approve" ? "taskDetail.review.approveTitle" : "taskDetail.review.rejectTitle")}
                 </div>
                 <textarea
                   rows={2}
                   autoFocus
                   data-collab-task-review-input=""
-                  placeholder={actionPane === "approve"
-                    ? "可填写验收评语（选填，留空默认「验收通过，已定稿」）"
-                    : "例如：第2秒人物光线偏暗、标题字号加大、主图卖点文案换一下"}
+                  placeholder={dtCollabTeam(actionPane === "approve" ? "taskDetail.review.approvePlaceholder" : "taskDetail.review.rejectPlaceholder")}
                   value={reviewBody}
                   onChange={e => setReviewBody(e.target.value)}
                   className={`${COLLAB_INPUT} resize-y`}
@@ -793,10 +791,10 @@ export function CollabTeamTaskDetailPanel({
                       onChange={e => setReviewNotify(e.target.checked)}
                       className="size-3.5 accent-accent"
                     />
-                    <span>同步发到频道</span>
+                    <span>{dtCollabTeam("taskDetail.review.notify")}</span>
                   </label>
                   <div className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => setActionPane(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>取消</button>
+                    <button type="button" onClick={() => setActionPane(null)} className={`${COLLAB_BUTTON} h-7 px-3 text-[12px]`}>{dtCollabTeam("common.cancel")}</button>
                     <button
                       type="button"
                       data-collab-task-review-confirm=""
@@ -810,7 +808,7 @@ export function CollabTeamTaskDetailPanel({
                       )}
                     >
                       {busy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
-                      {actionPane === "approve" ? "确认通过" : "确认退回修改"}
+                      {dtCollabTeam(actionPane === "approve" ? "taskDetail.review.approveConfirm" : "taskDetail.review.rejectConfirm")}
                     </button>
                   </div>
                 </div>
@@ -820,11 +818,11 @@ export function CollabTeamTaskDetailPanel({
             {actionPane === "bot" && canExecute && (
               <div className="flex flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-inset ring-accent/30">
                 <div className="flex items-center justify-between">
-                  <span className="text-[13px] font-medium text-ink">选择一个本机助手私下协助</span>
+                  <span className="text-[13px] font-medium text-ink">{dtCollabTeam("taskDetail.botPane.title")}</span>
                   <button type="button" onClick={() => setActionPane(null)} className="text-ink-tertiary hover:text-ink"><X size={13} /></button>
                 </div>
                 <p className="text-[12px] leading-relaxed text-ink-tertiary">
-                  选择主协调助手时会自动派发给匹配的专长子助手（缺人则自动创建并配好 Skill 与 SOUL.md）并由主协调一审；也可直接指定某位专长子助手干活。
+                  {dtCollabTeam("taskDetail.botPane.desc")}
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {availableLocalBots.map(bot => (
@@ -838,7 +836,7 @@ export function CollabTeamTaskDetailPanel({
                     >
                       <Bot size={13} aria-hidden="true" />
                       <span>{bot.name}</span>
-                      {bot.chiefOfStaff && <span className="rounded bg-accent/15 px-1 text-[10px] text-accent-text">主协调</span>}
+                      {bot.chiefOfStaff && <span className="rounded bg-accent/15 px-1 text-[10px] text-accent-text">{dtCollabTeam("taskDetail.botPane.chiefBadge")}</span>}
                     </button>
                   ))}
                 </div>
@@ -849,35 +847,34 @@ export function CollabTeamTaskDetailPanel({
 
             <CollabTaskCriteriaCard criteria={task.acceptance_criteria} />
 
-            {/* Metadata grid */}
             <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-card/65 p-3 text-[12px] ring-1 ring-inset ring-ink/[0.07]">
               <div>
-                <div className="text-ink-tertiary">负责人</div>
+                <div className="text-ink-tertiary">{dtCollabTeam("taskDetail.meta.assignee")}</div>
                 <div className="mt-0.5 font-medium text-ink">{personLabel(task.assignee_id)}</div>
               </div>
               <div>
-                <div className="text-ink-tertiary">验收人</div>
+                <div className="text-ink-tertiary">{dtCollabTeam("taskDetail.meta.reviewer")}</div>
                 <div className="mt-0.5 font-medium text-ink">
-                  {task.reviewer_id ? personLabel(task.reviewer_id) : "团队管理员"}
+                  {task.reviewer_id ? personLabel(task.reviewer_id) : dtCollabTeam("taskDetail.meta.teamAdmin")}
                 </div>
               </div>
               <div>
-                <div className="text-ink-tertiary">所属频道</div>
+                <div className="text-ink-tertiary">{dtCollabTeam("task.field.channel")}</div>
                 <div className="mt-0.5 flex items-center gap-1 font-medium text-ink">
                   <Hash size={11.5} className="text-ink-tertiary" aria-hidden="true" />
-                  <span>{task.channel_name || "团队通用"}</span>
+                  <span>{task.channel_name || dtCollabTeam("task.channelGeneral")}</span>
                 </div>
               </div>
               <div>
-                <div className="text-ink-tertiary">截止时间</div>
+                <div className="text-ink-tertiary">{dtCollabTeam("taskDetail.meta.due")}</div>
                 <div className={cn("mt-0.5 flex items-center gap-1 font-medium", overdue ? "text-danger" : "text-ink")}>
                   <Calendar size={11.5} aria-hidden="true" />
-                  <span>{task.due_at ? `${formatShortDueDate(task.due_at)}${overdue ? "（已逾期）" : ""}` : "未设定"}</span>
+                  <span>{task.due_at ? (overdue ? dtCollabTeam("taskDetail.meta.dueOverdue", { date: formatShortDueDate(task.due_at) }) : formatShortDueDate(task.due_at)) : dtCollabTeam("taskDetail.meta.notSet")}</span>
                 </div>
               </div>
               {task.collaborator_ids.length > 0 && (
                 <div className="col-span-2 border-t border-ink/[0.06] pt-2">
-                  <div className="text-ink-tertiary">协作者</div>
+                  <div className="text-ink-tertiary">{dtCollabTeam("taskDetail.meta.collaborators")}</div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {task.collaborator_ids.map(uid => (
                       <span key={uid} className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[12px] text-ink">
@@ -907,7 +904,6 @@ export function CollabTeamTaskDetailPanel({
         )}
       </div>
 
-      {/* Bottom comment composer */}
       {task && (
         <form
           onSubmit={e => void handleSendComment(e)}
@@ -927,8 +923,8 @@ export function CollabTeamTaskDetailPanel({
           <button
             type="button"
             disabled={busy}
-            title="上传参考附件"
-            aria-label="上传参考附件"
+            title={dtCollabTeam("taskDetail.comment.uploadRef")}
+            aria-label={dtCollabTeam("taskDetail.comment.uploadRef")}
             onClick={() => commentFileRef.current?.click()}
             className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
           >
@@ -937,7 +933,7 @@ export function CollabTeamTaskDetailPanel({
           <input
             type="text"
             data-collab-task-comment-input=""
-            placeholder="补充进展、讨论细节或反馈意见…"
+            placeholder={dtCollabTeam("taskDetail.comment.placeholder")}
             value={commentDraft}
             onChange={e => setCommentDraft(e.target.value)}
             disabled={busy}
@@ -947,7 +943,7 @@ export function CollabTeamTaskDetailPanel({
             type="submit"
             data-collab-task-comment-send=""
             disabled={busy || !commentDraft.trim()}
-            aria-label="发送评论"
+            aria-label={dtCollabTeam("taskDetail.comment.sendAria")}
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors",
               commentDraft.trim() && !busy

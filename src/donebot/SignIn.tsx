@@ -5,19 +5,21 @@ import type { DoneBotAuthProof, DoneBotAuthSettings, DoneBotEmailDelivery } from
 import brandMark from "../../branding/donebot/donebot-mark-black.svg";
 import { api } from "@/state/api";
 import { useStore, type ConfigStatus } from "@/state/store";
+import { dtSettingsAuth } from "./i18n/settings-auth";
 import "./auth.css";
 
 type AuthView = "login" | "register" | "forgot";
 const post = <T,>(path: string, body: object) => api<T>(`/api/donebot/${path}`, { method: "POST", body: JSON.stringify(body) });
-const errorText = (error: unknown) => error instanceof Error ? error.message : "暂时无法完成，请检查网络后重试。";
+const errorText = (error: unknown) => error instanceof Error ? error.message : dtSettingsAuth("auth.requestFailed");
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 function PasswordField({ label, value, onChange, current = false }: { label: string; value: string; onChange(value: string): void; current?: boolean }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
+  const toggleLabel = dtSettingsAuth(visible ? "auth.hideField" : "auth.showField", { label });
   return <label className="db-auth-field" htmlFor={id}>{label}<span className="db-auth-password">
     <input id={id} aria-label={label} required type={visible ? "text" : "password"} autoComplete={current ? "current-password" : "new-password"} minLength={current ? 1 : 6} maxLength={1000} value={value} onChange={event => onChange(event.target.value)} />
-    <button type="button" className="db-auth-icon" aria-label={`${visible ? "隐藏" : "显示"}${label}`} title={`${visible ? "隐藏" : "显示"}${label}`} aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+    <button type="button" className="db-auth-icon" aria-label={toggleLabel} title={toggleLabel} aria-pressed={visible} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={17} /> : <Eye size={17} />}</button>
   </span></label>;
 }
 
@@ -89,10 +91,10 @@ export function DoneBotSignIn() {
   };
   const challenge = async (): Promise<DoneBotAuthProof> => {
     if (!captchaRequired) return {};
-    if (!window.ogb?.donebotAuth) throw new Error("当前环境无法打开安全验证，请使用新版 DoneBot 桌面客户端。");
+    if (!window.ogb?.donebotAuth) throw new Error(dtSettingsAuth("auth.captchaUnsupported"));
     const result = await window.ogb.donebotAuth.verify();
     if (!result.ok) throw new Error(result.error);
-    if (!result.proof) throw new Error("安全验证已取消，请重试。");
+    if (!result.proof) throw new Error(dtSettingsAuth("auth.captchaCancelled"));
     return result.proof;
   };
   const accept = async (account: DoneBotAccountState) => {
@@ -105,15 +107,15 @@ export function DoneBotSignIn() {
   };
   const sendCode = () => void run("code", async () => {
     if (!settings || seconds > 0) return;
-    if (!validEmail(cleanEmail)) throw new Error("请填写有效的邮箱地址。");
-    if (view === "forgot" ? !recoveryEnabled : !registerEnabled) throw new Error("当前服务未开放此操作。");
+    if (!validEmail(cleanEmail)) throw new Error(dtSettingsAuth("auth.invalidEmail"));
+    if (view === "forgot" ? !recoveryEnabled : !registerEnabled) throw new Error(dtSettingsAuth("auth.actionUnavailable"));
     const proof = await challenge();
     if (!alive.current) return;
     const result = await post<DoneBotEmailDelivery>(view === "forgot" ? "forgot-password" : "verification", { email: cleanEmail, ...proof });
     if (!alive.current) return;
     const cooldown = Number.isSafeInteger(result.countdown) && result.countdown! >= 0 && result.countdown! <= 3600 ? result.countdown! : 60;
     setNow(Date.now()); setDeadlines(current => ({ ...current, [deliveryKey]: Date.now() + cooldown * 1000 }));
-    setNotice(view === "forgot" ? "若该邮箱已注册，你将收到找回密码验证码。验证码 15 分钟内有效。" : "验证码已发送，请查看邮箱。");
+    setNotice(dtSettingsAuth(view === "forgot" ? "auth.resetCodeSent" : "auth.verifyCodeSent"));
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -121,25 +123,25 @@ export function DoneBotSignIn() {
     void run("submit", async () => {
       if (!settings) return;
       if (pending2fa) {
-        if (!/^\d{6}$/.test(totp.trim())) throw new Error("请输入六位动态验证码。");
+        if (!/^\d{6}$/.test(totp.trim())) throw new Error(dtSettingsAuth("auth.invalidTotp"));
         try { await accept(await post<DoneBotAccountState>("2fa", { totp_code: totp.trim() })); }
         finally { if (alive.current) setTotp(""); }
         return;
       }
-      if (!validEmail(cleanEmail)) throw new Error("请填写有效的邮箱地址。");
-      if (view !== "login" && password !== confirmation) throw new Error("两次输入的密码不一致。");
-      if (view !== "login" && password.length < 6) throw new Error("密码至少需要六位。");
+      if (!validEmail(cleanEmail)) throw new Error(dtSettingsAuth("auth.invalidEmail"));
+      if (view !== "login" && password !== confirmation) throw new Error(dtSettingsAuth("auth.passwordMismatch"));
+      if (view !== "login" && password.length < 6) throw new Error(dtSettingsAuth("auth.passwordTooShort"));
       if (view === "forgot") {
-        if (!recoveryEnabled || !sent) throw new Error("请先获取邮箱验证码。");
-        if (!/^\d{6}$/.test(verification.trim())) throw new Error("请输入六位邮箱验证码。");
+        if (!recoveryEnabled || !sent) throw new Error(dtSettingsAuth("auth.requestCodeFirst"));
+        if (!/^\d{6}$/.test(verification.trim())) throw new Error(dtSettingsAuth("auth.invalidEmailCode"));
         await post("reset-password", { email: cleanEmail, email_code: verification.trim(), new_password: password });
-        if (alive.current) { clearSecrets(); setView("login"); setNotice("密码已更新，请使用新密码登录。"); }
+        if (alive.current) { clearSecrets(); setView("login"); setNotice(dtSettingsAuth("auth.passwordUpdated")); }
         return;
       }
-      if (agreementRequired && !agreed) throw new Error("请阅读并同意账号使用协议。");
+      if (agreementRequired && !agreed) throw new Error(dtSettingsAuth("auth.agreementRequired"));
       if (view === "register") {
-        if (!registerEnabled) throw new Error("当前未开放注册。");
-        if (settings.email_verify_enabled && !/^\d{6}$/.test(verification.trim())) throw new Error("请输入六位邮箱验证码。");
+        if (!registerEnabled) throw new Error(dtSettingsAuth("auth.registrationClosed"));
+        if (settings.email_verify_enabled && !/^\d{6}$/.test(verification.trim())) throw new Error(dtSettingsAuth("auth.invalidEmailCode"));
       }
       const proof = await challenge();
       if (!alive.current) return;
@@ -154,50 +156,56 @@ export function DoneBotSignIn() {
     await post("cancel-login", {});
     if (alive.current) { clearSecrets(); setPending2fa(false); setView("login"); }
   }) : changeView("login");
-  const title = pending2fa ? "验证身份" : view === "forgot" ? "找回密码" : view === "register" ? "创建账号" : "登录 DoneBot";
+  const title = dtSettingsAuth(
+    pending2fa ? "auth.title.verify" : view === "forgot" ? "auth.title.forgot" : view === "register" ? "auth.title.register" : "auth.title.login",
+  );
+  const totpLabel = dtSettingsAuth("auth.field.totp");
+  const emailLabel = dtSettingsAuth("auth.field.email");
+  const emailCodeLabel = dtSettingsAuth("auth.field.emailCode");
+  const invitationLabel = dtSettingsAuth("auth.field.invitation");
 
-  return <section data-donebot-sign-in className="db-auth" aria-label="DoneBot 账号">
+  return <section data-donebot-sign-in className="db-auth" aria-label={dtSettingsAuth("auth.sectionAria")}>
     <aside className="db-auth-brand">
       <div className="db-auth-wordmark"><img src="/app-icon-192.png" alt="" width="42" height="42" /><span>DoneBot</span></div>
-      <div className="db-auth-intro"><span className="db-auth-mark" aria-hidden style={{ maskImage: `url("${brandMark}")` }} /><h1>把事交出去。</h1><p>你定方向，多宝和团队推进工作。</p></div>
+      <div className="db-auth-intro"><span className="db-auth-mark" aria-hidden style={{ maskImage: `url("${brandMark}")` }} /><h1>{dtSettingsAuth("auth.brand.headline")}</h1><p>{dtSettingsAuth("auth.brand.tagline")}</p></div>
       <a className="db-auth-site" href="https://donebot.cn" target="_blank" rel="noreferrer">donebot.cn<ArrowRight size={13} aria-hidden /></a>
     </aside>
     <div className="db-auth-form-area"><div className="db-auth-form">
-      {!settings ? <div className="db-auth-loading">{settingsError ? <><p role="alert">暂时无法读取账号设置，请检查网络后重试。</p><button className="db-auth-secondary" type="button" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16} />重新加载</button></> : <p role="status"><Loader2 size={18} className="animate-spin" />正在连接 DoneBot…</p>}</div> : <>
-        {!pending2fa && view !== "forgot" && <nav className="db-auth-tabs" aria-label="账号操作"><button type="button" aria-current={view === "login" ? "page" : undefined} disabled={Boolean(busy)} onClick={() => changeView("login")}>登录</button>{registerEnabled && <button type="button" aria-current={view === "register" ? "page" : undefined} disabled={Boolean(busy)} onClick={() => changeView("register")}>注册</button>}</nav>}
-        {(pending2fa || view === "forgot") && <button type="button" className="db-auth-back" disabled={Boolean(busy)} onClick={backToLogin}><ArrowLeft size={16} />返回登录</button>}
+      {!settings ? <div className="db-auth-loading">{settingsError ? <><p role="alert">{dtSettingsAuth("auth.settingsLoadFailed")}</p><button className="db-auth-secondary" type="button" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16} />{dtSettingsAuth("auth.reload")}</button></> : <p role="status"><Loader2 size={18} className="animate-spin" />{dtSettingsAuth("auth.connecting")}</p>}</div> : <>
+        {!pending2fa && view !== "forgot" && <nav className="db-auth-tabs" aria-label={dtSettingsAuth("auth.tabsAria")}><button type="button" aria-current={view === "login" ? "page" : undefined} disabled={Boolean(busy)} onClick={() => changeView("login")}>{dtSettingsAuth("auth.tab.login")}</button>{registerEnabled && <button type="button" aria-current={view === "register" ? "page" : undefined} disabled={Boolean(busy)} onClick={() => changeView("register")}>{dtSettingsAuth("auth.tab.register")}</button>}</nav>}
+        {(pending2fa || view === "forgot") && <button type="button" className="db-auth-back" disabled={Boolean(busy)} onClick={backToLogin}><ArrowLeft size={16} />{dtSettingsAuth("auth.backToLogin")}</button>}
         <h2 ref={heading} tabIndex={-1} className="db-auth-title">{title}</h2>
-        <p className="db-auth-description">{pending2fa ? "输入身份验证器中的六位动态验证码。" : view === "forgot" ? sent ? "输入邮件中的验证码，并设置新密码。" : "使用注册邮箱获取验证码。" : view === "register" ? "创建账号，开始与你的 Bot 团队协作。" : "欢迎回来，继续与你的团队协作。"}</p>
-        {view === "forgot" && !recoveryEnabled && <p role="status" className="db-auth-hint">当前服务未开放密码找回，请联系管理员。</p>}
+        <p className="db-auth-description">{dtSettingsAuth(pending2fa ? "auth.desc.2fa" : view === "forgot" ? (sent ? "auth.desc.forgotSent" : "auth.desc.forgot") : view === "register" ? "auth.desc.register" : "auth.desc.login")}</p>
+        {view === "forgot" && !recoveryEnabled && <p role="status" className="db-auth-hint">{dtSettingsAuth("auth.recoveryDisabled")}</p>}
         <form onSubmit={submit} className="db-auth-fields">
           <fieldset disabled={Boolean(busy)}>
-            {pending2fa ? <label className="db-auth-field">动态验证码<input aria-label="动态验证码" autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" value={totp} onChange={event => setTotp(event.target.value)} maxLength={6} /></label> : <>
-              <label className="db-auth-field">邮箱<input aria-label="邮箱" name="email" required autoComplete="username" type="email" placeholder="you@example.com" maxLength={320} value={email} onChange={event => { setEmail(event.target.value); setVerification(""); setNotice(""); }} /></label>
-              {(view === "register" && settings.email_verify_enabled || view === "forgot" && sent) && <label className="db-auth-field">邮箱验证码<span className="db-auth-code"><input aria-label="邮箱验证码" required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={verification} onChange={event => setVerification(event.target.value)} /><button type="button" className="db-auth-code-send" disabled={!cleanEmail || seconds > 0} onClick={sendCode}>{busy === "code" ? "发送中…" : seconds ? `${seconds} 秒后重发` : sent ? "重新发送" : "发送验证码"}</button></span></label>}
-              {(view !== "forgot" || sent) && <PasswordField key={view} label={view === "forgot" ? "新密码" : "密码"} value={password} onChange={setPassword} current={view === "login"} />}
-              {(view === "register" || view === "forgot" && sent) && <PasswordField label={view === "forgot" ? "确认新密码" : "确认密码"} value={confirmation} onChange={setConfirmation} />}
-              {view === "register" && settings.invitation_code_enabled && <label className="db-auth-field">邀请码<input aria-label="邀请码" required maxLength={100} value={invitation} onChange={event => setInvitation(event.target.value)} autoComplete="off" /></label>}
-              {view === "register" && settings.promo_code_enabled && <label className="db-auth-field">优惠码（可选）<input aria-label="优惠码" maxLength={100} value={promo} onChange={event => setPromo(event.target.value)} autoComplete="off" /></label>}
+            {pending2fa ? <label className="db-auth-field">{totpLabel}<input aria-label={totpLabel} autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" value={totp} onChange={event => setTotp(event.target.value)} maxLength={6} /></label> : <>
+              <label className="db-auth-field">{emailLabel}<input aria-label={emailLabel} name="email" required autoComplete="username" type="email" placeholder="you@example.com" maxLength={320} value={email} onChange={event => { setEmail(event.target.value); setVerification(""); setNotice(""); }} /></label>
+              {(view === "register" && settings.email_verify_enabled || view === "forgot" && sent) && <label className="db-auth-field">{emailCodeLabel}<span className="db-auth-code"><input aria-label={emailCodeLabel} required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={verification} onChange={event => setVerification(event.target.value)} /><button type="button" className="db-auth-code-send" disabled={!cleanEmail || seconds > 0} onClick={sendCode}>{busy === "code" ? dtSettingsAuth("auth.code.sending") : seconds ? dtSettingsAuth("auth.code.resendIn", { seconds }) : dtSettingsAuth(sent ? "auth.code.resend" : "auth.code.send")}</button></span></label>}
+              {(view !== "forgot" || sent) && <PasswordField key={view} label={dtSettingsAuth(view === "forgot" ? "auth.field.newPassword" : "auth.field.password")} value={password} onChange={setPassword} current={view === "login"} />}
+              {(view === "register" || view === "forgot" && sent) && <PasswordField label={dtSettingsAuth(view === "forgot" ? "auth.field.confirmNewPassword" : "auth.field.confirmPassword")} value={confirmation} onChange={setConfirmation} />}
+              {view === "register" && settings.invitation_code_enabled && <label className="db-auth-field">{invitationLabel}<input aria-label={invitationLabel} required maxLength={100} value={invitation} onChange={event => setInvitation(event.target.value)} autoComplete="off" /></label>}
+              {view === "register" && settings.promo_code_enabled && <label className="db-auth-field">{dtSettingsAuth("auth.field.promoOptional")}<input aria-label={dtSettingsAuth("auth.field.promoAria")} maxLength={100} value={promo} onChange={event => setPromo(event.target.value)} autoComplete="off" /></label>}
             </>}
           </fieldset>
-          {!pending2fa && view === "register" && Boolean(settings.registration_email_suffix_whitelist?.length) && <p className="db-auth-hint">支持的邮箱：{settings.registration_email_suffix_whitelist!.join("、")}</p>}
-          {!pending2fa && view !== "forgot" && agreementRequired && <div className="db-auth-agreement"><label><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} disabled={Boolean(busy)} /><span>我已阅读并同意账号使用协议</span></label><details><summary>查看协议</summary>{documents.map(doc => <section key={doc.id}><h3>{doc.title}</h3><pre>{doc.content_md}</pre></section>)}</details></div>}
+          {!pending2fa && view === "register" && Boolean(settings.registration_email_suffix_whitelist?.length) && <p className="db-auth-hint">{dtSettingsAuth("auth.supportedEmails", { domains: settings.registration_email_suffix_whitelist!.join(dtSettingsAuth("auth.listSeparator")) })}</p>}
+          {!pending2fa && view !== "forgot" && agreementRequired && <div className="db-auth-agreement"><label><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} disabled={Boolean(busy)} /><span>{dtSettingsAuth("auth.agreementAccept")}</span></label><details><summary>{dtSettingsAuth("auth.agreementView")}</summary>{documents.map(doc => <section key={doc.id}><h3>{doc.title}</h3><pre>{doc.content_md}</pre></section>)}</details></div>}
           {error && <p role="alert" className="db-auth-error">{error}</p>}
           {notice && <p role="status" className="db-auth-notice"><CheckCircle2 size={16} aria-hidden /><span>{notice}</span></p>}
-          {!pending2fa && view === "forgot" && !sent ? <button type="submit" className="db-auth-primary" disabled={Boolean(busy) || !cleanEmail || !recoveryEnabled || seconds > 0}>{busy && <Loader2 size={17} className="animate-spin" />}{seconds ? `${seconds} 秒后重发` : "发送邮件验证码"}{!busy && <ArrowRight size={17} />}</button> : <button type="submit" className="db-auth-primary" disabled={Boolean(busy) || !pending2fa && view !== "forgot" && agreementRequired && !agreed}>{busy && <Loader2 size={17} className="animate-spin" />}{pending2fa ? "验证并登录" : view === "register" ? "创建账号" : view === "forgot" ? "保存新密码" : "登录"}{!busy && <ArrowRight size={17} />}</button>}
+          {!pending2fa && view === "forgot" && !sent ? <button type="submit" className="db-auth-primary" disabled={Boolean(busy) || !cleanEmail || !recoveryEnabled || seconds > 0}>{busy && <Loader2 size={17} className="animate-spin" />}{seconds ? dtSettingsAuth("auth.code.resendIn", { seconds }) : dtSettingsAuth("auth.submit.sendEmailCode")}{!busy && <ArrowRight size={17} />}</button> : <button type="submit" className="db-auth-primary" disabled={Boolean(busy) || !pending2fa && view !== "forgot" && agreementRequired && !agreed}>{busy && <Loader2 size={17} className="animate-spin" />}{dtSettingsAuth(pending2fa ? "auth.submit.verifyAndLogin" : view === "register" ? "auth.title.register" : view === "forgot" ? "auth.submit.saveNewPassword" : "auth.tab.login")}{!busy && <ArrowRight size={17} />}</button>}
         </form>
         <div className="db-auth-actions">
           {!pending2fa && view === "login" && (
             <>
-              <button type="button" disabled={Boolean(busy)} onClick={() => changeView("forgot")}>忘记密码？</button>
-              {registerEnabled && <button type="button" disabled={Boolean(busy)} onClick={() => changeView("register")}>注册 DoneBot</button>}
+              <button type="button" disabled={Boolean(busy)} onClick={() => changeView("forgot")}>{dtSettingsAuth("auth.action.forgot")}</button>
+              {registerEnabled && <button type="button" disabled={Boolean(busy)} onClick={() => changeView("register")}>{dtSettingsAuth("auth.action.register")}</button>}
             </>
           )}
           {!pending2fa && view === "register" && (
-            <button type="button" disabled={Boolean(busy)} onClick={() => changeView("login")}>已有账号？返回登录</button>
+            <button type="button" disabled={Boolean(busy)} onClick={() => changeView("login")}>{dtSettingsAuth("auth.action.hasAccount")}</button>
           )}
         </div>
-        {!pending2fa && view === "login" && !registerEnabled && <p className="db-auth-hint">当前未开放注册。</p>}
+        {!pending2fa && view === "login" && !registerEnabled && <p className="db-auth-hint">{dtSettingsAuth("auth.registrationClosed")}</p>}
       </>}
     </div></div>
   </section>;

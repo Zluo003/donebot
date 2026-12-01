@@ -30,9 +30,9 @@ import {
   formatShortDueDate,
   isTaskOverdue,
   TASK_PRIORITY_DOT,
-  TASK_PRIORITY_LABEL,
+  taskPriorityLabel,
   TASK_STATUS_DOT,
-  TASK_STATUS_LABEL,
+  taskStatusLabel,
   TASK_STATUS_PILL,
   type CollabOverview,
 } from "./collab-types";
@@ -40,6 +40,8 @@ import { CollabAvatar } from "./CollabAvatar";
 import { CollabSelect, type CollabSelectOption } from "./CollabSelect";
 import { CollabTeamTaskDetailPanel } from "./CollabTeamTaskDetail";
 import { ChiefAutoSubmitToggle } from "./CollabTeamTaskSections";
+import { dtCollabTeam } from "./i18n/collab-team";
+import { resolveDoneBotLocale } from "./i18n/core";
 
 type TaskScopeFilter = "all" | "mine" | "review" | "created";
 type TaskStatusFilter = "all" | "open" | "review_queue" | DoneBotTeamTaskStatus;
@@ -47,30 +49,23 @@ type TaskLayoutMode = "list" | "board";
 
 const AUTO_REFRESH_MS = 5_000;
 
-const BOARD_COLUMNS: ReadonlyArray<{
-  id: string;
-  label: string;
-  statuses: readonly DoneBotTeamTaskStatus[];
-  accentCls: string;
-}> = [
-  { id: "todo", label: "待开始", statuses: ["todo"], accentCls: "bg-ink-tertiary" },
-  { id: "active", label: "进行中 / 返工", statuses: ["in_progress", "bot_revising", "changes_requested", "blocked"], accentCls: "bg-accent" },
-  { id: "review", label: "二审 / 待终审", statuses: ["bot_reviewing", "in_review", "ready_for_review"], accentCls: "bg-amber-500" },
-  { id: "done", label: "已完成", statuses: ["done"], accentCls: "bg-success" },
-];
+const BOARD_COLUMNS = [
+  { id: "todo", labelKey: "tasksView.col.todo", statuses: ["todo"] as readonly DoneBotTeamTaskStatus[], accentCls: "bg-ink-tertiary" },
+  { id: "active", labelKey: "tasksView.col.active", statuses: ["in_progress", "bot_revising", "changes_requested", "blocked"] as readonly DoneBotTeamTaskStatus[], accentCls: "bg-accent" },
+  { id: "review", labelKey: "tasksView.col.review", statuses: ["bot_reviewing", "in_review", "ready_for_review"] as readonly DoneBotTeamTaskStatus[], accentCls: "bg-amber-500" },
+  { id: "done", labelKey: "tasksView.col.done", statuses: ["done"] as readonly DoneBotTeamTaskStatus[], accentCls: "bg-success" },
+] as const;
 
-const STATUS_FILTER_OPTIONS: readonly CollabSelectOption[] = [
-  { value: "all", label: "全部状态" },
-  { value: "open", label: "未完成" },
-  { value: "ready_for_review", label: "待终审确认", dotClass: TASK_STATUS_DOT.ready_for_review },
-  { value: "bot_reviewing", label: "助手二审中", dotClass: TASK_STATUS_DOT.bot_reviewing },
-  { value: "bot_revising", label: "Bot 自动返工", dotClass: TASK_STATUS_DOT.bot_revising },
-  { value: "in_review", label: "待验收", dotClass: TASK_STATUS_DOT.in_review },
-  { value: "changes_requested", label: "待修改", dotClass: TASK_STATUS_DOT.changes_requested },
-  { value: "in_progress", label: "进行中", dotClass: TASK_STATUS_DOT.in_progress },
-  { value: "todo", label: "待开始", dotClass: TASK_STATUS_DOT.todo },
-  { value: "blocked", label: "已阻塞", dotClass: TASK_STATUS_DOT.blocked },
-  { value: "done", label: "已完成", dotClass: TASK_STATUS_DOT.done },
+const STATUS_FILTER_STATUSES: readonly DoneBotTeamTaskStatus[] = [
+  "ready_for_review",
+  "bot_reviewing",
+  "bot_revising",
+  "in_review",
+  "changes_requested",
+  "in_progress",
+  "todo",
+  "blocked",
+  "done",
 ];
 
 export function CollabTeamTasksView({
@@ -107,15 +102,25 @@ export function CollabTeamTasksView({
   const [layout, setLayout] = useState<TaskLayoutMode>("list");
   const requestSeqRef = useRef(0);
 
+  const locale = resolveDoneBotLocale();
   const myUserId = Number(overview.identity.account_id);
   const activeChannels = useMemo(() => channels.filter(c => !c.archived_at), [channels]);
   const channelOptions = useMemo<CollabSelectOption[]>(() => [
-    { value: "", label: "全部频道" },
+    { value: "", label: dtCollabTeam("tasksView.channel.all") },
     ...activeChannels.map(ch => ({
       value: ch.id,
       label: ch.is_private ? `🔒 ${ch.name}` : `#${ch.name}`,
     })),
-  ], [activeChannels]);
+  ], [activeChannels, locale]);
+  const statusFilterOptions = useMemo<CollabSelectOption[]>(() => [
+    { value: "all", label: dtCollabTeam("tasksView.status.all") },
+    { value: "open", label: dtCollabTeam("tasksView.status.open") },
+    ...STATUS_FILTER_STATUSES.map(status => ({
+      value: status,
+      label: taskStatusLabel(status),
+      dotClass: TASK_STATUS_DOT[status],
+    })),
+  ], [locale]);
   const memberById = useMemo(
     () => new Map(members.map(m => [m.user_id, m])),
     [members],
@@ -143,7 +148,7 @@ export function CollabTeamTasksView({
     } catch (cause) {
       if (seq !== requestSeqRef.current) return;
       if (!silent) {
-        setError(cleanError(cause, "加载团队任务失败，请确认网关已升级至最新版本。"));
+        setError(cleanError(cause, dtCollabTeam("tasksView.err.load")));
       }
     } finally {
       if (!silent && seq === requestSeqRef.current) {
@@ -188,10 +193,10 @@ export function CollabTeamTasksView({
 
   const renderPersonChip = (uid: number | undefined, roleHint: string) => {
     if (!uid) {
-      return <span className="text-[12px] text-ink-tertiary">{roleHint}：待认领</span>;
+      return <span className="text-[12px] text-ink-tertiary">{dtCollabTeam("tasksView.personUnclaimed", { role: roleHint })}</span>;
     }
     const m = memberById.get(uid);
-    const label = m ? displayPersonName(m) : `成员 #${uid}`;
+    const label = m ? displayPersonName(m) : dtCollabTeam("common.memberFallback", { id: uid });
     return (
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-secondary">
         {m && (
@@ -203,7 +208,7 @@ export function CollabTeamTasksView({
             size={18}
           />
         )}
-        <span className="max-w-[110px] truncate">{roleHint}：{label}</span>
+        <span className="max-w-[110px] truncate">{dtCollabTeam("tasksView.personNamed", { role: roleHint, name: label })}</span>
       </span>
     );
   };
@@ -232,7 +237,7 @@ export function CollabTeamTasksView({
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span
-              title={`${TASK_PRIORITY_LABEL[task.priority]}优先级`}
+              title={dtCollabTeam("task.priorityWithSuffix", { priority: taskPriorityLabel(task.priority) })}
               className={cn("size-2 shrink-0 rounded-full", TASK_PRIORITY_DOT[task.priority])}
             />
             <span className={cn("truncate text-[14px] font-medium", task.status === "done" ? "text-ink-tertiary line-through" : "text-ink")}>
@@ -241,7 +246,7 @@ export function CollabTeamTasksView({
           </div>
           {!compact && (
             <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset", TASK_STATUS_PILL[task.status])}>
-              {TASK_STATUS_LABEL[task.status]}
+              {taskStatusLabel(task.status)}
             </span>
           )}
         </div>
@@ -250,31 +255,34 @@ export function CollabTeamTasksView({
           <div className="flex flex-wrap gap-1.5">
             {needsMyReview && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/16 px-2 py-0 text-[11px] font-medium leading-5 text-amber-500 ring-1 ring-inset ring-amber-500/30">
-                {task.status === "ready_for_review" ? "二审通过，待你终审" : "待你终审确认"}
+                {dtCollabTeam(task.status === "ready_for_review" ? "tasksView.badge.readyForReview" : "tasksView.badge.needsApproval")}
               </span>
             )}
             {isBotReviewing && (
               <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/14 px-2 py-0 text-[11px] font-medium leading-5 text-sky-500 ring-1 ring-inset ring-sky-500/25">
-                <Bot size={10.5} aria-hidden="true" />派发方助手正在二审…
+                <Bot size={10.5} aria-hidden="true" />{dtCollabTeam("tasksView.badge.botReviewing")}
               </span>
             )}
             {isBotRevising && (
               <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/14 px-2 py-0 text-[11px] font-medium leading-5 text-purple-400 ring-1 ring-inset ring-purple-500/25">
                 <Bot size={10.5} aria-hidden="true" />
-                Bot 自动返工 {task.auto_revision_count ?? 1}/{task.max_auto_revisions ?? 2}
+                {dtCollabTeam("tasksView.badge.botRevising", {
+                  current: task.auto_revision_count ?? 1,
+                  max: task.max_auto_revisions ?? 2,
+                })}
               </span>
             )}
             {needsMyFix && (
               <span className="inline-flex rounded-full bg-orange-500/14 px-2 py-0 text-[11px] font-medium leading-5 text-orange-500 ring-1 ring-inset ring-orange-500/25">
-                验收退回，待你修改
+                {dtCollabTeam("tasksView.badge.needsFix")}
               </span>
             )}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          {renderPersonChip(task.assignee_id, "负责")}
-          {!compact && task.reviewer_id && renderPersonChip(task.reviewer_id, "验收")}
+          {renderPersonChip(task.assignee_id, dtCollabTeam("tasksView.role.assignee"))}
+          {!compact && task.reviewer_id && renderPersonChip(task.reviewer_id, dtCollabTeam("tasksView.role.reviewer"))}
           {task.channel_name && (
             <span className="inline-flex items-center gap-0.5 rounded-full bg-ink/[0.05] px-2 py-0 text-[11px] text-ink-secondary">
               <Hash size={10} aria-hidden="true" />
@@ -284,22 +292,22 @@ export function CollabTeamTasksView({
           {task.due_at && (
             <span className={cn("inline-flex items-center gap-1 text-[11px]", overdue ? "font-medium text-danger" : "text-ink-tertiary")}>
               <Calendar size={11} aria-hidden="true" />
-              {formatShortDueDate(task.due_at)}{overdue ? " 逾期" : ""}
+              {overdue ? dtCollabTeam("tasksView.dueOverdue", { date: formatShortDueDate(task.due_at) }) : formatShortDueDate(task.due_at)}
             </span>
           )}
           <span className="ml-auto flex items-center gap-2 text-[11px] text-ink-tertiary">
             {criteriaCount > 0 && (
-              <span className="inline-flex items-center gap-0.5" title={`包含 ${criteriaCount} 条验收清单`}>
+              <span className="inline-flex items-center gap-0.5" title={dtCollabTeam("tasksView.tooltip.criteria", { count: criteriaCount })}>
                 <ListChecks size={11} aria-hidden="true" />{criteriaCount}
               </span>
             )}
             {task.deliverable_count > 0 && (
-              <span className="inline-flex items-center gap-0.5 text-ink-secondary" title="已提交交付物">
+              <span className="inline-flex items-center gap-0.5 text-ink-secondary" title={dtCollabTeam("tasksView.tooltip.deliverables")}>
                 <Paperclip size={11} aria-hidden="true" />{task.deliverable_count}
               </span>
             )}
             {task.update_count > 0 && (
-              <span className="inline-flex items-center gap-0.5" title="评论与评审记录">
+              <span className="inline-flex items-center gap-0.5" title={dtCollabTeam("tasksView.tooltip.updates")}>
                 <MessageSquare size={11} aria-hidden="true" />{task.update_count}
               </span>
             )}
@@ -312,14 +320,13 @@ export function CollabTeamTasksView({
   return (
     <div data-collab-team-tasks="" className="flex min-h-0 flex-1 overflow-hidden">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Filter & action toolbar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ink/[0.07] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {([
-              { id: "all" as const, label: "全部任务" },
-              { id: "mine" as const, label: "指派给我", count: counts?.assigned_to_me ?? 0 },
-              { id: "review" as const, label: "待我验收", count: counts?.review_by_me ?? 0 },
-              { id: "created" as const, label: "我创建的" },
+              { id: "all" as const, label: dtCollabTeam("tasksView.scope.all") },
+              { id: "mine" as const, label: dtCollabTeam("tasksView.scope.mine"), count: counts?.assigned_to_me ?? 0 },
+              { id: "review" as const, label: dtCollabTeam("tasksView.scope.review"), count: counts?.review_by_me ?? 0 },
+              { id: "created" as const, label: dtCollabTeam("tasksView.scope.created") },
             ]).map(item => (
               <button
                 key={item.id}
@@ -347,7 +354,7 @@ export function CollabTeamTasksView({
 
             <CollabSelect
               variant="pill"
-              ariaLabel="按频道筛选任务"
+              ariaLabel={dtCollabTeam("tasksView.filterChannelAria")}
               testAttr="data-collab-task-channel-filter"
               value={channelFilter}
               options={channelOptions}
@@ -358,10 +365,10 @@ export function CollabTeamTasksView({
             {layout === "list" && (
               <CollabSelect
                 variant="pill"
-                ariaLabel="按状态筛选任务"
+                ariaLabel={dtCollabTeam("tasksView.filterStatusAria")}
                 testAttr="data-collab-task-status-filter"
                 value={statusFilter}
-                options={STATUS_FILTER_OPTIONS}
+                options={statusFilterOptions}
                 onChange={next => setStatusFilter(next as TaskStatusFilter)}
                 menuMinWidth={156}
               />
@@ -374,8 +381,8 @@ export function CollabTeamTasksView({
             <div className="flex rounded-full bg-ink/[0.06] p-0.5 ring-1 ring-inset ring-ink/[0.07]">
               <button
                 type="button"
-                title="列表视图"
-                aria-label="列表视图"
+                title={dtCollabTeam("tasksView.layout.list")}
+                aria-label={dtCollabTeam("tasksView.layout.list")}
                 aria-pressed={layout === "list"}
                 onClick={() => setLayout("list")}
                 className={cn(
@@ -387,8 +394,8 @@ export function CollabTeamTasksView({
               </button>
               <button
                 type="button"
-                title="看板视图"
-                aria-label="看板视图"
+                title={dtCollabTeam("tasksView.layout.board")}
+                aria-label={dtCollabTeam("tasksView.layout.board")}
                 aria-pressed={layout === "board"}
                 onClick={() => setLayout("board")}
                 className={cn(
@@ -402,8 +409,8 @@ export function CollabTeamTasksView({
 
             <button
               type="button"
-              title="刷新任务"
-              aria-label="刷新任务"
+              title={dtCollabTeam("tasksView.refresh")}
+              aria-label={dtCollabTeam("tasksView.refresh")}
               onClick={() => void loadTasks()}
               className="flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
             >
@@ -416,12 +423,11 @@ export function CollabTeamTasksView({
               onClick={() => onOpenCreate(channelFilter || undefined)}
               className={`${COLLAB_BUTTON} ui-button-primary h-7 px-3 text-[12px]`}
             >
-              <Sparkles size={12.5} aria-hidden="true" />派发任务
+              <Sparkles size={12.5} aria-hidden="true" />{dtCollabTeam("tasksView.dispatchBtn")}
             </button>
           </div>
         </div>
 
-        {/* Main list / board */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {error && (
             <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger ring-1 ring-inset ring-danger/20">
@@ -433,7 +439,7 @@ export function CollabTeamTasksView({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-ink-secondary">
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              <span>正在加载任务…</span>
+              <span>{dtCollabTeam("tasksView.loading")}</span>
             </div>
           ) : tasks.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-20 text-center">
@@ -441,9 +447,9 @@ export function CollabTeamTasksView({
                 <ListTodo size={22} aria-hidden="true" />
               </span>
               <div>
-                <h3 className="text-[15px] font-semibold text-ink">当前视图暂无任务</h3>
+                <h3 className="text-[15px] font-semibold text-ink">{dtCollabTeam("tasksView.empty.title")}</h3>
                 <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-ink-tertiary">
-                  直接在上方用一句话告诉主协调助手自动派发任务，也可以在频道聊天里把任意一条消息一键「转为任务」。
+                  {dtCollabTeam("tasksView.empty.body")}
                 </p>
               </div>
               <button
@@ -451,7 +457,7 @@ export function CollabTeamTasksView({
                 onClick={() => onOpenCreate(channelFilter || undefined)}
                 className={`${COLLAB_BUTTON} ui-button-primary h-8 px-4 text-[13px]`}
               >
-                <Sparkles size={13.5} aria-hidden="true" />让助手派发第一个任务
+                <Sparkles size={13.5} aria-hidden="true" />{dtCollabTeam("tasksView.empty.cta")}
               </button>
             </div>
           ) : layout === "list" ? (
@@ -470,7 +476,7 @@ export function CollabTeamTasksView({
                     <div className="flex items-center justify-between px-1.5 py-0.5">
                       <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-secondary">
                         <span className={cn("size-2 rounded-full", col.accentCls)} />
-                        {col.label}
+                        {dtCollabTeam(col.labelKey)}
                       </span>
                       <span className="rounded-full bg-ink/[0.07] px-1.5 text-[11px] tabular-nums text-ink-tertiary">
                         {colTasks.length}
@@ -479,7 +485,7 @@ export function CollabTeamTasksView({
                     <div className="flex flex-col gap-2">
                       {colTasks.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-ink/[0.08] py-6 text-center text-[12px] text-ink-tertiary">
-                          暂无
+                          {dtCollabTeam("tasksView.colEmpty")}
                         </div>
                       ) : (
                         colTasks.map(task => renderTaskCard(task, true))
@@ -493,7 +499,6 @@ export function CollabTeamTasksView({
         </div>
       </div>
 
-      {/* Task detail split drawer */}
       {selectedTaskId && (
         <CollabTeamTaskDetailPanel
           team={team}

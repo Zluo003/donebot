@@ -18,6 +18,7 @@ import {
   releaseReviseDraftWork,
   useReviseDraft,
 } from "./paperclip-revise-draft-store";
+import { formatOpcFullTime, opcT } from "./i18n/opc";
 
 function KindIcon({ kind }: { kind: OpcArtifactItem["kind"] }) {
   switch (kind) {
@@ -57,7 +58,7 @@ export function OpcBossApprovalRow({
       clearReviseDraft(draftKey);
       onResolved(item.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "操作失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : opcT("common.actionFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -81,7 +82,7 @@ export function OpcBossApprovalRow({
       clearReviseDraft(draftKey);
       onResolved(item.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "派发修改意见失败。");
+      setError(err instanceof Error ? err.message : opcT("common.dispatchRevisionFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -92,7 +93,7 @@ export function OpcBossApprovalRow({
         <button
           type="button"
           onClick={() => onPreview(item)}
-          aria-label={`预览「${item.title || item.name}」`}
+          aria-label={opcT("report.previewItemAria", { name: item.title || item.name })}
           className="group relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-ink/[0.04] ring-[0.5px] ring-hairline/50"
         >
           {item.kind === "image" ? (
@@ -126,7 +127,7 @@ export function OpcBossApprovalRow({
             <span className="truncate">{item.threadTitle || item.name}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">
-              {new Date(item.at).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+              {formatOpcFullTime(item.at, false)}
             </span>
           </div>
         </div>
@@ -135,8 +136,8 @@ export function OpcBossApprovalRow({
           <button
             type="button"
             onClick={() => onPreview(item)}
-            title="灯箱预览"
-            aria-label="灯箱预览"
+            title={opcT("report.lightboxPreview")}
+            aria-label={opcT("report.lightboxPreview")}
             className="flex size-8 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <Eye size={14} />
@@ -144,8 +145,8 @@ export function OpcBossApprovalRow({
           <button
             type="button"
             onClick={() => onJump(item)}
-            title="查看原对话"
-            aria-label="查看原对话"
+            title={opcT("common.viewOriginalChat")}
+            aria-label={opcT("common.viewOriginalChat")}
             className="flex size-8 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <ArrowUpRight size={14} />
@@ -157,7 +158,7 @@ export function OpcBossApprovalRow({
             className="inline-flex h-8 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.11] disabled:opacity-45"
           >
             {draft.working === "revise" ? <Loader2 size={12.5} className="animate-spin" /> : <RotateCcw size={12.5} />}
-            {draft.revising ? "发送修改" : "打回修改"}
+            {draft.revising ? opcT("common.sendRevision") : opcT("common.requestChanges")}
           </button>
           <button
             type="button"
@@ -166,7 +167,7 @@ export function OpcBossApprovalRow({
             className="inline-flex h-8 items-center gap-1 rounded-full bg-ink px-3.5 text-[13px] font-medium text-app transition-opacity hover:opacity-85 disabled:opacity-45"
           >
             {draft.working === "approve" ? <Loader2 size={12.5} className="animate-spin" /> : <Check size={12.5} />}
-            通过
+            {opcT("common.approve")}
           </button>
         </div>
       </div>
@@ -177,7 +178,7 @@ export function OpcBossApprovalRow({
             value={draft.reason}
             onChange={(e) => updateDraft({ reason: e.target.value })}
             rows={2}
-            placeholder="写一句修改意见，点击「发送修改」后自动派发给该员工返工…"
+            placeholder={opcT("report.approvalRowRevisePlaceholder")}
             className="w-full resize-none rounded-xl border border-hairline/70 bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-ink/40"
           />
           <div className="mt-1.5 flex justify-end">
@@ -187,7 +188,7 @@ export function OpcBossApprovalRow({
               onClick={() => updateDraft({ revising: false })}
               className="text-[12px] text-ink-tertiary hover:text-ink"
             >
-              取消批注
+              {opcT("common.cancelNote")}
             </button>
           </div>
         </div>

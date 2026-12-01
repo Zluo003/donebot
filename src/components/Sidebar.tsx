@@ -1,7 +1,7 @@
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { DONEBOT_TEMPLATES_ENABLED } from "@/donebot/services";
 import { isHumanTeamCollabVisible, useCollabStore } from "@/donebot/collab-store";
-import { CollabSidebarList, CollabSidebarSwitch } from "@/donebot/CollabSidebar"; import { CodingAgentsDialog } from "@/donebot/CodingAgentsDialog";
+import { CollabSidebarList, CollabSidebarSwitch } from "@/donebot/CollabSidebar"; import { CodingAgentsDialog } from "@/donebot/CodingAgentsDialog"; import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, SquarePen, Terminal, TextQuote, Trash2, Users, X } from "lucide-react";
@@ -1163,7 +1163,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             {advanced && <ShortcutHint id="new-bot" />}
           </button>}
           {canAddCodingAgent && <button onClick={() => { setPlusOpen(false); setCodingAgentsOpen(true); }} role="menuitem" className={plusItem}>
-            <Terminal size={16} className="text-ink-secondary" />接入外部编程 Agent
+            <Terminal size={16} className="text-ink-secondary" />{dtCollabShell("shell.connectCodingAgent")}
           </button>}
           <button
             onClick={() => {
@@ -1298,7 +1298,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-            placeholder={collabActive ? "搜索好友或团队" : t("sidebar.search")}
+            placeholder={collabActive ? dtCollabShell("shell.searchCollab") : t("sidebar.search")}
             aria-label={t("sidebar.searchAria")}
             className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
           />

@@ -233,7 +233,7 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
           <RowIcon icon={Volume2} />
           <RowText title={t("botSettings.sections.voice")} />
           <span className="max-w-[55%] truncate text-[13px] text-ink-secondary">
-            {bot.voice ? formatDoneBotVoiceLabel(bot.voice) : "默认声音"}
+            {formatDoneBotVoiceLabel(bot.voice ?? "")}
           </span>
           <ChevronDown
             size={15}

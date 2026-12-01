@@ -23,8 +23,15 @@ import {
   type CollabOverview,
 } from "./collab-types";
 import { CollabAvatar } from "./CollabAvatar";
+import { dtCollabTeam } from "./i18n/collab-team";
 
-const CHANNEL_SUGGESTIONS = ["新品视觉", "内容排期", "分镜制作", "成片审阅", "投放复盘"];
+const CHANNEL_SUGGESTION_KEYS = [
+  "channels.preset.visual",
+  "channels.preset.schedule",
+  "channels.preset.storyboard",
+  "channels.preset.review",
+  "channels.preset.retro",
+] as const;
 
 export function CollabTeamChannelsBar({
   team,
@@ -122,7 +129,7 @@ export function CollabTeamChannelsBar({
         await onReload();
       }
     } catch (cause) {
-      setError(cleanError(cause, dialogMode === "create" ? "创建频道失败。" : "保存频道设置失败。"));
+      setError(cleanError(cause, dtCollabTeam(dialogMode === "create" ? "channels.err.create" : "channels.err.save")));
     } finally {
       setBusy(false);
     }
@@ -130,7 +137,7 @@ export function CollabTeamChannelsBar({
 
   const archiveChannel = async () => {
     if (!activeChannel || activeChannel.is_default || busy) return;
-    if (!window.confirm(`确定归档频道「#${activeChannel.name}」？归档后成员列表中将不再显示，但历史任务不会被删除。`)) return;
+    if (!window.confirm(dtCollabTeam("channels.archiveConfirm", { name: activeChannel.name }))) return;
     setBusy(true);
     setError("");
     try {
@@ -144,7 +151,7 @@ export function CollabTeamChannelsBar({
       await onReload();
       if (fallback) onSelectChannel(fallback.id);
     } catch (cause) {
-      setError(cleanError(cause, "归档频道失败。"));
+      setError(cleanError(cause, dtCollabTeam("channels.err.archive")));
     } finally {
       setBusy(false);
     }
@@ -158,7 +165,7 @@ export function CollabTeamChannelsBar({
       >
         <div
           role="tablist"
-          aria-label="团队频道"
+          aria-label={dtCollabTeam("channels.tablistLabel")}
           className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
         >
           {visibleChannels.map(ch => {
@@ -196,11 +203,11 @@ export function CollabTeamChannelsBar({
             type="button"
             data-collab-create-channel=""
             onClick={openCreate}
-            title="新建频道"
+            title={dtCollabTeam("channels.new")}
             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <Plus size={13} aria-hidden="true" />
-            <span>新建频道</span>
+            <span>{dtCollabTeam("channels.new")}</span>
           </button>
         </div>
 
@@ -214,8 +221,8 @@ export function CollabTeamChannelsBar({
             <button
               type="button"
               data-collab-edit-channel=""
-              title="管理当前频道"
-              aria-label="管理当前频道"
+              title={dtCollabTeam("channels.manageCurrent")}
+              aria-label={dtCollabTeam("channels.manageCurrent")}
               onClick={openEdit}
               className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.08] hover:text-ink"
             >
@@ -229,7 +236,7 @@ export function CollabTeamChannelsBar({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={dialogMode === "create" ? "新建团队频道" : "管理团队频道"}
+          aria-label={dtCollabTeam(dialogMode === "create" ? "channels.dialog.createTitle" : "channels.dialog.editAria")}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
           onClick={e => { if (e.target === e.currentTarget && !busy) setDialogMode(null); }}
         >
@@ -239,11 +246,13 @@ export function CollabTeamChannelsBar({
           >
             <div className="flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-ink">
-                {dialogMode === "create" ? "新建团队频道" : `管理 #${activeChannel?.name ?? ""}`}
+                {dialogMode === "create"
+                  ? dtCollabTeam("channels.dialog.createTitle")
+                  : dtCollabTeam("channels.dialog.editHeading", { name: activeChannel?.name ?? "" })}
               </h2>
               <button
                 type="button"
-                aria-label="关闭"
+                aria-label={dtCollabTeam("common.close")}
                 onClick={() => setDialogMode(null)}
                 className="flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
               >
@@ -259,39 +268,42 @@ export function CollabTeamChannelsBar({
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-channel-name" className="text-[13px] font-medium text-ink-secondary">频道名称</label>
+              <label htmlFor="collab-channel-name" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("channels.field.name")}</label>
               <input
                 id="collab-channel-name"
                 autoFocus
                 data-collab-channel-name-input=""
                 maxLength={60}
-                placeholder="例如：第1-5集分镜、主图视觉、投流素材"
+                placeholder={dtCollabTeam("channels.field.namePlaceholder")}
                 value={name}
                 onChange={e => setName(e.target.value)}
                 className={COLLAB_INPUT}
               />
               {dialogMode === "create" && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {CHANNEL_SUGGESTIONS.map(preset => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setName(preset)}
-                      className="rounded-full bg-ink/[0.05] px-2.5 py-0.5 text-[11px] text-ink-secondary hover:bg-ink/[0.1] hover:text-ink"
-                    >
-                      #{preset}
-                    </button>
-                  ))}
+                  {CHANNEL_SUGGESTION_KEYS.map(key => {
+                    const preset = dtCollabTeam(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setName(preset)}
+                        className="rounded-full bg-ink/[0.05] px-2.5 py-0.5 text-[11px] text-ink-secondary hover:bg-ink/[0.1] hover:text-ink"
+                      >
+                        #{preset}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-channel-desc" className="text-[13px] font-medium text-ink-secondary">频道简介（可选）</label>
+              <label htmlFor="collab-channel-desc" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("channels.field.desc")}</label>
               <input
                 id="collab-channel-desc"
                 maxLength={200}
-                placeholder="说明这个频道用来推进什么项目或事项"
+                placeholder={dtCollabTeam("channels.field.descPlaceholder")}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className={COLLAB_INPUT}
@@ -303,10 +315,10 @@ export function CollabTeamChannelsBar({
                 <label className="flex cursor-pointer items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-                      <Lock size={13} aria-hidden="true" />设为私密频道
+                      <Lock size={13} aria-hidden="true" />{dtCollabTeam("channels.field.privateTitle")}
                     </div>
                     <p className="mt-0.5 text-[12px] text-ink-tertiary">
-                      仅被选中的团队成员可查看该频道的消息、文件与关联任务。
+                      {dtCollabTeam("channels.field.privateHint")}
                     </p>
                   </div>
                   <input
@@ -320,7 +332,7 @@ export function CollabTeamChannelsBar({
 
                 {isPrivate && (
                   <div className="flex max-h-40 flex-col gap-1 overflow-y-auto border-t border-ink/[0.07] pt-2">
-                    <div className="text-[12px] text-ink-tertiary">选择可见成员（含你自己）</div>
+                    <div className="text-[12px] text-ink-tertiary">{dtCollabTeam("channels.field.privateMembers")}</div>
                     {members.map(member => {
                       const checked = member.user_id === myUserId || memberIds.includes(member.user_id);
                       const title = jobTitles[member.user_id];
@@ -367,7 +379,7 @@ export function CollabTeamChannelsBar({
                     onClick={() => void archiveChannel()}
                     className={`${COLLAB_BUTTON} h-8 px-3 text-[12px] text-danger hover:bg-danger/10`}
                   >
-                    <Archive size={13} aria-hidden="true" />归档频道
+                    <Archive size={13} aria-hidden="true" />{dtCollabTeam("channels.archive")}
                   </button>
                 )}
               </div>
@@ -378,7 +390,7 @@ export function CollabTeamChannelsBar({
                   onClick={() => setDialogMode(null)}
                   className={`${COLLAB_BUTTON} h-8 px-3.5 text-[13px]`}
                 >
-                  取消
+                  {dtCollabTeam("common.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -387,7 +399,7 @@ export function CollabTeamChannelsBar({
                   className={`${COLLAB_BUTTON} ui-button-primary h-8 px-4 text-[13px]`}
                 >
                   {busy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-                  {dialogMode === "create" ? "创建频道" : "保存"}
+                  {dtCollabTeam(dialogMode === "create" ? "channels.createSubmit" : "common.save")}
                 </button>
               </div>
             </div>

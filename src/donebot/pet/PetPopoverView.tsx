@@ -23,12 +23,14 @@ import type { OpcBossReportAttachment, OpcBossReportItem } from "../../../shared
 import { requestMessageFile, useLocalFileSave } from "@/components/AttachmentPreview";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { classifyAttachmentPreview } from "@/donebot/OpcArtifactPreviewDialog";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import { opcApi } from "@/donebot/opc-api";
-import type {
-  PetHostSnapshot,
-  PetHostToPopoverMessage,
-  PetPopoverCommand,
-  PetPreviewTarget,
+import {
+  buildWakePhrase,
+  type PetHostSnapshot,
+  type PetHostToPopoverMessage,
+  type PetPopoverCommand,
+  type PetPreviewTarget,
 } from "./pet-protocol";
 
 const MAX_TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;
@@ -50,7 +52,9 @@ function ReportApprovalCard({
   const [note, setNote] = useState("");
   const [working, setWorking] = useState<"approve" | "revise" | null>(null);
   const [error, setError] = useState("");
-  const approveLabel = report.workflow && !report.workflow.isLastStep ? "通过并继续" : "通过";
+  const approveLabel = report.workflow && !report.workflow.isLastStep
+    ? dtVoicePet("pet.popover.approveAndContinue")
+    : dtVoicePet("pet.popover.approve");
 
   const approve = async () => {
     if (working) return;
@@ -77,7 +81,7 @@ function ReportApprovalCard({
       }
       onResolved(report.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "审批失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : dtVoicePet("pet.popover.approveFailed"));
     } finally {
       setWorking(null);
     }
@@ -119,7 +123,7 @@ function ReportApprovalCard({
       setNote("");
       onResolved(report.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "提交修改意见失败。");
+      setError(err instanceof Error ? err.message : dtVoicePet("pet.popover.reviseFailed"));
     } finally {
       setWorking(null);
     }
@@ -129,7 +133,7 @@ function ReportApprovalCard({
     <article className="flex flex-col gap-2 rounded-xl border border-hairline/70 bg-card/95 p-3 shadow-xs">
       <div className="flex items-center justify-between gap-2 text-[11px] text-ink-tertiary">
         <span className="truncate font-medium text-ink-secondary">
-          {report.workflow ? `${report.workflow.workflowName} · ${report.workflow.stepName}` : "工作台汇报"}
+          {report.workflow ? `${report.workflow.workflowName} · ${report.workflow.stepName}` : dtVoicePet("pet.popover.workbenchReport")}
         </span>
         <span className="shrink-0 truncate">{report.botName}</span>
       </div>
@@ -148,7 +152,7 @@ function ReportApprovalCard({
               type="button"
               onClick={() => onPreview(att, report.title)}
               className="inline-flex max-w-full items-center gap-1 rounded-lg border border-hairline/70 bg-inset/80 px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:bg-raised"
-              title={`预览 ${att.name}`}
+              title={dtVoicePet("pet.popover.previewAttachment", { name: att.name })}
             >
               <Paperclip size={11} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
               <span className="truncate">{att.name}</span>
@@ -161,7 +165,7 @@ function ReportApprovalCard({
         <textarea
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          placeholder="输入修改意见（选填）…"
+          placeholder={dtVoicePet("pet.popover.revisionPlaceholder")}
           rows={2}
           autoFocus
           className="w-full resize-none rounded-lg border border-hairline bg-app px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-accent"
@@ -185,7 +189,7 @@ function ReportApprovalCard({
             }}
             className="h-7 rounded-lg px-2.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised"
           >
-            取消
+            {dtVoicePet("pet.popover.cancel")}
           </button>
         )}
         <button
@@ -195,7 +199,7 @@ function ReportApprovalCard({
           className="inline-flex h-7 items-center gap-1 rounded-lg border border-hairline px-2.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:opacity-50"
         >
           {working === "revise" ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
-          {revising ? "发送修改意见" : "退回修改"}
+          {revising ? dtVoicePet("pet.popover.sendRevision") : dtVoicePet("pet.popover.requestRevision")}
         </button>
         <button
           type="button"
@@ -248,14 +252,14 @@ function AttachmentPreviewPane({
         );
         const buf = await res.arrayBuffer();
         if (buf.byteLength > MAX_TEXT_PREVIEW_BYTES) {
-          throw new Error("文件超过 2 MB，请直接下载查看。");
+          throw new Error(dtVoicePet("pet.popover.fileTooLarge"));
         }
         if (!controller.signal.aborted) {
           setTextContent(new TextDecoder("utf-8", { fatal: false }).decode(buf));
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setTextError(err instanceof Error ? err.message : "暂时无法加载附件内容。");
+          setTextError(err instanceof Error ? err.message : dtVoicePet("pet.popover.loadAttachmentFailed"));
         }
       }
     })();
@@ -271,7 +275,7 @@ function AttachmentPreviewPane({
             onClick={onBack}
             className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
-            <ArrowLeft size={13} /> 返回审批
+            <ArrowLeft size={13} /> {dtVoicePet("pet.popover.backToApprovals")}
           </button>
           <div className="min-w-0">
             <div className="truncate text-[13px] font-semibold text-ink">{attachment.name}</div>
@@ -287,7 +291,7 @@ function AttachmentPreviewPane({
               className="inline-flex h-7 items-center gap-1 rounded-lg bg-raised px-2.5 text-[11px] font-medium text-ink"
             >
               {showSource ? <Eye size={12} /> : <Code2 size={12} />}
-              {showSource ? "排版预览" : "源码"}
+              {showSource ? dtVoicePet("pet.popover.renderedPreview") : dtVoicePet("pet.popover.sourceCode")}
             </button>
           )}
           <button
@@ -297,12 +301,12 @@ function AttachmentPreviewPane({
             className="inline-flex h-7 items-center gap-1 rounded-lg bg-ink px-2.5 text-[11px] font-medium text-app disabled:opacity-50"
           >
             {save.state === "saving" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-            {save.state === "saved" ? "已保存" : "下载"}
+            {save.state === "saved" ? dtVoicePet("pet.popover.saved") : dtVoicePet("pet.popover.download")}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭预览"
+            aria-label={dtVoicePet("pet.popover.closePreview")}
             className="flex size-7 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
           >
             <X size={15} />
@@ -327,7 +331,7 @@ function AttachmentPreviewPane({
             </div>
           ) : textContent === null ? (
             <div className="inline-flex items-center gap-2 text-[13px] text-ink-secondary">
-              <Loader2 size={15} className="animate-spin" /> 正在加载附件…
+              <Loader2 size={15} className="animate-spin" /> {dtVoicePet("pet.popover.loadingAttachment")}
             </div>
           ) : mode === "markdown" && !showSource ? (
             <div className="h-full w-full overflow-auto rounded-xl border border-hairline/50 bg-panel px-5 py-4 text-[13px] leading-6 text-ink">
@@ -343,13 +347,13 @@ function AttachmentPreviewPane({
         ) : (
           <div className="space-y-3 text-center">
             <FileText size={32} className="mx-auto text-ink-tertiary" />
-            <p className="text-[13px] text-ink-secondary">该文件暂不支持内嵌预览，可直接下载查看。</p>
+            <p className="text-[13px] text-ink-secondary">{dtVoicePet("pet.popover.unsupportedPreview")}</p>
             <button
               type="button"
               onClick={() => void save.save()}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[12px] font-medium text-app"
             >
-              <Download size={13} /> 下载到本地
+              <Download size={13} /> {dtVoicePet("pet.popover.downloadLocally")}
             </button>
           </div>
         )}
@@ -450,7 +454,7 @@ export function PetPopoverView() {
     );
   }
 
-  const chiefName = snapshot?.coordinator?.name ?? "主协调助手";
+  const chiefName = snapshot?.coordinator?.name ?? dtVoicePet("pet.chiefFallbackName");
   const muted = snapshot?.petState?.muted === true;
   const speaking = snapshot?.speaking === true;
   const sending = snapshot?.sending === true;
@@ -465,7 +469,9 @@ export function PetPopoverView() {
             <div className="flex items-center gap-2">
               <FileText size={15} className="text-amber-500" aria-hidden="true" />
               <span className="text-[13px] font-semibold text-ink">
-                工作台待审批{reports.length > 0 ? `（${reports.length}）` : ""}
+                {reports.length > 0
+                  ? dtVoicePet("pet.popover.approvalsTitleCount", { count: reports.length })
+                  : dtVoicePet("pet.popover.approvalsTitle")}
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -474,12 +480,12 @@ export function PetPopoverView() {
                 onClick={() => void window.ogb?.desktopPet?.openWorkbench()}
                 className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
               >
-                完整工作台 <ArrowUpRight size={12} />
+                {dtVoicePet("pet.popover.fullWorkbench")} <ArrowUpRight size={12} />
               </button>
               <button
                 type="button"
                 onClick={closePopover}
-                aria-label="关闭"
+                aria-label={dtVoicePet("pet.popover.close")}
                 className="flex size-7 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
               >
                 <X size={14} />
@@ -491,8 +497,8 @@ export function PetPopoverView() {
             {reports.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
                 <Check size={24} className="text-emerald-500" />
-                <p className="text-[13px] font-medium text-ink">当前没有待审批汇报</p>
-                <p className="text-[11px] text-ink-tertiary">新工作完成后会第一时间向您汇报。</p>
+                <p className="text-[13px] font-medium text-ink">{dtVoicePet("pet.popover.noApprovals")}</p>
+                <p className="text-[11px] text-ink-tertiary">{dtVoicePet("pet.popover.noApprovalsHint")}</p>
               </div>
             ) : (
               reports.map((report) => (
@@ -528,13 +534,13 @@ export function PetPopoverView() {
                 {speaking && <Volume2 size={11} className="text-emerald-500" />}
               </div>
               <p className={`text-[13px] leading-5 ${bubble?.kind === "error" ? "text-danger" : "text-ink"}`}>
-                {bubble?.text ?? "待命中"}
+                {bubble?.text ?? dtVoicePet("pet.popover.standby")}
               </p>
             </div>
             <button
               type="button"
               onClick={() => sendCommand({ type: "dismiss-bubble" })}
-              aria-label="关闭气泡"
+              aria-label={dtVoicePet("pet.popover.closeBubble")}
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink"
             >
               <X size={13} />
@@ -547,7 +553,7 @@ export function PetPopoverView() {
                 onClick={() => void window.ogb?.desktopPet?.openPopover("approval")}
                 className="inline-flex h-7 items-center gap-1 rounded-lg bg-ink px-3 text-[11px] font-medium text-app transition-opacity hover:opacity-90"
               >
-                <FileText size={12} /> 立即预览审批
+                <FileText size={12} /> {dtVoicePet("pet.popover.reviewNow")}
               </button>
             </div>
           )}
@@ -558,21 +564,23 @@ export function PetPopoverView() {
 
   if (mode === "voice") {
     const voice = snapshot?.voice;
-    const wakePhrase = snapshot?.wakePhrase ?? `你好${chiefName}`;
+    const wakePhrase = snapshot?.wakePhrase ?? buildWakePhrase(snapshot?.coordinator?.name);
     const phaseLabel =
       voice?.phase === "waking"
-        ? "已唤醒，请讲…"
+        ? dtVoicePet("pet.popover.voicePhase.waking")
         : voice?.phase === "listening"
-          ? "正在聆听…"
+          ? dtVoicePet("pet.popover.voicePhase.listening")
           : voice?.phase === "sending" || sending
-            ? "正在传达给主协调…"
+            ? dtVoicePet("pet.popover.voicePhase.sending")
             : voice?.phase === "working" || busy
-              ? "主协调处理中…"
+              ? dtVoicePet("pet.popover.voicePhase.working")
               : voice?.phase === "speaking" || speaking
-                ? snapshot?.bargeInEnabled ? "正在语音汇报（可直接开口打断）…" : "正在语音汇报…"
+                ? snapshot?.bargeInEnabled
+                  ? dtVoicePet("pet.popover.voicePhase.speakingBargeIn")
+                  : dtVoicePet("pet.popover.voicePhase.speaking")
                 : voice?.wakeEnabled
-                  ? `语音唤醒待命中（喊「${wakePhrase}」）`
-                  : "语音对话已就绪";
+                  ? dtVoicePet("pet.popover.voicePhase.wakeStandby", { wakePhrase })
+                  : dtVoicePet("pet.popover.voicePhase.ready");
 
     return (
       <div className="p-1.5">
@@ -590,7 +598,7 @@ export function PetPopoverView() {
             <button
               type="button"
               onClick={closePopover}
-              aria-label="结束语音对话"
+              aria-label={dtVoicePet("pet.popover.endVoiceAria")}
               className="flex size-6 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink"
             >
               <X size={13} />
@@ -605,7 +613,7 @@ export function PetPopoverView() {
             ) : snapshot?.bubble?.text ? (
               <span className="text-ink">{snapshot.bubble.text}</span>
             ) : (
-              <span>直接说出指令即可，说完自动发送。</span>
+              <span>{dtVoicePet("pet.popover.voicePromptHint")}</span>
             )}
           </div>
 
@@ -616,7 +624,7 @@ export function PetPopoverView() {
                 onClick={() => void window.ogb?.permOpenSettings?.("mic")}
                 className="inline-flex h-7 items-center gap-1 rounded-lg bg-raised px-2.5 text-[11px] font-medium text-ink"
               >
-                打开系统隐私设置
+                {dtVoicePet("pet.popover.openPrivacySettings")}
               </button>
             ) : (
               <button
@@ -624,7 +632,7 @@ export function PetPopoverView() {
                 onClick={() => sendCommand({ type: "voice-interrupt" })}
                 className="inline-flex h-7 items-center gap-1 rounded-lg bg-raised px-2.5 text-[11px] font-medium text-ink transition-colors hover:bg-raised/80"
               >
-                <Mic size={12} /> {speaking ? "打断并继续说" : "重新聆听"}
+                <Mic size={12} /> {speaking ? dtVoicePet("pet.popover.interruptAndSpeak") : dtVoicePet("pet.popover.listenAgain")}
               </button>
             )}
             <button
@@ -632,7 +640,7 @@ export function PetPopoverView() {
               onClick={() => sendCommand({ type: "voice-stop" })}
               className="inline-flex h-7 items-center gap-1 rounded-lg bg-rose-500/15 px-2.5 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-500/25 dark:text-rose-400"
             >
-              <MicOff size={12} /> {voice?.wakeEnabled ? "回到唤醒待命" : "结束对话"}
+              <MicOff size={12} /> {voice?.wakeEnabled ? dtVoicePet("pet.popover.returnToWakeStandby") : dtVoicePet("pet.popover.endConversation")}
             </button>
           </div>
         </div>
@@ -656,7 +664,13 @@ export function PetPopoverView() {
             />
             <span className="truncate text-[12px] font-semibold text-ink">{chiefName}</span>
             <span className="shrink-0 text-[11px] text-ink-tertiary">
-              {sending ? "发送中…" : busy ? "工作中" : speaking ? "播报中" : "待命"}
+              {sending
+                ? dtVoicePet("pet.popover.statusSending")
+                : busy
+                  ? dtVoicePet("pet.popover.statusBusy")
+                  : speaking
+                    ? dtVoicePet("pet.popover.statusSpeaking")
+                    : dtVoicePet("pet.popover.statusIdle")}
             </span>
           </div>
 
@@ -665,7 +679,7 @@ export function PetPopoverView() {
               <button
                 type="button"
                 onClick={() => void window.ogb?.desktopPet?.openPopover("approval")}
-                title={`查看 ${reports.length} 份待审批汇报`}
+                title={dtVoicePet("pet.popover.viewPendingReports", { count: reports.length })}
                 className="inline-flex h-6 items-center gap-1 rounded-md bg-amber-500/15 px-1.5 text-[11px] font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-400"
               >
                 <FileText size={11} /> {reports.length}
@@ -675,7 +689,7 @@ export function PetPopoverView() {
               <button
                 type="button"
                 onClick={() => sendCommand({ type: "voice-start" })}
-                title="进入语音对话"
+                title={dtVoicePet("pet.popover.startVoiceChat")}
                 className="flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
               >
                 <Mic size={13} />
@@ -684,7 +698,7 @@ export function PetPopoverView() {
             <button
               type="button"
               onClick={() => sendCommand({ type: "toggle-mute" })}
-              title={muted ? "取消静音" : "静音播报"}
+              title={muted ? dtVoicePet("pet.popover.unmute") : dtVoicePet("pet.popover.mute")}
               className="flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
             >
               {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
@@ -692,7 +706,7 @@ export function PetPopoverView() {
             <button
               type="button"
               onClick={() => void window.ogb?.desktopPet?.openMainWindow()}
-              title="打开 DoneBot 主窗口"
+              title={dtVoicePet("pet.popover.openMainWindow")}
               className="flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
             >
               <ExternalLink size={12} />
@@ -700,7 +714,7 @@ export function PetPopoverView() {
             <button
               type="button"
               onClick={closePopover}
-              aria-label="关闭输入栏"
+              aria-label={dtVoicePet("pet.popover.closeComposer")}
               className="flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
             >
               <X size={13} />
@@ -717,7 +731,7 @@ export function PetPopoverView() {
               <button
                 type="button"
                 onClick={() => sendCommand({ type: "stop-speaking" })}
-                title="停止播报"
+                title={dtVoicePet("pet.popover.stopSpeaking")}
                 className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded bg-raised text-ink"
               >
                 <Square size={10} />
@@ -732,7 +746,7 @@ export function PetPopoverView() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder="给主协调下达指令，Enter 发送…"
+            placeholder={dtVoicePet("pet.popover.composerPlaceholder")}
             rows={2}
             className="max-h-[96px] min-h-[36px] flex-1 resize-none bg-transparent text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none"
           />
@@ -740,7 +754,7 @@ export function PetPopoverView() {
             type="button"
             disabled={!draft.trim() || sending}
             onClick={submitDraft}
-            aria-label="发送指令"
+            aria-label={dtVoicePet("pet.popover.sendInstruction")}
             className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink text-app transition-opacity hover:opacity-90 disabled:opacity-35"
           >
             {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}

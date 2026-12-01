@@ -30,6 +30,8 @@ import {
   releaseReviseDraftWork,
   useReviseDraft,
 } from "./paperclip-revise-draft-store";
+import { isDoneBotChineseLocale } from "./i18n/core";
+import { formatOpcAttachmentCount, formatOpcFullTime, opcT } from "./i18n/opc";
 
 function AttachmentKindIcon({ kind }: { kind: OpcBossReportAttachment["kind"] }) {
   switch (kind) {
@@ -42,21 +44,11 @@ function AttachmentKindIcon({ kind }: { kind: OpcBossReportAttachment["kind"] })
 
 function attachmentKindLabel(kind: OpcBossReportAttachment["kind"]): string {
   switch (kind) {
-    case "image": return "图片附件";
-    case "video": return "视频附件";
-    case "audio": return "音频附件";
-    default: return "文档附件";
+    case "image": return opcT("report.kindImage");
+    case "video": return opcT("report.kindVideo");
+    case "audio": return opcT("report.kindAudio");
+    default: return opcT("report.kindDocument");
   }
-}
-
-function formatReportTime(at: number): string {
-  if (!at) return "";
-  return new Date(at).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 export function ReportAttachmentTile({
@@ -77,7 +69,7 @@ export function ReportAttachmentTile({
       <button
         type="button"
         onClick={onPreview}
-        aria-label={`预览附件「${attachment.name}」`}
+        aria-label={opcT("report.previewAttachmentAria", { name: attachment.name })}
         className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink/[0.04] ring-[0.5px] ring-hairline/40"
       >
         {attachment.kind === "image" ? (
@@ -104,7 +96,7 @@ export function ReportAttachmentTile({
           {save.state === "failed" && save.reason ? (
             <span className="text-danger">{save.reason}</span>
           ) : save.state === "saved" ? (
-            <span className="text-emerald-600 dark:text-emerald-400">已保存到本地</span>
+            <span className="text-emerald-600 dark:text-emerald-400">{opcT("common.savedLocally")}</span>
           ) : (
             attachmentKindLabel(attachment.kind)
           )}
@@ -117,7 +109,7 @@ export function ReportAttachmentTile({
           onClick={onPreview}
           className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.1] hover:text-ink"
         >
-          <Eye size={12} aria-hidden="true" /> 预览
+          <Eye size={12} aria-hidden="true" /> {opcT("common.preview")}
         </button>
         <button
           type="button"
@@ -130,7 +122,7 @@ export function ReportAttachmentTile({
             : save.state === "saved"
               ? <Check size={12} aria-hidden="true" />
               : <Download size={12} aria-hidden="true" />}
-          {save.state === "saving" ? "下载中" : save.state === "saved" ? "已保存" : "下载"}
+          {save.state === "saving" ? opcT("common.downloading") : save.state === "saved" ? opcT("common.saved") : opcT("common.download")}
         </button>
       </div>
     </div>
@@ -149,7 +141,7 @@ export function resolvePendingBossReports(overview: OpcBossOverview | null): Opc
   for (const run of overview.waitingWorkflowRuns ?? []) {
     const step = run.stepResults[run.currentStepIndex];
     if (!step) continue;
-    const body = step.output?.trim() || "（该步骤已完成，暂无补充说明正文）";
+    const body = step.output?.trim() || opcT("report.stepCompletedNoBody");
     out.push({
       id: `wf:${run.id}:${run.currentStepIndex}`,
       source: "workflow",
@@ -189,7 +181,9 @@ export function resolvePendingBossReports(overview: OpcBossOverview | null): Opc
       source: "bot_report",
       title: primary.title || primary.name,
       summary: primary.threadTitle || primary.name,
-      body: `**交付附件**：${items.map(i => `\`${i.name}\``).join("、")}`,
+      body: opcT("report.deliveredAttachments", {
+        names: items.map(i => `\`${i.name}\``).join(isDoneBotChineseLocale() ? "、" : ", "),
+      }),
       botId: primary.botId,
       botName: primary.botName,
       botColor: primary.botColor,
@@ -234,7 +228,7 @@ export function OpcBossReportCard({
   const [error, setError] = useState("");
   const busy = draft.working !== null;
 
-  const approveLabel = report.workflow && !report.workflow.isLastStep ? "通过并继续" : "通过";
+  const approveLabel = report.workflow && !report.workflow.isLastStep ? opcT("common.approveAndContinue") : opcT("common.approve");
 
   const approve = async () => {
     if (!claimReviseDraftWork(draftKey, "approve")) return;
@@ -262,7 +256,7 @@ export function OpcBossReportCard({
       notifyOpcOverviewChanged("boss-console");
       onResolved(report.id, "approved");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "审批操作失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : opcT("common.approvalFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -303,7 +297,7 @@ export function OpcBossReportCard({
       notifyOpcOverviewChanged("boss-console");
       onResolved(report.id, "changes_requested");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "派发修改意见失败。");
+      setError(err instanceof Error ? err.message : opcT("common.dispatchRevisionFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -339,12 +333,12 @@ export function OpcBossReportCard({
               <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
                 {report.workflow
                   ? `${report.workflow.workflowName} · ${report.workflow.stepIndex + 1}/${report.workflow.totalSteps}`
-                  : "正式汇报"}
+                  : opcT("common.formalReport")}
               </span>
               {report.attachments.length > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[11px] tabular-nums text-ink-secondary">
                   <Paperclip size={10.5} aria-hidden="true" />
-                  {report.attachments.length} 份附件
+                  {formatOpcAttachmentCount(report.attachments.length)}
                 </span>
               )}
             </div>
@@ -353,13 +347,13 @@ export function OpcBossReportCard({
               {report.at > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{formatReportTime(report.at)}</span>
+                  <span className="tabular-nums">{formatOpcFullTime(report.at, false)}</span>
                 </>
               )}
               {!expanded && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-ink-secondary">点击展开报告</span>
+                  <span className="text-ink-secondary">{opcT("report.clickToExpand")}</span>
                 </>
               )}
             </div>
@@ -379,7 +373,7 @@ export function OpcBossReportCard({
             className="inline-flex h-8 items-center gap-1 rounded-full bg-ink/[0.06] px-3 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.11] disabled:opacity-45"
           >
             {draft.working === "revise" ? <Loader2 size={12.5} className="animate-spin" aria-hidden="true" /> : <RotateCcw size={12.5} aria-hidden="true" />}
-            {draft.revising ? "发送修改" : "打回修改"}
+            {draft.revising ? opcT("common.sendRevision") : opcT("common.requestChanges")}
           </button>
           <button
             type="button"
@@ -405,13 +399,18 @@ export function OpcBossReportCard({
               {bot && <BotAvatar bot={bot} size={26} />}
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-medium text-ink">
-                  汇报人：{authorMeta}
+                  {opcT("common.reporter", { author: authorMeta })}
                 </div>
                 <div className="text-[12px] text-ink-tertiary">
                   {report.workflow
-                    ? `来源：固定工作流「${report.workflow.workflowName}」第 ${report.workflow.stepIndex + 1}/${report.workflow.totalSteps} 步「${report.workflow.stepName}」`
-                    : "来源：员工正式交付汇报"}
-                  {report.at > 0 ? ` · ${formatReportTime(report.at)}` : ""}
+                    ? opcT("report.sourceWorkflow", {
+                      workflow: report.workflow.workflowName,
+                      step: report.workflow.stepIndex + 1,
+                      total: report.workflow.totalSteps,
+                      stepName: report.workflow.stepName,
+                    })
+                    : opcT("report.sourceBotReport")}
+                  {report.at > 0 ? ` · ${formatOpcFullTime(report.at, false)}` : ""}
                 </div>
               </div>
             </div>
@@ -420,7 +419,7 @@ export function OpcBossReportCard({
               onClick={() => onJumpChat(report)}
               className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
-              查看原对话 <ArrowUpRight size={13} aria-hidden="true" />
+              {opcT("common.viewOriginalChat")} <ArrowUpRight size={13} aria-hidden="true" />
             </button>
           </div>
 
@@ -434,7 +433,7 @@ export function OpcBossReportCard({
             <div className="border-t border-hairline/45 bg-ink/[0.015] px-5 py-3.5">
               <div className="mb-2.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
                 <Paperclip size={12.5} aria-hidden="true" />
-                <span>汇报附件（{report.attachments.length}）</span>
+                <span>{opcT("common.reportAttachments", { count: report.attachments.length })}</span>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {report.attachments.map(att => (
@@ -452,12 +451,12 @@ export function OpcBossReportCard({
           {draft.revising && (
             <div className="border-t border-hairline/45 bg-inset/50 px-5 py-3.5">
               <label className="block space-y-1.5">
-                <span className="text-[12px] font-medium text-ink-secondary">打回修改意见</span>
+                <span className="text-[12px] font-medium text-ink-secondary">{opcT("report.reviseLabel")}</span>
                 <textarea
                   value={draft.reason}
                   onChange={e => updateDraft({ reason: e.target.value })}
                   rows={2}
-                  placeholder="写一句具体修改意见，点击「发送修改」后将自动派发给汇报人返工并重交正式汇报…"
+                  placeholder={opcT("report.revisePlaceholder")}
                   className="w-full resize-none rounded-xl border border-hairline/70 bg-panel px-3 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-ink/40"
                 />
               </label>
@@ -468,7 +467,7 @@ export function OpcBossReportCard({
                   onClick={() => updateDraft({ revising: false })}
                   className="h-7 rounded-full px-3 text-[12px] text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
                 >
-                  取消批注
+                  {opcT("common.cancelNote")}
                 </button>
                 <button
                   type="button"
@@ -477,7 +476,7 @@ export function OpcBossReportCard({
                   className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.08] px-3 text-[12px] font-medium text-ink hover:bg-ink/[0.14] disabled:opacity-45"
                 >
                   {draft.working === "revise" ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RotateCcw size={12} aria-hidden="true" />}
-                  发送修改
+                  {opcT("common.sendRevision")}
                 </button>
               </div>
             </div>

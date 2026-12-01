@@ -5,7 +5,8 @@ import { isExternalCodingAgentBot } from "../../shared/coding-agents";
 import { api, useStore, openBot, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion } from "./MenuMotion";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
+import { dtCollabShell } from "@/donebot/i18n/collab-shell";
 import { copyText } from "@/lib/copy-text";
 import { allThreadRows, BotDeleteMenuItem, useDeleteAllThreads } from "./BotMenuDelete";
 import { HideDefaultBotItem } from "./DefaultBotControls";
@@ -173,11 +174,7 @@ export function BotContextMenu({
       : undefined;
   const inNamedDept = Boolean(bot.section?.trim());
   const chiefActionLabel = inNamedDept
-    ? (activeLocale() === "zh-tw" || activeLocale() === "zh-hant" || activeLocale() === "zh-hk"
-      ? (bot.chiefOfStaff ? "取消部門協調機器人" : "設為部門協調機器人")
-      : activeLocale() === "zh"
-        ? (bot.chiefOfStaff ? "取消部门协调机器人" : "设为部门协调机器人")
-        : (bot.chiefOfStaff ? "Remove department coordinator" : "Make department coordinator"))
+    ? dtCollabShell(bot.chiefOfStaff ? "role.removeDepartmentCoordinator" : "role.makeDepartmentCoordinator")
     : (bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"));
   const chiefItem = () => item(
     <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
@@ -289,7 +286,7 @@ export function BotContextMenu({
       team ? null : chiefItem(),
       member ? null : item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () => dispatch({ type: "duplicateBot", botId: bot.id })),
       state.config?.donebot?.enabled === true && !state.config?.team && !isExternalCodingAgentBot(bot)
-        ? item(<Store size={16} className="text-ink-secondary" />, "分享到 Bot 广场", () => dispatch({ type: "showMarket", publishBotId: bot.id }))
+        ? item(<Store size={16} className="text-ink-secondary" />, dtCollabShell("shell.shareToBotMarket"), () => dispatch({ type: "showMarket", publishBotId: bot.id }))
         : null,
       owner,
       ...moveToTeam.items(bot, item),
@@ -452,7 +449,7 @@ export function BotContextMenu({
         ),
         state.config?.donebot?.enabled === true && !state.config?.team && !isExternalCodingAgentBot(bot) && item(
           <Store size={16} className="text-ink-secondary" />,
-          "分享到 Bot 广场",
+          dtCollabShell("shell.shareToBotMarket"),
           () => dispatch({ type: "showMarket", publishBotId: bot.id }),
         ),
         divider("d2"),

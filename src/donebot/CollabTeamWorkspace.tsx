@@ -33,6 +33,7 @@ import { CollabChatView } from "./CollabChatView";
 import { CollabTeamChannelsBar } from "./CollabTeamChannelsBar";
 import { CollabTeamTaskDialog, type TaskFromMessageSeed } from "./CollabTeamTaskDialog";
 import { CollabTeamTasksView } from "./CollabTeamTasksView";
+import { dtCollabTeam } from "./i18n/collab-team";
 
 export function CollabTeamWorkspace({
   team,
@@ -76,16 +77,19 @@ export function CollabTeamWorkspace({
 
   const handleConvertMessageToTask = (msg: DoneBotChatMessage) => {
     const sender = msg.sender_kind === "bot"
-      ? (msg.sender_bot_name || "机器人")
+      ? (msg.sender_bot_name || dtCollabTeam("workspace.botFallback"))
       : displayPersonName({
         remark: msg.sender_remark,
         nickname: msg.sender_nickname,
         email: msg.sender_email,
       });
+    const fileName = msg.file_name || dtCollabTeam("workspace.fileFallback");
     const rawText = msg.kind === "file"
-      ? (msg.body?.trim() ? `${msg.body.trim()}（附件：${msg.file_name || "文件"}）` : `处理附件：${msg.file_name || "文件"}`)
+      ? (msg.body?.trim()
+        ? dtCollabTeam("workspace.msgWithAttachment", { body: msg.body.trim(), file: fileName })
+        : dtCollabTeam("workspace.handleAttachment", { file: fileName }))
       : msg.body.trim();
-    const firstLine = rawText.split(/\r?\n/)[0]?.trim() || "处理频道讨论事项";
+    const firstLine = rawText.split(/\r?\n/)[0]?.trim() || dtCollabTeam("workspace.defaultTaskTitle");
     const defaultTitle = firstLine.length > 60 ? `${firstLine.slice(0, 60)}…` : firstLine;
     setTaskDialog({
       open: true,
@@ -96,7 +100,7 @@ export function CollabTeamWorkspace({
         scopeType: chatScopeType,
         targetId: chatTargetId,
         messageId: msg.id,
-        quote: `${sender}：${rawText.slice(0, 400)}`,
+        quote: dtCollabTeam("workspace.quoteFormat", { sender, text: rawText.slice(0, 400) }),
         defaultTitle,
       },
     });
@@ -107,13 +111,12 @@ export function CollabTeamWorkspace({
       data-collab-team-workspace={team.id}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      {/* Unified Team Header */}
       <header {...dragProps} className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-ink/[0.06] px-4 max-md:pl-12">
         <button
           type="button"
           data-collab-chat-head-pill=""
           aria-expanded={rightPanelOpen}
-          title={rightPanelOpen ? "收起右侧详情栏" : "展开右侧详情栏"}
+          title={dtCollabTeam(rightPanelOpen ? "workspace.collapseDetailPanel" : "workspace.expandDetailPanel")}
           onClick={() => toggleCollabRightPanel()}
           className={cn(
             "group flex min-w-0 max-w-[min(45%,300px)] items-center gap-2 rounded-full py-[6px] pl-[7px] pr-[13px] text-ink",
@@ -123,16 +126,17 @@ export function CollabTeamWorkspace({
         >
           <CollabTeamBadge name={team.name} avatarUrl={team.avatar_url} size={26} />
           <span dir="auto" className="min-w-0 truncate text-[14px] font-medium leading-5">{team.name}</span>
-          <span className="shrink-0 text-[12px] text-ink-tertiary">{members.length} 位成员</span>
+          <span className="shrink-0 text-[12px] text-ink-tertiary">
+            {members.length === 1 ? dtCollabTeam("workspace.memberCountOne") : dtCollabTeam("workspace.memberCount", { count: members.length })}
+          </span>
           {!rightPanelOpen && (
             <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5" />
           )}
         </button>
 
-        {/* Center view switcher: 频道聊天 | 任务分工 */}
         <div
           role="tablist"
-          aria-label="团队工作视图"
+          aria-label={dtCollabTeam("workspace.viewTabsLabel")}
           className="flex shrink-0 items-center rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-inset ring-ink/[0.08]"
         >
           <button
@@ -149,7 +153,7 @@ export function CollabTeamWorkspace({
             )}
           >
             <MessageSquare size={13} aria-hidden="true" />
-            <span>频道聊天</span>
+            <span>{dtCollabTeam("workspace.tab.channels")}</span>
             {unreadTotal > 0 && (
               <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-4 tabular-nums text-white">
                 {unreadTotal > 99 ? "99+" : unreadTotal}
@@ -170,7 +174,7 @@ export function CollabTeamWorkspace({
             )}
           >
             <ListTodo size={13} aria-hidden="true" />
-            <span>任务分工</span>
+            <span>{dtCollabTeam("workspace.tab.tasks")}</span>
             {pendingTasks > 0 && (
               <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 tabular-nums text-accent-ink">
                 {pendingTasks > 99 ? "99+" : pendingTasks}
@@ -184,8 +188,8 @@ export function CollabTeamWorkspace({
             <button
               type="button"
               data-collab-chat-invite=""
-              aria-label="邀请团队成员"
-              title="邀请团队成员"
+              aria-label={dtCollabTeam("workspace.inviteMembers")}
+              title={dtCollabTeam("workspace.inviteMembers")}
               onClick={() => openCollabDialog({ kind: "invite-team", teamId: team.id })}
               className={roundButtonCls}
             >
@@ -195,8 +199,8 @@ export function CollabTeamWorkspace({
           <button
             type="button"
             data-collab-toggle-panel=""
-            aria-label={rightPanelOpen ? "收起右侧栏" : "展开右侧栏"}
-            title={rightPanelOpen ? "收起右侧栏" : "展开右侧栏"}
+            aria-label={dtCollabTeam(rightPanelOpen ? "workspace.collapseRightPanel" : "workspace.expandRightPanel")}
+            title={dtCollabTeam(rightPanelOpen ? "workspace.collapseRightPanel" : "workspace.expandRightPanel")}
             aria-pressed={rightPanelOpen}
             onClick={() => toggleCollabRightPanel()}
             className={cn(roundButtonCls, rightPanelOpen && "bg-ink/[0.12]")}

@@ -7,6 +7,7 @@ import {
   type LocalKwsAssets,
   type LocalKwsStandbySession,
 } from "@/donebot/voice/local-kws-standby";
+import { dtVoicePet, type VoicePetMessageKey } from "@/donebot/i18n/voice-pet";
 import { buildWakePhrase, matchWakeWord, sanitizeWakeWord, type PetVoicePhase, type PetVoiceState } from "./pet-protocol";
 
 const COMMAND_ENDPOINT_MS = 950;
@@ -61,43 +62,53 @@ export interface SpeechBridgeLike {
   callActive?: (active: boolean) => Promise<void> | void;
 }
 
-const SPEECH_ERROR_TEXT: Record<string, { text: string; needsMicSettings?: boolean; fatal?: boolean }> = {
+const SPEECH_ERROR_SPECS: Record<string, { textKey: VoicePetMessageKey; needsMicSettings?: boolean; fatal?: boolean }> = {
   "speech-not-authorized": {
-    text: "请先在系统设置 → 隐私与安全性中允许 DoneBot 使用麦克风和语音识别。",
+    textKey: "pet.voice.error.speechNotAuthorized",
     needsMicSettings: true,
     fatal: true,
   },
   "microphone-blocked": {
-    text: "请先在系统设置 → 隐私与安全性中允许 DoneBot 使用麦克风。",
+    textKey: "pet.voice.error.microphoneBlocked",
     needsMicSettings: true,
     fatal: true,
   },
   "microphone-missing": {
-    text: "未检测到可用的麦克风设备，请检查录音设备后重试。",
+    textKey: "pet.voice.error.microphoneMissing",
     fatal: true,
   },
   "dictation-disabled": {
-    text: "请先在系统设置 → 键盘中开启听写功能。",
+    textKey: "pet.voice.error.dictationDisabled",
     needsMicSettings: true,
     fatal: true,
   },
   "unsupported-platform": {
-    text: "当前系统暂不支持原生语音识别，请登录 DoneBot 账号使用云端语音对话。",
+    textKey: "pet.voice.error.unsupportedPlatform",
     fatal: true,
   },
   "mic-failed": {
-    text: "麦克风启动失败，请检查录音设备后重试。",
+    textKey: "voice.mic.failed",
   },
   "microphone-failed": {
-    text: "麦克风启动失败，请检查录音设备后重试。",
+    textKey: "voice.mic.failed",
   },
   "recognizer-unavailable": {
-    text: "语音识别暂时不可用，请稍后重试。",
+    textKey: "pet.voice.error.recognizerUnavailable",
   },
   "asr_unavailable": {
-    text: "云端流式语音识别暂不可用，请稍后重试。",
+    textKey: "pet.voice.error.asrUnavailable",
   },
 };
+
+function resolveSpeechError(code: string): { text: string; needsMicSettings?: boolean; fatal?: boolean } | undefined {
+  const spec = Object.hasOwn(SPEECH_ERROR_SPECS, code) ? SPEECH_ERROR_SPECS[code] : undefined;
+  if (!spec) return undefined;
+  return {
+    text: dtVoicePet(spec.textKey),
+    needsMicSettings: spec.needsMicSettings,
+    fatal: spec.fatal,
+  };
+}
 
 export function createPetVoiceController(deps: {
   bridge: () => SpeechBridgeLike | undefined;
@@ -265,7 +276,7 @@ export function createPetVoiceController(deps: {
         wakeEnabled: false,
         phase: "idle",
         heard: "",
-        error: "当前环境暂不支持语音唤醒。",
+        error: dtVoicePet("pet.voice.wakeUnsupported"),
         needsMicSettings: false,
       });
       return;
@@ -315,16 +326,16 @@ export function createPetVoiceController(deps: {
       const reason = info?.reason ?? "";
       const elapsed = Date.now() - startedAt;
 
-      if (reason && SPEECH_ERROR_TEXT[reason]?.fatal) {
-        const mapped = SPEECH_ERROR_TEXT[reason]!;
+      const mappedFatal = reason ? resolveSpeechError(reason) : undefined;
+      if (mappedFatal?.fatal) {
         wakeEnabled = false;
         emit({
           active: false,
           wakeEnabled: false,
           phase: "idle",
           heard: "",
-          error: mapped.text,
-          needsMicSettings: mapped.needsMicSettings,
+          error: mappedFatal.text,
+          needsMicSettings: mappedFatal.needsMicSettings,
         });
         return;
       }
@@ -334,13 +345,13 @@ export function createPetVoiceController(deps: {
         consecutiveFastFails += 1;
         if (consecutiveFastFails >= MAX_CONSECUTIVE_FAST_FAILS) {
           wakeEnabled = false;
-          const mapped = SPEECH_ERROR_TEXT[reason];
+          const mapped = resolveSpeechError(reason);
           emit({
             active: false,
             wakeEnabled: false,
             phase: "idle",
             heard: "",
-            error: mapped?.text ?? "语音唤醒未能正常启动，请检查系统麦克风和语音识别权限后重新开启。",
+            error: mapped?.text ?? dtVoicePet("pet.voice.wakeCircuitBroken"),
             needsMicSettings: true,
           });
           return;
@@ -369,7 +380,7 @@ export function createPetVoiceController(deps: {
       consecutiveFastFails += 1;
       if (consecutiveFastFails >= MAX_CONSECUTIVE_FAST_FAILS) {
         wakeEnabled = false;
-        emit({ active: false, wakeEnabled: false, phase: "idle", heard: "", error: "语音唤醒启动失败，请稍后重试。" });
+        emit({ active: false, wakeEnabled: false, phase: "idle", heard: "", error: dtVoicePet("pet.voice.wakeStartFailed") });
         return;
       }
       scheduleWakeStandby(3_000);
@@ -409,34 +420,33 @@ export function createPetVoiceController(deps: {
             wakeEnabled: false,
             phase: "idle",
             heard: "",
-            error: message || "离线唤醒模型不可用。",
+            error: message || dtVoicePet("pet.voice.kwsModelUnavailable"),
             needsMicSettings: false,
           });
           return;
         }
-        if (code === "kws-invalid-keyword" || fatal || SPEECH_ERROR_TEXT[code]?.fatal) {
-          const mapped = SPEECH_ERROR_TEXT[code];
+        const mappedError = resolveSpeechError(code);
+        if (code === "kws-invalid-keyword" || fatal || mappedError?.fatal) {
           wakeEnabled = false;
           emit({
             active: false,
             wakeEnabled: false,
             phase: "idle",
             heard: "",
-            error: mapped?.text ?? message,
-            needsMicSettings: mapped?.needsMicSettings === true || code === "microphone-blocked",
+            error: mappedError?.text ?? message,
+            needsMicSettings: mappedError?.needsMicSettings === true || code === "microphone-blocked",
           });
           return;
         }
         consecutiveFastFails += 1;
         if (consecutiveFastFails >= MAX_CONSECUTIVE_FAST_FAILS) {
           wakeEnabled = false;
-          const mapped = SPEECH_ERROR_TEXT[code];
           emit({
             active: false,
             wakeEnabled: false,
             phase: "idle",
             heard: "",
-            error: mapped?.text ?? message ?? "离线语音唤醒未能正常启动，请检查麦克风权限后重试。",
+            error: mappedError?.text ?? message ?? dtVoicePet("pet.voice.kwsStartFailed"),
             needsMicSettings: code === "microphone-blocked" || code === "mic-failed",
           });
           return;
@@ -468,7 +478,7 @@ export function createPetVoiceController(deps: {
         active: false,
         phase: "idle",
         heard: "",
-        error: "当前环境暂不支持语音对话，请使用输入栏。",
+        error: dtVoicePet("pet.voice.chatUnsupported"),
         needsMicSettings: false,
       });
       return;
@@ -520,15 +530,15 @@ export function createPetVoiceController(deps: {
         return;
       }
 
-      if (reason && (SPEECH_ERROR_TEXT[reason] || info?.code === 1)) {
-        const mapped = SPEECH_ERROR_TEXT[reason];
+      const mappedCmdErr = reason ? resolveSpeechError(reason) : undefined;
+      if (reason && (mappedCmdErr || info?.code === 1)) {
         void deps.bridge()?.callActive?.(false);
         emit({
           active: false,
           phase: "idle",
           heard: "",
-          error: mapped?.text ?? info?.message ?? "语音识别中断，请重试。",
-          needsMicSettings: mapped?.needsMicSettings,
+          error: mappedCmdErr?.text ?? info?.message ?? dtVoicePet("pet.voice.recognitionInterrupted"),
+          needsMicSettings: mappedCmdErr?.needsMicSettings,
         });
         return;
       }
@@ -574,7 +584,7 @@ export function createPetVoiceController(deps: {
       clearTimers();
       detachListeners();
       void deps.bridge()?.callActive?.(false);
-      emit({ active: false, phase: "idle", heard: "", error: "语音识别启动失败，请重试。" });
+      emit({ active: false, phase: "idle", heard: "", error: dtVoicePet("pet.voice.recognitionStartFailed") });
       scheduleWakeStandby(2_500);
     }
   };

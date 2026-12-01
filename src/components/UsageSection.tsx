@@ -6,7 +6,9 @@ import { listenLiveFrames } from "@/lib/live-events";
 import { formatTokens, hasFiniteCost, headlineTokens } from "@/lib/usage";
 import { fetchTraces, formatCost, formatDuration, USAGE_PERIODS, usageExportHref, usagePeriodRange, type UsagePeriod } from "@/lib/usage-trace";
 import { formatCny } from "@/donebot/market-api";
+import { dtSettings } from "@/donebot/i18n/settings";
 import { opcApi } from "@/donebot/opc-api";
+import { doneBotSpendWindow } from "@/donebot/spend-period";
 import { api, useStore } from "@/state/store";
 import type { LocaleKey } from "@/locales";
 import type { OpcSpendResponse } from "../../shared/donebot-opc";
@@ -20,22 +22,6 @@ import { LiveBadge, modelName, StatStrip, totalsStats } from "./usage/TraceWater
 export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "department";
 const ALL_OTHER_GROUPINGS: readonly UsageGroupBy[] = ["model", "department", "day", "routine", "user", "engine"];
 const DONEBOT_OTHER_GROUPINGS: readonly UsageGroupBy[] = ["model", "department", "day", "routine", "user"];
-
-const PERIOD_SPEND_DAYS: Record<UsagePeriod, number> = {
-  today: 1,
-  week: 7,
-  month: 30,
-  lastMonth: 30,
-  days30: 30,
-};
-
-const PERIOD_SPEND_LABELS: Record<UsagePeriod, string> = {
-  today: "今日",
-  week: "近 7 天",
-  month: "近 30 天",
-  lastMonth: "近 30 天",
-  days30: "近 30 天",
-};
 
 export interface UsageGroup {
   key: string;
@@ -97,17 +83,64 @@ function useUsageGroups(range: { from: string; to: string }, groupBy: UsageGroup
   return summary;
 }
 
-export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: readonly UsageGroup[] }) {
+export function GroupBars({
+  groupBy,
+  groups,
+  donebotGateway = false,
+  spend = null,
+}: {
+  groupBy: UsageGroupBy;
+  groups: readonly UsageGroup[];
+  donebotGateway?: boolean;
+  spend?: OpcSpendResponse | null;
+}) {
   const { state } = useStore();
-  const top = [...groups].sort((a, b) => headlineTokens(b) - headlineTokens(a)).slice(0, 6);
-  const max = Math.max(...top.map(headlineTokens), 0);
-  if (!top.length || max <= 0) return <p className="py-2 text-[13px] text-ink-tertiary">{t("usage.page.whereEmpty")}</p>;
+  const merged = useMemo(() => {
+    if (!donebotGateway || groupBy !== "bot" || !spend?.bots.length) return groups;
+    const byKey = new Map(groups.map((item) => [item.key, item]));
+    for (const botSpend of spend.bots) {
+      if (botSpend.totalCost <= 0) continue;
+      const key = `bot:${botSpend.botId}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          key,
+          label: botSpend.botName,
+          turns: botSpend.eventCount,
+          input: 0,
+          output: 0,
+          cachedInput: 0,
+          costUsd: null,
+        });
+      }
+    }
+    return [...byKey.values()];
+  }, [donebotGateway, groupBy, groups, spend]);
+
+  const botSpendOf = (key: string) => (
+    donebotGateway && groupBy === "bot"
+      ? spend?.bots.find((item) => `bot:${item.botId}` === key)?.totalCost ?? 0
+      : 0
+  );
+  const top = [...merged]
+    .sort((a, b) => (botSpendOf(b.key) - botSpendOf(a.key)) || (headlineTokens(b) - headlineTokens(a)))
+    .slice(0, 6);
+  const maxTokens = Math.max(...top.map(headlineTokens), 0);
+  const maxSpend = Math.max(...top.map((item) => botSpendOf(item.key)), 0);
+  if (!top.length || (maxTokens <= 0 && maxSpend <= 0)) {
+    return <p className="py-2 text-[13px] text-ink-tertiary">{t("usage.page.whereEmpty")}</p>;
+  }
   return (
     <ul className="flex flex-col gap-2.5">
       {top.map((group) => {
         const tokens = headlineTokens(group);
-        const pct = tokens > 0 ? Math.max(3, (tokens / max) * 100) : 0;
+        const botSpend = botSpendOf(group.key);
+        const pct = maxSpend > 0 && donebotGateway && groupBy === "bot"
+          ? (botSpend > 0 ? Math.max(3, (botSpend / maxSpend) * 100) : 0)
+          : (maxTokens > 0 && tokens > 0 ? Math.max(3, (tokens / maxTokens) * 100) : 0);
         const bot = groupBy === "bot" ? state.bots.find((item) => `bot:${item.id}` === group.key) : undefined;
+        const costText = donebotGateway
+          ? (botSpend > 0 ? formatCny(botSpend) : null)
+          : (hasFiniteCost(group.costUsd) && group.costUsd > 0 ? formatCost(group.costUsd) : null);
         return (
           <li
             key={group.key}
@@ -116,16 +149,16 @@ export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: 
           >
             <span className="flex min-w-0 items-center gap-2 text-ink">
               {bot && <BotAvatar bot={bot} state="idle" size={18} animated={false} />}
-              <span className={cn("truncate", tokens <= 0 && "text-ink-tertiary")}>
+              <span className={cn("truncate", tokens <= 0 && botSpend <= 0 && "text-ink-tertiary")}>
                 {groupBy === "model" ? modelName(group.label, state.instances) : usageGroupLabel(groupBy, group)}
               </span>
             </span>
             <span className="h-1.5 overflow-hidden rounded-full bg-inset">
               {pct > 0 && <span className="block h-full rounded-full bg-accent/80 transition-[width] duration-200" style={{ width: `${pct}%` }} />}
             </span>
-            <span className={cn("min-w-[3.75rem] whitespace-nowrap text-right tabular-nums", tokens > 0 ? "text-ink-secondary" : "text-ink-tertiary")}>
-              {formatTokens(tokens)}
-              {hasFiniteCost(group.costUsd) && group.costUsd > 0 && ` · ${formatCost(group.costUsd)}`}
+            <span className={cn("min-w-[3.75rem] whitespace-nowrap text-right tabular-nums", tokens > 0 || botSpend > 0 ? "text-ink-secondary" : "text-ink-tertiary")}>
+              {tokens > 0 ? formatTokens(tokens) : null}
+              {tokens > 0 && costText ? ` · ${costText}` : costText ?? (tokens <= 0 ? formatTokens(tokens) : null)}
             </span>
           </li>
         );
@@ -136,17 +169,17 @@ export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: 
 
 function GatewaySpendCard({ spend, periodLabel }: { spend: OpcSpendResponse; periodLabel: string }) {
   const items = [
-    { label: "LLM 对话", value: spend.llmCost },
-    { label: "图片生成", value: spend.imageCost },
-    { label: "视频生成", value: spend.videoCost },
-    { label: "音乐生成", value: spend.musicCost },
+    { key: "llm", label: dtSettings("usage.gatewaySpend.llm"), value: spend.llmCost },
+    { key: "image", label: dtSettings("usage.gatewaySpend.image"), value: spend.imageCost },
+    { key: "video", label: dtSettings("usage.gatewaySpend.video"), value: spend.videoCost },
+    { key: "music", label: dtSettings("usage.gatewaySpend.music"), value: spend.musicCost },
   ];
   return (
-    <section className="@container overflow-hidden rounded-2xl border border-hairline/55 bg-card" aria-label="网关真实算力消费">
+    <section className="@container overflow-hidden rounded-2xl border border-hairline/55 bg-card" aria-label={dtSettings("usage.gatewaySpend.aria")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline/40 px-4 py-3">
         <div className="flex items-baseline gap-2">
-          <h3 className="text-[14px] font-semibold text-ink">真实算力消费</h3>
-          <span className="text-[12px] text-ink-tertiary">{periodLabel} · 网关实时结算</span>
+          <h3 className="text-[14px] font-semibold text-ink">{dtSettings("usage.gatewaySpend.title")}</h3>
+          <span className="text-[12px] text-ink-tertiary">{dtSettings("usage.gatewaySpend.subtitle", { period: periodLabel })}</span>
         </div>
         <span className="whitespace-nowrap text-[20px] font-semibold tracking-tight tabular-nums text-ink">
           {formatCny(spend.totalCost)}
@@ -154,7 +187,7 @@ function GatewaySpendCard({ spend, periodLabel }: { spend: OpcSpendResponse; per
       </div>
       <dl className="grid grid-cols-2 gap-px bg-hairline/35 @[420px]:grid-cols-4">
         {items.map((item) => (
-          <div key={item.label} className="min-w-0 bg-card px-4 py-2.5">
+          <div key={item.key} className="min-w-0 bg-card px-4 py-2.5">
             <dt className="truncate text-[11px] text-ink-tertiary">{item.label}</dt>
             <dd className={cn("mt-0.5 whitespace-nowrap text-[14px] font-medium tabular-nums", item.value > 0 ? "text-ink" : "text-ink-tertiary")}>
               {formatCny(item.value)}
@@ -170,11 +203,13 @@ function WhereItWent({
   range,
   version,
   donebotGateway,
+  spend,
   onBudget,
 }: {
   range: { from: string; to: string };
   version: number;
   donebotGateway: boolean;
+  spend: OpcSpendResponse | null;
   onBudget: (budget: BudgetState | null) => void;
 }) {
   const groupings = donebotGateway ? DONEBOT_OTHER_GROUPINGS : ALL_OTHER_GROUPINGS;
@@ -189,7 +224,7 @@ function WhereItWent({
       <div className="mt-4 grid grid-cols-1 gap-5 @[680px]:grid-cols-2 @[680px]:gap-6">
         <div className="min-w-0">
           <div className="mb-3 text-[12px] font-medium text-ink-tertiary">{t(GROUP_LABEL_KEYS.bot)}</div>
-          {byBot ? <GroupBars groupBy="bot" groups={byBot.groups} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
+          {byBot ? <GroupBars groupBy="bot" groups={byBot.groups} donebotGateway={donebotGateway} spend={spend} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
         </div>
         <div className="min-w-0 border-t border-hairline/40 pt-4 @[680px]:border-l @[680px]:border-t-0 @[680px]:pl-6 @[680px]:pt-0">
           <div
@@ -215,7 +250,7 @@ function WhereItWent({
               </button>
             ))}
           </div>
-          {byOther?.groupBy === activeOther ? <GroupBars groupBy={activeOther} groups={byOther.groups} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
+          {byOther?.groupBy === activeOther ? <GroupBars groupBy={activeOther} groups={byOther.groups} donebotGateway={donebotGateway} spend={spend} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
         </div>
       </div>
     </section>
@@ -228,8 +263,9 @@ function startedLabel(at: number): string {
 
 export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () => void }) {
   const { state } = useStore();
+  const donebotGateway = Boolean(state.config?.donebot?.enabled);
   const title = root.title || t(`trace.source.${root.source}`, { bot: root.bots[0]?.name ?? "" });
-  const showCost = hasFiniteCost(root.costUsd);
+  const showCost = !donebotGateway && hasFiniteCost(root.costUsd);
   return (
     <li>
       <button
@@ -249,7 +285,7 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-medium text-ink">{title}</span>
           <span className="mt-0.5 block truncate text-[12px] text-ink-tertiary">
-            {startedLabel(root.startedAt)} · {root.bots.map((bot) => bot.name).join("、")}
+            {startedLabel(root.startedAt)} · {root.bots.map((bot) => bot.name).join(dtSettings("usage.listSeparator"))}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2 text-[12px] tabular-nums text-ink-secondary">
@@ -297,7 +333,7 @@ export function UsageSection() {
   useEffect(() => {
     if (!donebotGateway) { setSpend(null); return; }
     let current = true;
-    void opcApi.getSpend(PERIOD_SPEND_DAYS[period])
+    void opcApi.getSpend(doneBotSpendWindow(period))
       .then((next) => { if (current) setSpend(next.available ? next : null); })
       .catch(() => { if (current) setSpend(null); });
     return () => { current = false; };
@@ -323,11 +359,11 @@ export function UsageSection() {
   const statItems = useMemo(() => {
     if (!list) return null;
     const base = totalsStats(list.totals, t("trace.stat.time"));
-    if (spend && !hasFiniteCost(list.totals.costUsd)) {
-      return base.map((item, idx) => (idx === 1 ? { ...item, value: formatCny(spend.totalCost) } : item));
+    if (donebotGateway) {
+      return base.map((item, idx) => (idx === 1 ? { ...item, value: spend ? formatCny(spend.totalCost) : "—" } : item));
     }
     return base;
-  }, [list, spend]);
+  }, [donebotGateway, list, spend]);
 
   return (
     <div className="@container flex flex-col gap-4" data-testid="usage-page">
@@ -356,12 +392,12 @@ export function UsageSection() {
         )} />
       ) : (
         <>
-          {spend && <GatewaySpendCard spend={spend} periodLabel={PERIOD_SPEND_LABELS[period]} />}
+          {spend && <GatewaySpendCard spend={spend} periodLabel={t(PERIOD_LABEL_KEYS[period])} />}
           <section className="overflow-hidden rounded-2xl border border-hairline/55 bg-card" data-testid="usage-totals">
             {statItems ? <StatStrip items={statItems} />
               : <div className="flex items-center gap-2 p-5 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("common.checking")}</div>}
           </section>
-          <WhereItWent range={range} version={version} donebotGateway={donebotGateway} onBudget={setBudget} />
+          <WhereItWent range={range} version={version} donebotGateway={donebotGateway} spend={spend} onBudget={setBudget} />
           <section className="rounded-2xl border border-hairline/55 bg-card p-2" aria-label={t("usage.page.runs")}>
             <div className="px-3 pb-2 pt-2.5">
               <h3 className="text-[14px] font-semibold text-ink">{t("usage.page.runs")}</h3>

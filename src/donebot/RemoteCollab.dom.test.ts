@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type { CollabOverview } from "./collab-types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,6 +94,16 @@ async function mount() {
   await act(async () => { await Promise.resolve(); });
 }
 
+beforeAll(async () => {
+  await loadLocale("zh");
+  await loadLocale("zh-tw");
+  setLocale("en");
+});
+
+beforeEach(() => {
+  setLocale("zh");
+});
+
 afterEach(async () => {
   if (root) {
     await act(async () => { root!.unmount(); });
@@ -103,6 +114,7 @@ afterEach(async () => {
   delete (window as { ogb?: unknown }).ogb;
   resetCollabStore();
   fixture.api.mockReset();
+  setLocale("en");
 });
 
 describe("RemoteCollab", () => {
@@ -187,5 +199,32 @@ describe("RemoteCollab", () => {
     const joinTeamBtn = [...container!.querySelectorAll("button")].find(b => b.textContent === "加入团队")!;
     await act(async () => { joinTeamBtn.click(); });
     expect(fixture.api).toHaveBeenCalledWith(`/api/donebot/collab/teams/invitations/${incomingInvId}/accept`, { method: "POST", body: "{}" });
+  });
+
+  it("renders RemoteCollab tabs and labels in en and zh-tw", async () => {
+    const overview = makeOverview();
+    fixture.api.mockImplementation(async (path) => {
+      if (path === "/api/donebot/collab/overview") return overview;
+      if (path === `/api/donebot/collab/teams/${teamId}/invitations`) return [];
+      return { ok: true };
+    });
+
+    setLocale("en");
+    await mount();
+    expect(container!.textContent).toContain("Shared folders");
+    expect(container!.textContent).toContain("Shared bots");
+    expect(container!.textContent).toContain("Friends & Teams");
+    expect(container!.textContent).toContain("Direct local folder sharing");
+    expect(container!.textContent).toContain("Browse files");
+    expect(container!.textContent).toContain("Read-only");
+
+    setLocale("zh-tw");
+    await act(async () => { root!.render(createElement(RemoteCollab, { standalone: true })); });
+    expect(container!.textContent).toContain("共享資料夾");
+    expect(container!.textContent).toContain("共享機器人");
+    expect(container!.textContent).toContain("好友與團隊");
+    expect(container!.textContent).toContain("本機資料夾直連共享");
+    expect(container!.textContent).toContain("瀏覽檔案");
+    expect(container!.textContent).toContain("唯讀");
   });
 });

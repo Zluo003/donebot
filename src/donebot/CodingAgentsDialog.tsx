@@ -20,6 +20,7 @@ import { api, openBot, useStore, type Bot } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import { CodingAgentAvatar } from "./CodingAgentAvatar";
+import { dtCollabShell } from "./i18n/collab-shell";
 import "./coding-agents.css";
 
 interface AuthFlowView {
@@ -31,10 +32,10 @@ interface AuthFlowView {
 }
 
 function sourceLabel(source: ExternalCodingAgentStatus["source"]): string {
-  if (source === "desktop") return "桌面端";
-  if (source === "managed") return "官方运行时";
-  if (source === "cli") return "CLI";
-  return "未安装";
+  if (source === "desktop") return dtCollabShell("codingAgents.source.desktop");
+  if (source === "managed") return dtCollabShell("codingAgents.source.managed");
+  if (source === "cli") return dtCollabShell("codingAgents.source.cli");
+  return dtCollabShell("codingAgents.source.none");
 }
 
 function isOutsideRect(event: PointerEvent, dialog: HTMLDialogElement): boolean {
@@ -83,7 +84,7 @@ export function CodingAgentsDialog({
       );
       setAgents(Array.isArray(data.agents) ? data.agents : []);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "检测本机编程 Agent 失败。");
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.detect"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -139,7 +140,7 @@ export function CodingAgentsDialog({
             setAuthFlow(null);
             void loadAgents(true);
           } else if (phase === "failed" || phase === "expired" || phase === "cancelled") {
-            setError(res.auth?.message || "登录未完成，请重试。");
+            setError(res.auth?.message || dtCollabShell("codingAgents.err.authIncomplete"));
             setAuthFlow(null);
           }
         })
@@ -194,7 +195,7 @@ export function CodingAgentsDialog({
       setCustomCwd("");
       closeDialog();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `创建 ${agent.displayName} 失败。`);
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.create", { name: agent.displayName }));
     } finally {
       setBusyAgentId(null);
     }
@@ -214,7 +215,7 @@ export function CodingAgentsDialog({
         await loadAgents(true);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `安装 ${agent.displayName} 运行时失败。`);
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.install", { name: agent.displayName }));
     } finally {
       setBusyAgentId(null);
     }
@@ -246,7 +247,7 @@ export function CodingAgentsDialog({
         }
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `发起 ${agent.displayName} 登录失败。`);
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.startAuth", { name: agent.displayName }));
     } finally {
       setBusyAgentId(null);
     }
@@ -272,7 +273,7 @@ export function CodingAgentsDialog({
         await loadAgents(true);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "提交授权回调失败。");
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.callback"));
     } finally {
       setCompletingAuth(false);
     }
@@ -290,7 +291,7 @@ export function CodingAgentsDialog({
         setAgents((prev) => prev.map((item) => (item.id === agent.id ? res.agent : item)));
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `刷新 ${agent.displayName} 状态失败。`);
+      setError(cause instanceof Error ? cause.message : dtCollabShell("codingAgents.err.refresh", { name: agent.displayName }));
     } finally {
       setBusyAgentId(null);
     }
@@ -308,10 +309,10 @@ export function CodingAgentsDialog({
         <header className="flex items-start justify-between gap-3 border-b border-hairline/40 px-5 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="text-[16px] font-semibold tracking-tight text-ink">
-              接入外部编程 Agent
+              {dtCollabShell("shell.connectCodingAgent")}
             </h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-              自动检测本机已安装的官方桌面应用或 CLI，继续使用你自己的订阅或账号，不经过 DoneBot 网关。
+              {dtCollabShell("codingAgents.subtitle")}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -322,12 +323,12 @@ export function CodingAgentsDialog({
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-hairline/50 bg-raised/70 px-2.5 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-50"
             >
               <RefreshCw size={13} className={cn(refreshing && "animate-spin")} aria-hidden="true" />
-              重新检测
+              {dtCollabShell("codingAgents.redetect")}
             </button>
             <button
               type="button"
               onClick={closeDialog}
-              aria-label="关闭窗口"
+              aria-label={dtCollabShell("codingAgents.closeDialog")}
               className="flex size-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
             >
               <X size={16} aria-hidden="true" />
@@ -337,7 +338,7 @@ export function CodingAgentsDialog({
 
         <div className="flex items-center gap-2 border-b border-hairline/30 bg-inset/60 px-5 py-2.5 text-[12px] text-ink-secondary">
           <ShieldAlert size={14} className="shrink-0 text-warning" aria-hidden="true" />
-          <span>外部本地编程 Agent 仅限个人本机使用（可加入本机机器人群聊），不允许加入好友群聊或团队群聊。</span>
+          <span>{dtCollabShell("codingAgents.localOnlyNotice")}</span>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -355,19 +356,19 @@ export function CodingAgentsDialog({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-medium">
                   <Loader2 size={14} className="animate-spin text-accent" aria-hidden="true" />
-                  <span>正在等待浏览器完成登录授权…</span>
+                  <span>{dtCollabShell("codingAgents.auth.waiting")}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setAuthFlow(null)}
                   className="text-[12px] text-ink-secondary hover:text-ink"
                 >
-                  取消等待
+                  {dtCollabShell("codingAgents.auth.cancel")}
                 </button>
               </div>
               {authFlow.userCode && (
                 <div className="mt-2 flex items-center gap-2 text-[12px] text-ink-secondary">
-                  <span>授权码：</span>
+                  <span>{dtCollabShell("codingAgents.auth.codeLabel")}</span>
                   <code className="rounded bg-inset px-2 py-0.5 font-mono text-[13px] font-semibold text-ink">
                     {authFlow.userCode}
                   </code>
@@ -382,7 +383,7 @@ export function CodingAgentsDialog({
                   }}
                   className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
                 >
-                  打开登录页面
+                  {dtCollabShell("codingAgents.auth.openPage")}
                   <ExternalLink size={12} aria-hidden="true" />
                 </button>
               )}
@@ -392,7 +393,7 @@ export function CodingAgentsDialog({
                     type="text"
                     value={callbackUrl}
                     onChange={(event) => setCallbackUrl(event.target.value)}
-                    placeholder="如果浏览器未自动跳回，可粘贴回调地址或授权码"
+                    placeholder={dtCollabShell("codingAgents.auth.callbackPlaceholder")}
                     className="h-7 min-w-0 flex-1 rounded-lg border border-hairline/50 bg-panel px-2.5 text-[12px] text-ink focus:border-accent focus:outline-none"
                   />
                   <button
@@ -401,7 +402,7 @@ export function CodingAgentsDialog({
                     onClick={() => void submitManualCallback()}
                     className="h-7 shrink-0 rounded-lg bg-accent px-2.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-40"
                   >
-                    {completingAuth ? "验证中…" : "完成登录"}
+                    {completingAuth ? dtCollabShell("codingAgents.auth.verifying") : dtCollabShell("codingAgents.auth.complete")}
                   </button>
                 </div>
               )}
@@ -411,7 +412,7 @@ export function CodingAgentsDialog({
           {loading && agents.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-secondary">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-              正在检测本机已安装的编程 Agent…
+              {dtCollabShell("codingAgents.loading")}
             </div>
           ) : (
             <ul className="flex flex-col gap-3">
@@ -438,21 +439,21 @@ export function CodingAgentsDialog({
                           {ready ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">
                               <CheckCircle2 size={11} aria-hidden="true" />
-                              已就绪 · {sourceLabel(agent.source)}
+                              {dtCollabShell("codingAgents.status.ready", { source: sourceLabel(agent.source) })}
                             </span>
                           ) : agent.installed ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">
                               {!agent.version && agent.reason
-                                ? `已检测（${sourceLabel(agent.source)}）· 启动异常`
-                                : `已检测（${sourceLabel(agent.source)}）· 待登录`}
+                                ? dtCollabShell("codingAgents.status.launchError", { source: sourceLabel(agent.source) })
+                                : dtCollabShell("codingAgents.status.signInNeeded", { source: sourceLabel(agent.source) })}
                             </span>
                           ) : agent.desktopAppDetected ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                              已检测到桌面端 · 需初始化引擎
+                              {dtCollabShell("codingAgents.status.desktopNeedsInit")}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-ink-tertiary">
-                              未检测到安装
+                              {dtCollabShell("codingAgents.status.notDetected")}
                             </span>
                           )}
                           {agent.version && (
@@ -466,7 +467,7 @@ export function CodingAgentsDialog({
 
                         {agent.account && (
                           <div className="mt-1 text-[12px] text-ink-tertiary">
-                            当前账号：{agent.account}
+                            {dtCollabShell("codingAgents.account", { account: agent.account })}
                           </div>
                         )}
 
@@ -486,7 +487,7 @@ export function CodingAgentsDialog({
                                 className="inline-flex items-center gap-1 rounded-lg border border-hairline/40 bg-inset/80 px-2 py-1 text-[12px] font-medium text-ink hover:bg-raised"
                               >
                                 <MessageSquare size={11} className="text-accent" aria-hidden="true" />
-                                <span>打开 {bot.name}</span>
+                                <span>{dtCollabShell("codingAgents.openBot", { name: bot.name })}</span>
                               </button>
                             ))}
                           </div>
@@ -502,7 +503,7 @@ export function CodingAgentsDialog({
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
                           >
                             {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                            一键安装
+                            {dtCollabShell("codingAgents.install")}
                           </button>
                         ) : agent.installed && !agent.authenticated && agent.supportsInAppAuth ? (
                           <button
@@ -512,7 +513,7 @@ export function CodingAgentsDialog({
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
                           >
                             {busy ? <Loader2 size={13} className="animate-spin" /> : <LogIn size={13} />}
-                            立即登录
+                            {dtCollabShell("codingAgents.signIn")}
                           </button>
                         ) : alreadyAdded ? (
                           <button
@@ -521,7 +522,7 @@ export function CodingAgentsDialog({
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-hairline/50 bg-raised/80 px-3 text-[13px] font-medium text-ink hover:bg-raised"
                           >
                             <MessageSquare size={13} className="text-accent" aria-hidden="true" />
-                            进入对话
+                            {dtCollabShell("codingAgents.openChat")}
                           </button>
                         ) : ready ? (
                           <button
@@ -531,7 +532,7 @@ export function CodingAgentsDialog({
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
                           >
                             {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-                            添加为 Bot
+                            {dtCollabShell("codingAgents.addAsBot")}
                           </button>
                         ) : (
                           <a
@@ -540,7 +541,7 @@ export function CodingAgentsDialog({
                             rel="noreferrer"
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-hairline/50 bg-raised/70 px-2.5 text-[12px] font-medium text-ink hover:bg-raised"
                           >
-                            安装说明
+                            {dtCollabShell("codingAgents.installGuide")}
                             <ExternalLink size={12} aria-hidden="true" />
                           </a>
                         )}
@@ -549,7 +550,7 @@ export function CodingAgentsDialog({
                           {alreadyAdded && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[12px] text-ink-tertiary">
                               <CheckCircle2 size={11} className="text-success" aria-hidden="true" />
-                              已添加
+                              {dtCollabShell("codingAgents.added")}
                             </span>
                           )}
                           {ready && !alreadyAdded && (
@@ -567,14 +568,14 @@ export function CodingAgentsDialog({
                               }}
                               className="rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink"
                             >
-                              {expanded ? "收起配置" : "绑定项目目录"}
+                              {expanded ? dtCollabShell("codingAgents.hideConfig") : dtCollabShell("codingAgents.bindFolder")}
                             </button>
                           )}
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void refreshSingleAgent(agent)}
-                            title="重新检测状态"
+                            title={dtCollabShell("codingAgents.recheckStatus")}
                             className="rounded-md p-1 text-ink-tertiary hover:bg-raised hover:text-ink disabled:opacity-40"
                           >
                             <RefreshCw size={12} className={cn(busy && "animate-spin")} aria-hidden="true" />
@@ -587,7 +588,7 @@ export function CodingAgentsDialog({
                       <div className="mt-3 flex flex-col gap-2 rounded-xl border border-hairline/40 bg-inset/60 p-3">
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-                            <span>机器人名称</span>
+                            <span>{dtCollabShell("codingAgents.botNameLabel")}</span>
                             <input
                               type="text"
                               value={customName}
@@ -600,13 +601,13 @@ export function CodingAgentsDialog({
                           <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
                             <span className="inline-flex items-center gap-1">
                               <FolderOpen size={11} aria-hidden="true" />
-                              默认代码仓库目录（可选）
+                              {dtCollabShell("codingAgents.repoDirLabel")}
                             </span>
                             <input
                               type="text"
                               value={customCwd}
                               onChange={(event) => setCustomCwd(event.target.value)}
-                              placeholder="例如 /Users/name/Dev/my-project"
+                              placeholder={dtCollabShell("codingAgents.repoDirPlaceholder")}
                               className="h-8 rounded-lg border border-hairline/50 bg-panel px-2.5 text-[13px] text-ink focus:border-accent focus:outline-none"
                             />
                           </label>
@@ -617,7 +618,7 @@ export function CodingAgentsDialog({
                             onClick={() => setExpandedAddId(null)}
                             className="h-7 rounded-lg px-2.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink"
                           >
-                            取消
+                            {dtCollabShell("codingAgents.cancel")}
                           </button>
                           <button
                             type="button"
@@ -626,7 +627,7 @@ export function CodingAgentsDialog({
                             className="inline-flex h-7 items-center gap-1 rounded-lg bg-accent px-3 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50"
                           >
                             {busy && <Loader2 size={12} className="animate-spin" />}
-                            创建并进入对话
+                            {dtCollabShell("codingAgents.createAndOpen")}
                           </button>
                         </div>
                       </div>

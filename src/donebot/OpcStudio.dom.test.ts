@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { DONEBOT_HUMAN_TEAM_COLLAB_ENABLED } from "./services";
 import { isCollabEligible, isHumanTeamCollabVisible } from "./collab-store";
 
@@ -66,6 +67,10 @@ const { reconcileOrgChartWithBots } = await import("../../shared/donebot-opc-org
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
+beforeEach(() => {
+  setLocale("zh");
+});
+
 afterEach(() => {
   if (root) { act(() => root!.unmount()); root = null; }
   if (container) { container.remove(); container = null; }
@@ -81,6 +86,7 @@ afterEach(() => {
     section: "设计部",
     modelSelection: { instanceId: "i1", model: "m1" },
   }];
+  setLocale("en");
 });
 
 describe("OPC Studio Frontend & Human Team Soft-Sunset", () => {
@@ -831,5 +837,141 @@ describe("OPC Studio Frontend & Human Team Soft-Sunset", () => {
     expect(chiefOnlyGeneral).toHaveLength(1);
     expect(chiefOnlyGeneral[0]!.empty).toBe(false);
     expect(chiefOnlyGeneral[0]!.nodeIds).toEqual(["g-chief"]);
+  });
+
+  it("localizes Workbench, sidebar row, approval panel, org chart, and workflows in English and Taiwan Traditional Chinese", async () => {
+    const overviewPayload = {
+      pendingArtifactCount: 1,
+      pendingReportCount: 1,
+      briefingReportCount: 0,
+      unreadBriefingCount: 0,
+      approvedReportCount: 0,
+      activeHeartbeatCount: 0,
+      trippedCircuitBreakerCount: 0,
+      activeGoalCount: 0,
+      activeWorkflowCount: 0,
+      waitingWorkflowCount: 0,
+      spend: { available: true, days: 30, totalCost: 8.5, llmCost: 8.5, imageCost: 0, videoCost: 0, musicCost: 0, bots: [] },
+      pendingArtifacts: [],
+      pendingReports: [{
+        id: "msg:t1:m-loc",
+        source: "bot_report",
+        approvalRequired: true,
+        title: "Launch brief",
+        summary: "Ready for final review.",
+        body: "Summary body",
+        botId: "b1",
+        botName: "Designer",
+        botColor: "blue",
+        at: 2000,
+        threadId: "t1",
+        reportMessageId: "m-loc",
+        attachments: [],
+        artifactIds: ["a1"],
+      }],
+      briefingReports: [],
+      approvedReports: [],
+      heartbeats: [],
+    };
+    mockApi.mockImplementation(async (path) => {
+      if (path.startsWith("/api/donebot/opc/overview")) return overviewPayload;
+      if (path.startsWith("/api/donebot/opc/spend")) return overviewPayload.spend;
+      if (path === "/api/donebot/opc/workflows") return { workflows: [], runs: [] };
+      return {};
+    });
+
+    const bots = [
+      { id: "b1", name: "Atlas", color: "amber", hidden: false, chiefOfStaff: true, section: "", modelSelection: { instanceId: "i1", model: "m1" } },
+    ] as never;
+    const sections = [{ key: "", name: "General", chiefs: [bots[0]], members: [] }] as never;
+    const org = { enforcementMode: "free" as const, allowChiefCrossDispatch: false, nodes: {}, updatedAt: 1 };
+
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    // 1. English ("en")
+    setLocale("en");
+    await act(async () => { root!.render(createElement(OpcBossSidebarRow, { icons: false, large: true })); });
+    expect(container.textContent).toContain("Workbench");
+
+    await act(async () => { root!.render(createElement(OpcBossSidebarRow, { icons: true, large: false })); });
+    const enIconBtn = container.querySelector<HTMLButtonElement>("button[data-sidebar-boss]")!;
+    expect(enIconBtn.getAttribute("aria-label")).toBe("Workbench (1 pending approval)");
+    expect(enIconBtn.getAttribute("title")).toBe("Workbench (1 pending approval)");
+
+    await act(async () => { root!.render(createElement(OpcBossDashboard)); });
+    expect(container.textContent).toContain("Open full Workbench");
+    expect(container.textContent).toContain("Pending approvals");
+    expect(container.textContent).toContain("Approve");
+    expect(container.textContent).toContain("Request changes");
+
+    await act(async () => { root!.render(createElement(OpcBossConsolePage)); });
+    expect(container.textContent).toContain("Needs your action");
+    expect(container.textContent).toContain("In progress");
+    expect(container.textContent).toContain("Today's reports");
+    expect(container.textContent).toContain("Latest reports");
+    expect(container.textContent).toContain("Approved archive");
+    expect(container.textContent).toContain("Deliverables");
+
+    await act(async () => { root!.render(createElement(OpcWorkflowsView, { bots })); });
+    expect(container.textContent).toContain("Fixed & Scheduled Workflows");
+    expect(container.textContent).toContain("New workflow");
+
+    await act(async () => {
+      root!.render(createElement(OpcOrgChartView, {
+        bots,
+        sections,
+        org,
+        onOrgChange: vi.fn(),
+        onMoveToDepartment: vi.fn(async () => {}),
+        onToggleChief: vi.fn(async () => {}),
+        onRenameGeneralDepartment: vi.fn(),
+        onEditTeam: vi.fn(),
+        onInstructions: vi.fn(),
+        onMemory: vi.fn(),
+        onDeleteTeam: vi.fn(),
+      }));
+    });
+    expect(container.textContent).toContain("You (Owner)");
+
+    // 2. Taiwan Traditional Chinese ("zh-tw")
+    setLocale("zh-tw");
+    await act(async () => { root!.render(createElement(OpcBossSidebarRow, { icons: true, large: false })); });
+    const twIconBtn = container.querySelector<HTMLButtonElement>("button[data-sidebar-boss]")!;
+    expect(twIconBtn.getAttribute("aria-label")).toBe("工作台（1 項待審核）");
+    expect(twIconBtn.getAttribute("title")).toBe("工作台（1 項待審核）");
+
+    await act(async () => { root!.render(createElement(OpcBossDashboard)); });
+    expect(container.textContent).toContain("開啟完整工作台");
+    expect(container.textContent).toContain("待我審核");
+    expect(container.textContent).toContain("退回修改");
+    expect(container.textContent).toContain("核准");
+
+    await act(async () => { root!.render(createElement(OpcBossConsolePage)); });
+    expect(container.textContent).toContain("待我處理");
+    expect(container.textContent).toContain("正在進行");
+    expect(container.textContent).toContain("已核准封存");
+
+    await act(async () => { root!.render(createElement(OpcWorkflowsView, { bots })); });
+    expect(container.textContent).toContain("固定與排程工作流程");
+    expect(container.textContent).toContain("新增工作流程");
+
+    await act(async () => {
+      root!.render(createElement(OpcOrgChartView, {
+        bots,
+        sections,
+        org,
+        onOrgChange: vi.fn(),
+        onMoveToDepartment: vi.fn(async () => {}),
+        onToggleChief: vi.fn(async () => {}),
+        onRenameGeneralDepartment: vi.fn(),
+        onEditTeam: vi.fn(),
+        onInstructions: vi.fn(),
+        onMemory: vi.fn(),
+        onDeleteTeam: vi.fn(),
+      }));
+    });
+    expect(container.textContent).toContain("你（負責人）");
   });
 });

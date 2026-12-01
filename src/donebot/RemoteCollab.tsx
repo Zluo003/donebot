@@ -8,6 +8,7 @@ import { CollabFoldersTab } from "./CollabFoldersTab";
 import { CollabBotsTab } from "./CollabBotsTab";
 import { CollabContactsTab } from "./CollabContactsTab";
 import { ChiefAutoSubmitToggle } from "./CollabTeamTaskSections";
+import { dtCollabRemote } from "./i18n/collab-remote";
 
 type CollabTab = "folders" | "bots" | "contacts";
 
@@ -28,7 +29,7 @@ export function RemoteCollab({ standalone = false }: { standalone?: boolean }) {
     return (
       <div data-donebot-collab className={cn(SIMPLE_CARD, "flex items-center gap-2 p-4 text-[13px] text-ink-secondary")}>
         <Loader2 size={15} aria-hidden="true" className="animate-spin" />
-        <span role="status">正在加载远程协作…</span>
+        <span role="status">{dtCollabRemote("remote.loading")}</span>
       </div>
     );
   }
@@ -39,14 +40,14 @@ export function RemoteCollab({ standalone = false }: { standalone?: boolean }) {
       <div data-donebot-collab className={cn(SIMPLE_CARD, "flex flex-col gap-3 p-5 text-[13px]")}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-medium text-ink">
-            <Users size={16} aria-hidden="true" />远程协作暂未就绪
+            <Users size={16} aria-hidden="true" />{dtCollabRemote("remote.notReady")}
           </div>
           <button type="button" onClick={() => void load()} disabled={refreshing} className={`${COLLAB_BUTTON} text-[12px]`}>
-            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />重试
+            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />{dtCollabRemote("remote.retry")}
           </button>
         </div>
         <p className="text-ink-secondary">
-          通过网关与好友、团队成员共享本机文件夹和 Bot（无需团队云服务器）。请确认已登录 DoneBot 账号，且网关已升级至最新版本。
+          {dtCollabRemote("remote.notReadyDesc")}
         </p>
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">
@@ -63,15 +64,15 @@ export function RemoteCollab({ standalone = false }: { standalone?: boolean }) {
   const botCount = overview.bots.owned.length + overview.bots.shared_with_me.length;
 
   const tabs: Array<{ id: CollabTab; label: string; icon: typeof FolderOpen; badge?: number; alert?: boolean }> = [
-    { id: "folders", label: "共享文件夹", icon: FolderOpen, badge: folderCount || undefined },
-    { id: "bots", label: "共享 Bot", icon: Bot, badge: botCount || undefined },
-    { id: "contacts", label: "好友与团队", icon: Users, badge: pendingContacts || undefined, alert: pendingContacts > 0 },
+    { id: "folders", label: dtCollabRemote("remote.tab.folders"), icon: FolderOpen, badge: folderCount || undefined },
+    { id: "bots", label: dtCollabRemote("remote.tab.bots"), icon: Bot, badge: botCount || undefined },
+    { id: "contacts", label: dtCollabRemote("remote.tab.contacts"), icon: Users, badge: pendingContacts || undefined, alert: pendingContacts > 0 },
   ];
 
   return (
     <div data-donebot-collab className="flex w-full flex-col gap-5 text-[13px] text-ink">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="远程协作板块" className="inline-flex rounded-xl bg-ink/[0.06] p-1 ring-1 ring-inset ring-ink/[0.08]">
+        <div role="tablist" aria-label={dtCollabRemote("remote.tablistAria")} className="inline-flex rounded-xl bg-ink/[0.06] p-1 ring-1 ring-inset ring-ink/[0.08]">
           {tabs.map(item => {
             const active = tab === item.id;
             const Icon = item.icon;
@@ -111,12 +112,12 @@ export function RemoteCollab({ standalone = false }: { standalone?: boolean }) {
           type="button"
           onClick={() => void load()}
           disabled={refreshing}
-          aria-label="刷新远程协作"
-          title="刷新远程协作"
+          aria-label={dtCollabRemote("remote.refreshAria")}
+          title={dtCollabRemote("remote.refreshAria")}
           className={`${COLLAB_BUTTON} text-[12px]`}
         >
           <RefreshCw size={13} aria-hidden="true" className={refreshing ? "animate-spin" : ""} />
-          刷新
+          {dtCollabRemote("remote.refresh")}
         </button>
       </div>
 

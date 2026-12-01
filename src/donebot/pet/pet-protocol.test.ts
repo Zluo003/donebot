@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import {
   buildWakePhrase,
   buildWakeReplyPool,
@@ -15,6 +16,14 @@ import { createPetTtsPlayer } from "./pet-tts";
 import { createPetVoiceController } from "./pet-voice";
 
 describe("desktop pet protocol helpers", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
+  afterEach(() => {
+    setLocale("en");
+  });
+
   it("resolves system chief coordinator bot over department chiefs and regular bots", () => {
     const bots = [
       { id: "b1", name: "普通助手", color: "blue" },
@@ -129,9 +138,41 @@ describe("desktop pet protocol helpers", () => {
     expect(resolvePetMascotState({ coordinator: { ...chief!, busy: false, hasError: true }, voicePhase: "idle", speaking: false, sending: false, pendingReportCount: 0 })).toBe("alerting");
     expect(resolvePetMascotState({ coordinator: { ...chief!, busy: false }, voicePhase: "wake-standby", speaking: false, sending: false, pendingReportCount: 0 })).toBe("idle");
   });
+
+  it("localizes user title fallback, wake replies, and report announcements across en and zh-tw while keeping wake-word matchers", () => {
+    setLocale("en");
+    expect(resolveUserAddressTitle("", "")).toBe("Boss");
+    expect(pickWakeReply("Boss", false, 0)).toBe("Boss, I'm here.");
+    expect(pickWakeReply("Boss", true, 0)).toBe("Boss, I'm busy right now—what do you need?");
+    expect(formatBossReportAnnouncement([{ title: "Weekly Report" }])).toBe(
+      "Boss, Weekly Report is complete and needs your approval.",
+    );
+    expect(formatBossReportAnnouncement([{ title: "A" }, { title: "B" }])).toBe(
+      "Boss, 2 tasks are complete and need your approval.",
+    );
+    expect(buildWakePhrase("多宝")).toBe("你好多宝");
+    expect(matchWakeWord("你好多宝", "多宝")).toEqual({ matched: true, remainder: "" });
+
+    setLocale("zh-tw");
+    expect(resolveUserAddressTitle("", "")).toBe("老闆");
+    expect(pickWakeReply("老闆", true, 0)).toBe("老闆，我在忙呢，你有什麼事嗎？");
+    expect(formatBossReportAnnouncement([{ title: "週報摘要" }])).toBe(
+      "老闆，週報摘要已經完成了，需要您審核。",
+    );
+    expect(formatBossReportAnnouncement([{ title: "A" }, { title: "B" }])).toBe(
+      "老闆，有 2 項工作已經完成了，需要您審核。",
+    );
+  });
 });
 
 describe("createPetTtsPlayer", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
+  afterEach(() => {
+    setLocale("en");
+  });
   it("serves pre-warmed wake replies from cache instantly, retries stale voiceId, and falls back to native speech", async () => {
     const fakeBlob = new Blob(["RIFFxxxx"], { type: "audio/wav" });
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -166,8 +207,13 @@ describe("createPetTtsPlayer", () => {
 });
 
 describe("createPetVoiceController wake word & half-duplex flow", () => {
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    setLocale("en");
   });
 
   it("arms wake standby, fires instant wake on 你好 <botName>, then listens for command after greeting", () => {

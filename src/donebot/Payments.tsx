@@ -6,10 +6,11 @@ import { api } from "@/state/api";
 import { useStore } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
 import { doneBotPaymentPending, doneBotPaymentQuote, type DoneBotPaymentOrder, type DoneBotPaymentSnapshot } from "../../shared/donebot-payments";
+import { formatRmbAmount } from "./currency";
 
 const button = "ui-button inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50";
 const problem = (cause: unknown) => cause instanceof Error ? cause.message : t("donebot.payments.error");
-const money = (value: number, currency = "CNY") => new Intl.NumberFormat(activeLocale(), { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+const money = (value: number) => formatRmbAmount(value);
 const date = (value: string) => new Date(value).toLocaleString(activeLocale());
 const storageKey = (account: string) => `donebot.payment.${account}`;
 const statusLabel = (status: string) => t(status === "COMPLETED" ? "donebot.payments.completed" : ["PAID", "RECHARGING"].includes(status) ? "donebot.payments.crediting"
@@ -125,7 +126,7 @@ export function DoneBotPayments() {
         {order.status === "PENDING" && order.qr_code && !expired && <div className="shrink-0 self-start rounded-xl bg-white p-3" aria-label={t("donebot.payments.qr")}><QRCodeSVG value={order.qr_code} size={200} marginSize={1} /></div>}
         <div className="flex min-w-0 flex-1 flex-col items-start gap-3 text-[13px] text-ink-secondary">
           {order.status === "COMPLETED" && <CheckCircle2 size={26} className="text-success" aria-hidden="true" />}
-          <p className="text-[22px] font-semibold text-ink">{money(order.pay_amount, order.currency)}</p>
+          <p className="text-[22px] font-semibold text-ink">{money(order.pay_amount)}</p>
           <p>{snapshot?.methods.find(method => method.id === order.payment_type)?.name ?? order.payment_type}</p>
           <p>{t("donebot.payments.credited")}: {money(order.amount)}</p>
           <p className="break-all">{t("donebot.payments.order")}: {order.out_trade_no || order.id}</p>
@@ -143,7 +144,7 @@ export function DoneBotPayments() {
           <fieldset disabled={busy || pending || uncertain} className="flex flex-col gap-4 disabled:opacity-60">
             <legend className="mb-2 text-[13px] font-medium text-ink">{t("donebot.payments.amount")}</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[50, 100, 200, 500].map(preset => <button key={preset} type="button" aria-pressed={amount === String(preset)} onClick={() => setAmount(String(preset))}
-              className={`rounded-xl border px-4 py-3 text-[15px] font-medium ${amount === String(preset) ? "border-ink bg-ink/5 text-ink" : "border-hairline text-ink-secondary"}`}>{preset}</button>)}</div>
+              className={`rounded-xl border px-4 py-3 text-[15px] font-medium tabular-nums ${amount === String(preset) ? "border-ink bg-ink/5 text-ink" : "border-hairline text-ink-secondary"}`}>¥{preset}</button>)}</div>
             <label className="flex flex-col gap-2 text-[13px] text-ink-secondary">{t("donebot.payments.customAmount")}
               <input aria-label={t("donebot.payments.customAmount")} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} className="max-w-[280px] rounded-lg border border-hairline bg-app px-3 py-2 text-ink outline-none focus:ring-1 focus:ring-ink" />
             </label>
@@ -151,8 +152,8 @@ export function DoneBotPayments() {
               className={`${button} ${item.id === methodID ? "ring-1 ring-ink" : ""}`}>{item.name}</button>)}</div>
           </fieldset>
           {!snapshot.methods.some(method => method.available) && <p className="text-[13px] text-ink-secondary">{t("donebot.payments.noMethods")}</p>}
-          {method && <p className="text-[12px] text-ink-secondary">{t("donebot.payments.range", { min: money(method.min, method.currency), max: method.max ? money(method.max, method.currency) : t("donebot.payments.noLimit") })}</p>}
-          {quote && method && <dl className="flex flex-wrap gap-x-8 gap-y-2 text-[14px] text-ink"><div><dt className="text-[12px] text-ink-secondary">{t("donebot.payments.payable")}</dt><dd className="mt-1 font-semibold">{money(quote.payable, method.currency)}</dd></div><div><dt className="text-[12px] text-ink-secondary">{t("donebot.payments.credited")}</dt><dd className="mt-1 font-semibold">{money(quote.credited)}</dd></div></dl>}
+          {method && <p className="text-[12px] text-ink-secondary">{t("donebot.payments.range", { min: money(method.min), max: method.max ? money(method.max) : t("donebot.payments.noLimit") })}</p>}
+          {quote && method && <dl className="flex flex-wrap gap-x-8 gap-y-2 text-[14px] text-ink"><div><dt className="text-[12px] text-ink-secondary">{t("donebot.payments.payable")}</dt><dd className="mt-1 font-semibold tabular-nums">{money(quote.payable)}</dd></div><div><dt className="text-[12px] text-ink-secondary">{t("donebot.payments.credited")}</dt><dd className="mt-1 font-semibold tabular-nums">{money(quote.credited)}</dd></div></dl>}
           {method && method.fee_rate > 0 && <p className="text-[12px] text-ink-secondary">{t("donebot.payments.fee", { percent: method.fee_rate })}</p>}
           {!pending && <button type="button" disabled={busy || loading || uncertain || !inRange || !method?.available} className={`${button} ui-button-primary self-start`} onClick={() => void create()}>{busy && <Loader2 size={14} className="animate-spin" />}{t("donebot.payments.pay")}</button>}
           <p className="text-[12px] text-ink-secondary">{t("donebot.payments.finalAmount")}</p>
@@ -163,7 +164,7 @@ export function DoneBotPayments() {
     {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
     {!!snapshot?.orders.length && <Card title={t("donebot.payments.history")}><ul className="divide-y divide-hairline">{snapshot.orders.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[13px]">
       <div className="min-w-0"><p className="break-all text-ink">{item.out_trade_no || item.id}</p><p className="mt-1 text-[12px] text-ink-secondary">{item.created_at && date(item.created_at)}</p></div>
-      <div className="flex items-center gap-3"><span className="tabular-nums text-ink">{money(item.pay_amount, item.currency)}</span><span className="text-ink-secondary">{statusLabel(item.status)}</span>
+      <div className="flex items-center gap-3"><span className="tabular-nums text-ink">{money(item.pay_amount)}</span><span className="text-ink-secondary">{statusLabel(item.status)}</span>
         {doneBotPaymentPending(item.status) && <button type="button" className={button} disabled={busy || loading} onClick={() => setOrder(recoverCode(accountID, item))}>{t("donebot.payments.view")}</button>}</div>
     </li>)}</ul></Card>}
   </div>;

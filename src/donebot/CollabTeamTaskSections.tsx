@@ -32,6 +32,7 @@ import {
 } from "./collab-types";
 import { classifyChatMediaKind, formatMessageStamp } from "./collab-chat-helpers";
 import { CollabAvatar } from "./CollabAvatar";
+import { dtCollabTeam } from "./i18n/collab-team";
 
 export function taskFileUrl(fileId: string, inline = false): string {
   return `/api/donebot/collab/tasks/files/${encodeURIComponent(fileId)}${inline ? "?inline=1" : ""}`;
@@ -40,7 +41,7 @@ export function taskFileUrl(fileId: string, inline = false): string {
 export async function downloadTaskFile(fileId: string, fileName: string) {
   const res = await fetch(taskFileUrl(fileId, false), { credentials: "same-origin" });
   if (!res.ok) {
-    let msg = `下载失败（HTTP ${res.status}）。`;
+    let msg = dtCollabTeam("taskSec.err.downloadHttp", { status: res.status });
     try {
       const payload = await res.json() as { error?: string };
       if (payload?.error) msg = payload.error;
@@ -89,11 +90,11 @@ export function uploadTaskFile(
         try {
           resolve(JSON.parse(xhr.responseText) as DoneBotTeamTaskDetail);
         } catch {
-          reject(new Error("服务器返回了无效的任务数据。"));
+          reject(new Error(dtCollabTeam("taskSec.err.invalidTaskData")));
         }
         return;
       }
-      let message = `上传失败（HTTP ${xhr.status}）。`;
+      let message = dtCollabTeam("taskSec.err.uploadHttp", { status: xhr.status });
       try {
         const parsed = JSON.parse(xhr.responseText) as { error?: string; message?: string };
         if (parsed?.error) message = parsed.error;
@@ -101,8 +102,8 @@ export function uploadTaskFile(
       } catch { /* ignore */ }
       reject(new Error(message));
     };
-    xhr.onerror = () => reject(new Error("网络中断，上传失败。"));
-    xhr.ontimeout = () => reject(new Error("上传超时，请稍后重试。"));
+    xhr.onerror = () => reject(new Error(dtCollabTeam("taskSec.err.uploadNetwork")));
+    xhr.ontimeout = () => reject(new Error(dtCollabTeam("taskSec.err.uploadTimeout")));
     xhr.send(file);
   });
 }
@@ -157,7 +158,7 @@ export function ChiefAutoSubmitToggle({ variant = "compact" }: { variant?: "comp
     }
   };
 
-  const tooltip = "开启后，接收任务时主协调助手一审通过专长子助手的成果将直接代你提交团队验收；关闭（默认）时，一审通过先发给你确认后再提交。派发方主协调助手始终只做二审，不能代替终审。";
+  const tooltip = dtCollabTeam("taskSec.autoSubmit.tooltip");
 
   if (variant === "card") {
     return (
@@ -168,17 +169,17 @@ export function ChiefAutoSubmitToggle({ variant = "compact" }: { variant?: "comp
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
             <ShieldCheck size={15} className="text-accent-text" aria-hidden="true" />
-            <span>主协调助手代人审批并自动提交团队任务</span>
+            <span>{dtCollabTeam("taskSec.autoSubmit.cardTitle")}</span>
           </div>
           <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
-            接收任务时，主协调助手会自动选派（或创建含 SOUL.md 与 Skill 的）专长子助手干活并执行一审。开启后，一审合格将直接自动提交团队验收；关闭（默认）则一审通过后先发给你确认再提交。派发方主协调助手始终仅做二审与驳回，终审必须由派发人确认。
+            {dtCollabTeam("taskSec.autoSubmit.cardDesc")}
           </p>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={enabled}
-          aria-label="主协调助手代人审批并自动提交团队任务"
+          aria-label={dtCollabTeam("taskSec.autoSubmit.cardTitle")}
           data-collab-chief-auto-submit=""
           disabled={saving}
           onClick={() => void toggle()}
@@ -215,7 +216,7 @@ export function ChiefAutoSubmitToggle({ variant = "compact" }: { variant?: "comp
       )}
     >
       <ShieldCheck size={12.5} aria-hidden="true" />
-      <span>主协调代审提交：{enabled ? "开" : "关"}</span>
+      <span>{dtCollabTeam(enabled ? "taskSec.autoSubmit.compactOn" : "taskSec.autoSubmit.compactOff")}</span>
     </button>
   );
 }
@@ -228,25 +229,21 @@ export function buildBotHandOffPrompt(
 ): string {
   const isChief = opts?.isChief === true;
   const lines = [
-    isChief
-      ? `请作为主协调助手统筹推进团队「${teamName}」中的这项任务（严禁你亲自下场干活，请按能力自动派发给匹配的专长子助手；缺少该能力子助手时自动 create_bot 写好 SOUL.md 并用 skill_find/skill_import/skill_manage 配好 Skill 后再派发，子助手完成后由你自动一审）：`
-      : `请帮我完成团队「${teamName}」中的这项任务，我会先审核效果，确认后再让你提交给团队验收：`,
-    `【任务标题】${task.title}`,
-    `【任务标识】team_id: ${task.team_id} / task_id: ${task.id}`,
+    dtCollabTeam(isChief ? "taskSec.handoff.chiefIntro" : "taskSec.handoff.botIntro", { team: teamName }),
+    dtCollabTeam("taskSec.handoff.title", { title: task.title }),
+    dtCollabTeam("taskSec.handoff.id", { teamId: task.team_id, taskId: task.id }),
   ];
-  if (task.channel_name) lines.push(`【所属频道】#${task.channel_name}`);
-  if (task.due_at) lines.push(`【截止时间】${formatShortDueDate(task.due_at)}`);
-  if (task.description?.trim()) lines.push(`【任务要求】\n${task.description.trim()}`);
+  if (task.channel_name) lines.push(dtCollabTeam("taskSec.handoff.channel", { channel: task.channel_name }));
+  if (task.due_at) lines.push(dtCollabTeam("taskSec.handoff.due", { due: formatShortDueDate(task.due_at) }));
+  if (task.description?.trim()) lines.push(dtCollabTeam("taskSec.handoff.desc", { desc: task.description.trim() }));
   if (task.acceptance_criteria && task.acceptance_criteria.length > 0) {
-    lines.push(`【客观验收清单】\n${task.acceptance_criteria.map((c, idx) => `${idx + 1}. ${c}`).join("\n")}`);
+    lines.push(dtCollabTeam("taskSec.handoff.criteria", {
+      items: task.acceptance_criteria.map((c, idx) => `${idx + 1}. ${c}`).join("\n"),
+    }));
   }
-  if (task.source_quote?.trim()) lines.push(`【原讨论摘录】\n${task.source_quote.trim()}`);
-  if (latestFeedback?.body?.trim()) lines.push(`【最新退回修改意见】\n${latestFeedback.body.trim()}`);
-  lines.push(
-    isChief
-      ? "本会话已绑定该团队任务。若涉及高成本视频/音乐生成请先向我确认方案；其余常规任务请立即选派或自动创建专长子助手执行。子助手完成后由你自动一审（不合格直接用 coordinate_bots(rework=true) 驳回局部修改；一审通过后请按 collab_get_team_task().task_prefs.chief_auto_submit_on_approve 决定：开启则直接调用 collab_submit_team_task 代为提交，关闭则先汇报等我确认后再提交）。"
-      : "本会话已绑定该团队任务。请先给出思路或成果，等我确认并说「提交任务」时，再调用 collab_submit_team_task 直接提交简报与成果文件。",
-  );
+  if (task.source_quote?.trim()) lines.push(dtCollabTeam("taskSec.handoff.quote", { quote: task.source_quote.trim() }));
+  if (latestFeedback?.body?.trim()) lines.push(dtCollabTeam("taskSec.handoff.feedback", { feedback: latestFeedback.body.trim() }));
+  lines.push(dtCollabTeam(isChief ? "taskSec.handoff.chiefOutro" : "taskSec.handoff.botOutro"));
   return lines.join("\n\n");
 }
 
@@ -259,7 +256,7 @@ export function CollabTaskCriteriaCard({ criteria }: { criteria?: readonly strin
     >
       <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-secondary">
         <ListChecks size={13} className="text-accent-text" aria-hidden="true" />
-        <span>客观验收清单（{criteria.length} 项）</span>
+        <span>{dtCollabTeam("taskSec.criteria.heading", { count: criteria.length })}</span>
       </div>
       <ol className="flex flex-col gap-1.5 pl-0.5">
         {criteria.map((item, idx) => (
@@ -285,9 +282,9 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       >
         <Bot size={16} className="mt-0.5 shrink-0 text-sky-500" aria-hidden="true" />
         <div className="min-w-0 flex-1 text-[13px]">
-          <div className="font-medium text-ink">派发方主协调助手正在自动二审本批次交付物…</div>
+          <div className="font-medium text-ink">{dtCollabTeam("taskSec.botReview.reviewingTitle")}</div>
           <p className="mt-0.5 text-[12px] text-ink-secondary">
-            二审仅负责核验硬性要求与驳回，绝不代替终审；你也可以随时直接人工审批通过或退回。
+            {dtCollabTeam("taskSec.botReview.reviewingDesc")}
           </p>
         </div>
       </div>
@@ -302,10 +299,13 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       ? "bg-purple-500/[0.07] ring-purple-500/25"
       : "bg-amber-500/[0.08] ring-amber-500/25";
   const titleText = isPass
-    ? "派发方助手二审通过 · 待派发人终审"
+    ? dtCollabTeam("taskSec.botReview.passTitle")
     : isReject
-      ? `派发方助手二审驳回（已返工 ${task.auto_revision_count ?? 1}/${task.max_auto_revisions ?? 2} 轮）`
-      : "派发方助手已升级人工介入";
+      ? dtCollabTeam("taskSec.botReview.rejectTitle", {
+        current: task.auto_revision_count ?? 1,
+        max: task.max_auto_revisions ?? 2,
+      })
+      : dtCollabTeam("taskSec.botReview.escalateTitle");
   return (
     <div
       data-collab-task-bot-review={review.verdict}
@@ -327,7 +327,7 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       )}
       {review.passed_items && review.passed_items.length > 0 && (
         <div className="flex flex-col gap-1">
-          <div className="text-[11px] font-medium text-emerald-500">已核验通过</div>
+          <div className="text-[11px] font-medium text-emerald-500">{dtCollabTeam("taskSec.botReview.passedItems")}</div>
           {review.passed_items.map((item, idx) => (
             <div key={idx} className="flex items-start gap-1.5 text-[12px] text-ink-secondary">
               <CheckCircle2 size={12.5} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
@@ -338,7 +338,7 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       )}
       {review.attention_items && review.attention_items.length > 0 && (
         <div className="flex flex-col gap-1">
-          <div className="text-[11px] font-medium text-amber-500">建议你重点关注与确认</div>
+          <div className="text-[11px] font-medium text-amber-500">{dtCollabTeam("taskSec.botReview.attentionItems")}</div>
           {review.attention_items.map((item, idx) => (
             <div key={idx} className="flex items-start gap-1.5 text-[12px] text-ink">
               <Eye size={12.5} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
@@ -349,7 +349,7 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       )}
       {review.failed_criteria && review.failed_criteria.length > 0 && (
         <div className="flex flex-col gap-1">
-          <div className="text-[11px] font-medium text-orange-500">未达标的硬性要求</div>
+          <div className="text-[11px] font-medium text-orange-500">{dtCollabTeam("taskSec.botReview.failedCriteria")}</div>
           {review.failed_criteria.map((item, idx) => (
             <div key={idx} className="flex items-start gap-1.5 text-[12px] text-ink">
               <AlertTriangle size={12.5} className="mt-0.5 shrink-0 text-orange-500" aria-hidden="true" />
@@ -360,7 +360,7 @@ export function CollabTaskBotReviewCard({ task }: { task: DoneBotTeamTask }) {
       )}
       {review.actionable_fixes && review.actionable_fixes.length > 0 && (
         <div className="flex flex-col gap-1 rounded-xl bg-inset/60 px-2.5 py-2">
-          <div className="text-[11px] font-medium text-ink-secondary">已发给接收方助手的修改指令</div>
+          <div className="text-[11px] font-medium text-ink-secondary">{dtCollabTeam("taskSec.botReview.actionableFixes")}</div>
           {review.actionable_fixes.map((item, idx) => (
             <div key={idx} className="text-[12px] text-ink">{idx + 1}. {item}</div>
           ))}
@@ -388,9 +388,9 @@ export function CollabTaskDeliverablesGallery({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <span className="text-[12px] font-semibold text-ink-secondary">
-          已提交交付物（{deliverables.length} 个文件）
+          {dtCollabTeam("taskSec.deliverables.heading", { count: deliverables.length })}
         </span>
-        <span className="text-[11px] text-ink-tertiary">点击图片/视频/音频可直接预览验收</span>
+        <span className="text-[11px] text-ink-tertiary">{dtCollabTeam("taskSec.deliverables.hint")}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {deliverables.map((u, idx) => {
@@ -411,7 +411,7 @@ export function CollabTaskDeliverablesGallery({
                 {mediaKind === "image" && u.file_id ? (
                   <img
                     src={taskFileUrl(u.file_id, true)}
-                    alt={u.file_name || "交付图"}
+                    alt={u.file_name || dtCollabTeam("taskSec.deliverables.imageAlt")}
                     className="h-full w-full object-cover"
                   />
                 ) : mediaKind === "video" ? (
@@ -419,12 +419,12 @@ export function CollabTaskDeliverablesGallery({
                     <span className="flex size-9 items-center justify-center rounded-full bg-black/55 text-white">
                       <Play size={16} aria-hidden="true" />
                     </span>
-                    <span className="text-[11px]">播放视频样片</span>
+                    <span className="text-[11px]">{dtCollabTeam("taskSec.deliverables.playVideo")}</span>
                   </div>
                 ) : mediaKind === "audio" ? (
                   <div className="flex flex-col items-center gap-1">
                     <Music size={22} className="text-amber-500" aria-hidden="true" />
-                    <span className="text-[11px]">试听音频</span>
+                    <span className="text-[11px]">{dtCollabTeam("taskSec.deliverables.playAudio")}</span>
                   </div>
                 ) : (
                   <FileText size={24} className="text-ink-tertiary" aria-hidden="true" />
@@ -433,18 +433,18 @@ export function CollabTaskDeliverablesGallery({
                   "absolute left-1.5 top-1.5 rounded-full px-1.5 py-0 text-[10px] font-semibold leading-4",
                   isLatest ? "bg-accent text-accent-ink" : "bg-black/60 text-white",
                 )}>
-                  v{idx + 1}{isLatest ? " · 最新" : ""}
+                  {isLatest ? dtCollabTeam("taskSec.deliverables.versionLatest", { n: idx + 1 }) : `v${idx + 1}`}
                 </span>
               </button>
               <div className="flex items-center gap-1.5 px-2.5 py-1.5">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-medium text-ink">{u.file_name || "交付文件"}</div>
+                  <div className="truncate text-[12px] font-medium text-ink">{u.file_name || dtCollabTeam("taskSec.deliverables.fileFallback")}</div>
                   <div className="text-[11px] text-ink-tertiary">{formatFileSize(u.file_size)}</div>
                 </div>
                 {u.file_id && (
                   <button
                     type="button"
-                    aria-label={`下载 ${u.file_name}`}
+                    aria-label={dtCollabTeam("taskSec.downloadFileAria", { name: u.file_name || "" })}
                     disabled={downloadingId !== null}
                     onClick={() => onDownload(u.file_id!, u.file_name || "file")}
                     className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
@@ -478,7 +478,7 @@ export function CollabTaskTimeline({
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-secondary">
         <MessageSquare size={12.5} aria-hidden="true" />
-        <span>进展与评审记录（{updates.length}）</span>
+        <span>{dtCollabTeam("taskSec.timeline.heading", { count: updates.length })}</span>
       </div>
       <div className="flex flex-col gap-2">
         {updates.map(u => {
@@ -499,17 +499,17 @@ export function CollabTaskTimeline({
             );
           }
           const badge = u.kind === "submission"
-            ? { label: "提交验收", cls: "bg-accent/14 text-accent-text ring-accent/25" }
+            ? { label: dtCollabTeam("taskSec.badge.submission"), cls: "bg-accent/14 text-accent-text ring-accent/25" }
             : u.kind === "approve"
-              ? { label: "验收通过", cls: "bg-success/14 text-success ring-success/25" }
+              ? { label: dtCollabTeam("taskSec.badge.approve"), cls: "bg-success/14 text-success ring-success/25" }
               : u.kind === "request_changes"
-                ? { label: "退回修改", cls: "bg-orange-500/15 text-orange-500 ring-orange-500/30" }
+                ? { label: dtCollabTeam("taskSec.badge.requestChanges"), cls: "bg-orange-500/15 text-orange-500 ring-orange-500/30" }
                 : u.kind === "bot_review_pass"
-                  ? { label: "助手二审通过", cls: "bg-emerald-500/14 text-emerald-500 ring-emerald-500/25" }
+                  ? { label: dtCollabTeam("taskSec.badge.botReviewPass"), cls: "bg-emerald-500/14 text-emerald-500 ring-emerald-500/25" }
                   : u.kind === "bot_reject"
-                    ? { label: "助手二审驳回", cls: "bg-purple-500/15 text-purple-400 ring-purple-500/30" }
+                    ? { label: dtCollabTeam("taskSec.badge.botReject"), cls: "bg-purple-500/15 text-purple-400 ring-purple-500/30" }
                     : u.kind === "bot_escalate"
-                      ? { label: "升级人工介入", cls: "bg-amber-500/15 text-amber-500 ring-amber-500/30" }
+                      ? { label: dtCollabTeam("taskSec.badge.botEscalate"), cls: "bg-amber-500/15 text-amber-500 ring-amber-500/30" }
                       : null;
           const isBotActor = u.actor_kind === "bot";
           return (
@@ -540,7 +540,7 @@ export function CollabTaskTimeline({
                   {isBotActor && (
                     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-ink/[0.07] px-1.5 py-0 text-[10px] font-medium leading-4 text-ink-secondary">
                       <Bot size={10} aria-hidden="true" />
-                      {u.actor_bot_name?.trim() || "助手"}
+                      {u.actor_bot_name?.trim() || dtCollabTeam("taskSec.botFallback")}
                     </span>
                   )}
                   {badge && (
@@ -562,12 +562,12 @@ export function CollabTaskTimeline({
                     className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-text"
                   >
                     <Paperclip size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-                    <span className="truncate font-medium">{u.file_name || "附件"}</span>
+                    <span className="truncate font-medium">{u.file_name || dtCollabTeam("taskSec.attachmentFallback")}</span>
                     <span className="shrink-0 text-[11px] text-ink-tertiary">{formatFileSize(u.file_size)}</span>
                   </button>
                   <button
                     type="button"
-                    aria-label={`下载 ${u.file_name}`}
+                    aria-label={dtCollabTeam("taskSec.downloadFileAria", { name: u.file_name || "" })}
                     disabled={downloadingId !== null}
                     onClick={() => onDownload(u.file_id!, u.file_name || "file")}
                     className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"

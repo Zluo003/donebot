@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type {
   DoneBotTeamChannel,
   DoneBotTeamTask,
@@ -219,6 +220,16 @@ describe("CollabTeamWorkspace multi-channel & human task review", () => {
   let root: Root | null = null;
   let host: HTMLDivElement | null = null;
 
+  beforeAll(async () => {
+    await loadLocale("zh");
+    await loadLocale("zh-tw");
+    setLocale("en");
+  });
+
+  beforeEach(() => {
+    setLocale("zh");
+  });
+
   afterEach(async () => {
     if (root) {
       await act(async () => { root?.unmount(); });
@@ -231,6 +242,7 @@ describe("CollabTeamWorkspace multi-channel & human task review", () => {
     fixture.dispatch.mockReset();
     fixture.openBot.mockReset();
     fixture.appendComposerDraft.mockReset();
+    setLocale("en");
   });
 
   function mount() {
@@ -553,5 +565,53 @@ describe("CollabTeamWorkspace multi-channel & human task review", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders team workspace tabs, status filters, and task badges dynamically in en and zh-tw", async () => {
+    const overview = makeOverview();
+    const detail = makeTaskDetail("ready_for_review");
+    fixture.api.mockImplementation(async (path, init) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (path === "/api/donebot/collab/overview") return overview;
+      if (path === "/api/donebot/collab/task-prefs" && method === "GET") return { chief_auto_submit_on_approve: false };
+      if (path.startsWith(`/api/donebot/collab/teams/${teamId}/tasks?`)) return [detail.task];
+      if (path.startsWith(`/api/donebot/collab/teams/${teamId}/tasks/`) && method === "GET") return detail;
+      return [];
+    });
+
+    setLocale("en");
+    const r = mount();
+    await act(async () => {
+      await refreshCollabOverview();
+      setCollabSelection({ kind: "team", teamId });
+      r.render(createElement(CollabWorkspacePage));
+    });
+    await flush();
+
+    expect(host!.querySelector('[data-collab-team-view-tab="channels"]')?.textContent).toContain("Channels");
+    expect(host!.querySelector('[data-collab-team-view-tab="tasks"]')?.textContent).toContain("Tasks");
+
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-collab-team-view-tab="tasks"]')?.click();
+    });
+    await flush();
+
+    expect(host!.querySelector("[data-collab-task-status-filter]")?.textContent).toContain("All statuses");
+    expect(host!.querySelector("[data-collab-new-task]")?.textContent).toContain("Dispatch task");
+    expect(host!.textContent).toContain("Pre-review passed · Awaiting your approval");
+    expect(host!.textContent).toContain("Ready for approval");
+
+    setLocale("zh-tw");
+    await act(async () => {
+      r.render(createElement(CollabWorkspacePage));
+    });
+    await flush();
+
+    expect(host!.querySelector('[data-collab-team-view-tab="channels"]')?.textContent).toContain("頻道聊天");
+    expect(host!.querySelector('[data-collab-team-view-tab="tasks"]')?.textContent).toContain("任務分工");
+    expect(host!.querySelector("[data-collab-task-status-filter]")?.textContent).toContain("全部狀態");
+    expect(host!.querySelector("[data-collab-new-task]")?.textContent).toContain("派發任務");
+    expect(host!.textContent).toContain("二審通過，待你終審");
+    expect(host!.textContent).toContain("待終審確認");
   });
 });

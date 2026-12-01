@@ -7,8 +7,12 @@ import { Switch } from "@/components/SettingsPrimitives";
 import { speaker } from "@/lib/tts";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { cn } from "@/lib/cn";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 import {
+  formatDoneBotSpeechModelName,
+  formatDoneBotVoiceDescription,
   formatDoneBotVoiceLabel,
+  formatDoneBotVoiceName,
   genderLabel,
   loadDoneBotVoiceCapabilities,
   resolveVoiceSelection,
@@ -39,7 +43,7 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
     setError("");
     void loadDoneBotVoiceCapabilities(api, state.config?.tts?.model).then(
       (value) => { if (active) setCapabilities(value); },
-      () => { if (active) setError("语音模型加载失败，请重新打开设置。"); },
+      () => { if (active) setError(dtVoicePet("voice.loadFailed")); },
     );
     return () => { active = false; };
   }, [state.config?.donebot?.user?.id, state.config?.tts?.model]);
@@ -76,7 +80,7 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
       const stillSupported = Boolean(bot.voice && targetModel?.voices.some((v) => v.id === bot.voice));
       if (!stillSupported) onPatch({ voice: "" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "语音模型保存失败。");
+      setError(err instanceof Error ? err.message : dtVoicePet("voice.saveModelFailed"));
     } finally {
       setBusy(false);
     }
@@ -93,53 +97,59 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
     setError("");
     setPreviewingVoiceId(targetId);
     const botTitle = bot.name?.trim() || "DoneBot";
-    const sampleText = `你好，我是${botTitle}，很高兴为你服务。`;
+    const sampleText = dtVoicePet("voice.previewSample", { bot: botTitle });
     void speaker.speak(sampleText, { botId: bot.id, voiceId: targetId }).catch((err) => {
       setPreviewingVoiceId(null);
-      setError(err instanceof Error ? err.message : "试听失败。");
+      setError(err instanceof Error ? err.message : dtVoicePet("voice.previewFailed"));
     });
   };
 
   const defaultVoiceLabel = resolved.defaultVoiceId
-    ? `默认声音（${formatDoneBotVoiceLabel(resolved.defaultVoiceId, voices.find((v) => v.id === resolved.defaultVoiceId))}）`
-    : "默认声音";
+    ? dtVoicePet("voice.defaultWithName", {
+      voice: formatDoneBotVoiceLabel(resolved.defaultVoiceId, voices.find((v) => v.id === resolved.defaultVoiceId)),
+    })
+    : dtVoicePet("voice.default");
+
+  const effectiveDesc = resolved.effectiveVoiceId
+    ? formatDoneBotVoiceDescription(resolved.effectiveVoiceId, resolved.effectiveDescriptor)
+    : "";
 
   return (
     <div className="rounded-xl bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[15px] font-medium text-ink">DoneBot 语音</p>
+        <p className="text-[15px] font-medium text-ink">{dtVoicePet("voice.sectionTitle")}</p>
         {cloudAsrEnabled && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-            实时语音 · 支持随时打断
+            {dtVoicePet("voice.realtimeBadge")}
           </span>
         )}
       </div>
       <p className="mt-1 text-[13px] text-ink-secondary">
-        语音由统一网关提供，模型选择适用于当前工作区，每个助手可单独选择人声。
+        {dtVoicePet("voice.sectionSubtitle")}
       </p>
 
       <label className="mt-4 block text-[13px] text-ink-secondary">
-        语音模型
+        {dtVoicePet("voice.modelLabel")}
         <Select
-          aria-label="语音模型"
+          aria-label={dtVoicePet("voice.modelLabel")}
           className="mt-1 w-full"
           value={selected?.id ?? ""}
           disabled={busy || workspaceConfigurationLocked || !models.length}
           onChange={(event) => void saveModel(event.target.value)}
         >
-          {!models.length && <option value="">暂无可用语音模型</option>}
+          {!models.length && <option value="">{dtVoicePet("voice.noModels")}</option>}
           {models.map((model) => (
             <option key={model.id} value={model.id}>
-              {model.displayName || model.id}
+              {formatDoneBotSpeechModelName(model.id, model.displayName)}
             </option>
           ))}
         </Select>
       </label>
 
       <label className="mt-3 block text-[13px] text-ink-secondary">
-        声音
+        {dtVoicePet("voice.voiceLabel")}
         <Select
-          aria-label="声音"
+          aria-label={dtVoicePet("voice.voiceLabel")}
           className="mt-1 w-full"
           value={resolved.isFallback ? (bot.voice ?? "") : resolved.selectedVoiceId}
           disabled={busy || !voices.length}
@@ -148,12 +158,14 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
           <option value="">{defaultVoiceLabel}</option>
           {resolved.isFallback && resolved.unavailableSavedVoice && (
             <option value={resolved.unavailableSavedVoice} disabled>
-              原声音（{formatDoneBotVoiceLabel(resolved.unavailableSavedVoice)}）不适用于当前模型
+              {dtVoicePet("voice.savedUnavailableOption", {
+                voice: formatDoneBotVoiceLabel(resolved.unavailableSavedVoice),
+              })}
             </option>
           )}
           {voices.map((voice) => (
             <option key={voice.id} value={voice.id}>
-              {formatDoneBotVoiceLabel(voice.id, voice)}{voice.recommended ? "（推荐）" : ""}
+              {formatDoneBotVoiceLabel(voice.id, voice)}{voice.recommended ? dtVoicePet("voice.recommendedSuffix") : ""}
             </option>
           ))}
         </Select>
@@ -161,20 +173,24 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
 
       {resolved.isFallback && resolved.unavailableSavedVoice && resolved.defaultVoiceId && (
         <p className="mt-2 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
-          原音色「{formatDoneBotVoiceLabel(resolved.unavailableSavedVoice)}」不属于当前模型，播报时将自动使用默认人声「
-          {formatDoneBotVoiceLabel(resolved.defaultVoiceId, voices.find((v) => v.id === resolved.defaultVoiceId))}
-          」，可在下方直接切换新音色。
+          {dtVoicePet("voice.savedUnavailableNotice", {
+            saved: formatDoneBotVoiceLabel(resolved.unavailableSavedVoice),
+            fallback: formatDoneBotVoiceLabel(resolved.defaultVoiceId, voices.find((v) => v.id === resolved.defaultVoiceId)),
+          })}
         </p>
       )}
 
       {voices.length > 0 && (
-        <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2" role="radiogroup" aria-label="人声列表">
+        <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2" role="radiogroup" aria-label={dtVoicePet("voice.listAria")}>
           {voices.map((voice) => {
             const isSelected = resolved.selectedVoiceId === voice.id
               || (!resolved.selectedVoiceId && !resolved.isFallback && resolved.effectiveVoiceId === voice.id);
             const isThisPreviewing = previewingVoiceId === voice.id && speech.status !== "idle";
             const isThisPreparing = previewingVoiceId === voice.id && speech.status === "preparing";
             const gLabel = genderLabel(voice.gender);
+            const displayName = formatDoneBotVoiceName(voice.id, voice);
+            const displayDesc = formatDoneBotVoiceDescription(voice.id, voice);
+            const previewLabel = dtVoicePet("voice.previewVoiceAria", { voice: displayName });
 
             return (
               <div
@@ -201,7 +217,7 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-[13px] font-medium text-ink">
-                      {voice.name || voice.label || voice.id}
+                      {displayName}
                     </span>
                     {gLabel && (
                       <span className="rounded bg-ink/[0.07] px-1.5 py-0.5 text-[10px] text-ink-secondary">
@@ -210,20 +226,20 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
                     )}
                     {voice.recommended && (
                       <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                        推荐
+                        {dtVoicePet("voice.recommended")}
                       </span>
                     )}
                   </div>
-                  {voice.description && (
+                  {displayDesc && (
                     <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-secondary">
-                      {voice.description}
+                      {displayDesc}
                     </p>
                   )}
                 </div>
                 <button
                   type="button"
-                  aria-label={`试听 ${voice.name || voice.label || voice.id}`}
-                  title={isThisPreviewing ? "停止试听" : `试听 ${voice.name || voice.label || voice.id}`}
+                  aria-label={previewLabel}
+                  title={isThisPreviewing ? dtVoicePet("voice.stopPreview") : previewLabel}
                   disabled={speech.status === "preparing" && !isThisPreparing}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -264,19 +280,21 @@ export function DoneBotVoiceSettings({ bot, onPatch, workspaceConfigurationLocke
           ) : (
             <Volume2 size={13} />
           )}
-          {speech.status === "speaking" ? "停止试听" : "试听声音"}
+          {speech.status === "speaking" ? dtVoicePet("voice.stopPreview") : dtVoicePet("voice.previewButton")}
         </button>
-        {resolved.effectiveDescriptor?.description && (
+        {effectiveDesc && (
           <span className="truncate text-[12px] text-ink-tertiary">
-            当前：{formatDoneBotVoiceLabel(resolved.effectiveVoiceId, resolved.effectiveDescriptor)}
+            {dtVoicePet("voice.currentVoice", {
+              voice: formatDoneBotVoiceLabel(resolved.effectiveVoiceId, resolved.effectiveDescriptor),
+            })}
           </span>
         )}
       </div>
 
       {([
-        ["朗读回复", "speakReplies", bot.speakReplies === true],
-        ["允许语音消息", "voiceNotes", bot.voiceNotes !== false],
-        ["每次回复附带语音", "voiceNoteEveryReply", bot.voiceNoteEveryReply ?? state.config?.tts?.everyReply ?? false],
+        [dtVoicePet("voice.toggleSpeakReplies"), "speakReplies", bot.speakReplies === true],
+        [dtVoicePet("voice.toggleVoiceNotes"), "voiceNotes", bot.voiceNotes !== false],
+        [dtVoicePet("voice.toggleEveryReply"), "voiceNoteEveryReply", bot.voiceNoteEveryReply ?? state.config?.tts?.everyReply ?? false],
       ] as const).map(([label, key, checked]) => (
         <div key={key} className="mt-4 flex items-center justify-between gap-4 text-[13px] text-ink">
           <span>{label}</span>

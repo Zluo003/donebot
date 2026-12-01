@@ -21,6 +21,8 @@ import { api } from "@/state/api";
 import { cn } from "@/lib/cn";
 import { DONEBOT_COLLAB_MAX_FILE_BYTES, type DoneBotSharedFolder } from "../../shared/donebot-collab";
 import { cleanError, COLLAB_BUTTON, formatFileSize } from "./collab-types";
+import { dtCollabRemote } from "./i18n/collab-remote";
+import { dtCollabShell } from "./i18n/collab-shell";
 
 type RemoteDirEntry = { name: string; kind: "file" | "dir"; size?: number };
 
@@ -93,7 +95,9 @@ function formatReadFilePreview(rawText: string): string {
   try {
     const parsed = JSON.parse(rawText) as { content?: unknown; encoding?: string };
     if (typeof parsed?.content === "string") {
-      return parsed.encoding === "base64" ? `[二进制文件，共 ${Math.floor(parsed.content.length * 0.75)} 字节，请点击下载查看]` : parsed.content;
+      return parsed.encoding === "base64"
+        ? dtCollabRemote("browser.binaryPreview", { bytes: Math.floor(parsed.content.length * 0.75) })
+        : parsed.content;
     }
   } catch { /* Plain text fallback */ }
   return rawText;
@@ -125,7 +129,7 @@ async function uploadWithProgress(url: string, file: File, onProgress: (pct: num
         resolve();
         return;
       }
-      let message = `上传失败（HTTP ${xhr.status}）。`;
+      let message = dtCollabRemote("browser.err.uploadHttp", { status: xhr.status });
       try {
         const parsed = JSON.parse(xhr.responseText) as { error?: string; message?: string };
         if (parsed?.error) message = parsed.error;
@@ -133,8 +137,8 @@ async function uploadWithProgress(url: string, file: File, onProgress: (pct: num
       } catch { /* fallback */ }
       reject(new Error(message));
     };
-    xhr.onerror = () => reject(new Error("网络中断，文件上传失败。"));
-    xhr.ontimeout = () => reject(new Error("文件上传超时，请检查对方电脑是否在线。"));
+    xhr.onerror = () => reject(new Error(dtCollabRemote("browser.err.uploadNetwork")));
+    xhr.ontimeout = () => reject(new Error(dtCollabRemote("browser.err.uploadTimeout")));
     xhr.send(file);
   });
 }
@@ -181,7 +185,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       });
       const parsed = extractResultText(res);
       if (parsed.isError) {
-        setError(parsed.text || "无法列出远程目录。");
+        setError(parsed.text || dtCollabRemote("browser.err.listDir"));
         setEntries([]);
         setRawText("");
       } else {
@@ -189,7 +193,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         setEntries(parseDirectoryEntries(parsed.text));
       }
     } catch (cause) {
-      setError(cleanError(cause, "读取远程目录失败。"));
+      setError(cleanError(cause, dtCollabRemote("browser.err.readDir")));
       setEntries([]);
     } finally {
       setLoading(false);
@@ -208,7 +212,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
     try {
       const res = await fetch(fileEndpoint(folder.id, filePath), { credentials: "same-origin" });
       if (!res.ok) {
-        let msg = `下载失败（HTTP ${res.status}）。`;
+        let msg = dtCollabShell("collab.err.downloadHttp", { status: res.status });
         try {
           const payload = await res.json() as { error?: string };
           if (payload?.error) msg = payload.error;
@@ -224,9 +228,9 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-      setNotice(`已开始下载「${fileName}」（${formatFileSize(blob.size)}）。`);
+      setNotice(dtCollabRemote("browser.notice.downloading", { name: fileName, size: formatFileSize(blob.size) }));
     } catch (cause) {
-      setError(cleanError(cause, "下载远程文件失败。"));
+      setError(cleanError(cause, dtCollabRemote("browser.err.download")));
     } finally {
       setDownloadingPath(null);
     }
@@ -240,7 +244,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       try {
         const res = await fetch(fileEndpoint(folder.id, filePath), { credentials: "same-origin" });
         if (!res.ok) {
-          let msg = "无法预览该图片。";
+          let msg = dtCollabRemote("browser.err.previewImage");
           try {
             const payload = await res.json() as { error?: string };
             if (payload?.error) msg = payload.error;
@@ -251,7 +255,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         const objectUrl = URL.createObjectURL(blob);
         setPreview({ kind: "image", path: filePath, objectUrl, size: blob.size });
       } catch (cause) {
-        setError(cleanError(cause, "预览图片失败。"));
+        setError(cleanError(cause, dtCollabRemote("browser.err.previewImageFailed")));
       } finally {
         setLoading(false);
       }
@@ -277,12 +281,12 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       });
       const parsed = extractResultText(res);
       if (parsed.isError) {
-        setError(parsed.text || "无法读取该文件。");
+        setError(parsed.text || dtCollabRemote("browser.err.readFile"));
       } else {
         setPreview({ kind: "text", path: filePath, text: formatReadFilePreview(parsed.text), size: entry.size });
       }
     } catch (cause) {
-      setError(cleanError(cause, "读取远程文件失败。"));
+      setError(cleanError(cause, dtCollabRemote("browser.err.readFileFailed")));
     } finally {
       setLoading(false);
     }
@@ -293,7 +297,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
     setError("");
     setNotice("");
     if (file.size > DONEBOT_COLLAB_MAX_FILE_BYTES) {
-      setError(`「${file.name}」大小为 ${formatFileSize(file.size)}，超过了单个文件 100 MB 的上限。`);
+      setError(dtCollabRemote("browser.err.fileTooLarge", { name: file.name, size: formatFileSize(file.size) }));
       return;
     }
     const targetRelPath = browsePath ? `${browsePath}/${file.name}` : file.name;
@@ -302,10 +306,10 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       await uploadWithProgress(fileEndpoint(folder.id, targetRelPath), file, percent => {
         setUploading(curr => (curr ? { ...curr, percent } : null));
       });
-      setNotice(`已上传「${file.name}」（${formatFileSize(file.size)}）到对方文件夹。`);
+      setNotice(dtCollabRemote("browser.notice.uploaded", { name: file.name, size: formatFileSize(file.size) }));
       await loadDir(browsePath);
     } catch (cause) {
-      setError(cleanError(cause, "上传文件失败。"));
+      setError(cleanError(cause, dtCollabRemote("browser.err.upload")));
     } finally {
       setUploading(null);
     }
@@ -334,9 +338,8 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         draggingOver ? "ring-2 ring-accent bg-accent/[0.06]" : "ring-ink/[0.08]",
       )}
     >
-      {/* Breadcrumb & actions toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-        <nav aria-label="文件夹路径" className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink-secondary">
+        <nav aria-label={dtCollabRemote("browser.pathAria")} className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink-secondary">
           <button
             type="button"
             onClick={() => void loadDir("")}
@@ -387,14 +390,14 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
                 )}
               >
                 <Upload size={12} aria-hidden="true" />
-                上传文件
+                {dtCollabRemote("browser.uploadFile")}
               </label>
             </>
           )}
           <button
             type="button"
-            aria-label="刷新目录"
-            title="刷新目录"
+            aria-label={dtCollabRemote("browser.refreshDir")}
+            title={dtCollabRemote("browser.refreshDir")}
             disabled={loading}
             onClick={() => void loadDir(browsePath)}
             className={`${COLLAB_BUTTON} h-7 px-2 text-[12px]`}
@@ -404,15 +407,14 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         </div>
       </div>
 
-      {/* Upload progress bar */}
       {uploading && (
         <div role="status" className="flex flex-col gap-1.5 rounded-xl bg-app/80 px-3 py-2.5 ring-1 ring-inset ring-ink/[0.07]">
           <div className="flex items-center justify-between text-[12px]">
-            <span className="truncate font-medium text-ink">正在上传「{uploading.name}」…</span>
+            <span className="truncate font-medium text-ink">{dtCollabRemote("browser.uploadingFile", { name: uploading.name })}</span>
             <span className="shrink-0 tabular-nums text-ink-secondary">{uploading.percent}%</span>
           </div>
           <progress
-            aria-label={`上传进度 ${uploading.name}`}
+            aria-label={dtCollabRemote("browser.uploadProgressAria", { name: uploading.name })}
             className="donebot-upload-progress"
             max={100}
             value={uploading.percent}
@@ -424,7 +426,7 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         <div role="alert" className="flex items-start gap-2 rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger ring-1 ring-inset ring-danger/20">
           <AlertCircle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
           <span className="flex-1">{error}</span>
-          <button type="button" aria-label="关闭提示" onClick={() => setError("")} className="text-danger/70 hover:text-danger">
+          <button type="button" aria-label={dtCollabRemote("common.dismiss")} onClick={() => setError("")} className="text-danger/70 hover:text-danger">
             <X size={13} aria-hidden="true" />
           </button>
         </div>
@@ -433,17 +435,16 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
       {notice && (
         <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-success/12 px-3 py-2 text-[12px] text-success ring-1 ring-inset ring-success/25">
           <span className="flex items-center gap-1.5"><Check size={13} aria-hidden="true" />{notice}</span>
-          <button type="button" aria-label="关闭提示" onClick={() => setNotice("")} className="text-success/70 hover:text-success">
+          <button type="button" aria-label={dtCollabRemote("common.dismiss")} onClick={() => setNotice("")} className="text-success/70 hover:text-success">
             <X size={13} aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Body */}
       {loading ? (
         <div className="flex items-center gap-2 py-5 text-[12px] text-ink-secondary">
           <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-          <span>正在经网关读取对方电脑文件夹…</span>
+          <span>{dtCollabRemote("browser.loadingDir")}</span>
         </div>
       ) : preview ? (
         <div className="flex flex-col gap-2.5">
@@ -462,10 +463,10 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
                 className={`${COLLAB_BUTTON} h-7 px-2.5 text-[12px]`}
               >
                 {downloadingPath === preview.path ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}
-                下载原文件
+                {dtCollabRemote("browser.downloadOriginal")}
               </button>
               <button type="button" onClick={closePreview} className={`${COLLAB_BUTTON} h-7 px-2.5 text-[12px]`}>
-                返回列表
+                {dtCollabRemote("browser.backToList")}
               </button>
             </div>
           </div>
@@ -509,24 +510,24 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
                       <button
                         type="button"
                         onClick={() => void openFilePreview(entry, fullPath)}
-                        aria-label={`预览 ${entry.name}`}
-                        title="在线预览"
+                        aria-label={dtCollabRemote("browser.previewAria", { name: entry.name })}
+                        title={dtCollabRemote("browser.previewTitle")}
                         className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink"
                       >
                         <Eye size={12} aria-hidden="true" />
-                        <span className="hidden sm:inline">预览</span>
+                        <span className="hidden sm:inline">{dtCollabRemote("browser.preview")}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       disabled={downloadingPath !== null}
                       onClick={() => void downloadFile(fullPath, entry.name)}
-                      aria-label={`下载 ${entry.name}`}
-                      title="流式下载（支持最大 100 MB）"
+                      aria-label={dtCollabRemote("browser.downloadAria", { name: entry.name })}
+                      title={dtCollabRemote("browser.downloadTitle")}
                       className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink disabled:opacity-50"
                     >
                       {isDownloading ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}
-                      <span className="hidden sm:inline">{isDownloading ? "下载中" : "下载"}</span>
+                      <span className="hidden sm:inline">{isDownloading ? dtCollabRemote("browser.downloading") : dtCollabRemote("browser.download")}</span>
                     </button>
                   </div>
                 )}
@@ -536,13 +537,13 @@ export function CollabFolderBrowser({ folder, compact = false }: { folder: DoneB
         </ul>
       ) : (
         <div className="rounded-xl bg-app/50 px-4 py-6 text-center text-[12px] text-ink-tertiary">
-          {rawText || (canWrite ? "此目录为空，点击右上角「上传文件」或直接拖拽文件到这里（最大 100 MB）。" : "此目录为空。")}
+          {rawText || (canWrite ? dtCollabRemote("browser.emptyWritable") : dtCollabRemote("browser.emptyReadOnly"))}
         </div>
       )}
 
       <div className="flex items-center justify-between gap-2 text-[11px] text-ink-tertiary">
-        <span>支持最大 100 MB 流式传输 · 不显示隐藏文件</span>
-        {canWrite && <span className="shrink-0">支持拖拽</span>}
+        <span>{dtCollabRemote("browser.footerLimit")}</span>
+        {canWrite && <span className="shrink-0">{dtCollabRemote("browser.footerDrag")}</span>}
       </div>
     </div>
   );

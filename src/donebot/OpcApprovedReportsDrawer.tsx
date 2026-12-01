@@ -17,6 +17,12 @@ import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
 import { ReportAttachmentTile } from "./OpcBossReportCard";
+import {
+  formatOpcDayHeading,
+  formatOpcFullTime,
+  formatOpcTimeOnly,
+  opcT,
+} from "./i18n/opc";
 
 interface DateGroup {
   dayKey: string;
@@ -27,43 +33,6 @@ interface DateGroup {
 function localDayKey(ts: number): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatDayHeading(ts: number, now: Date): string {
-  const d = new Date(ts);
-  const todayKey = localDayKey(now.getTime());
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const yesterdayKey = localDayKey(yesterday.getTime());
-  const key = localDayKey(ts);
-  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-  if (key === todayKey) return `今天 · ${md}`;
-  if (key === yesterdayKey) return `昨天 · ${md}`;
-  if (d.getFullYear() === now.getFullYear()) {
-    const weekday = d.toLocaleDateString("zh-CN", { weekday: "short" });
-    return `${md} · ${weekday}`;
-  }
-  return `${d.getFullYear()}年${md}`;
-}
-
-function formatTimeOnly(ts: number): string {
-  if (!ts) return "";
-  return new Date(ts).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function formatFullTime(ts: number): string {
-  if (!ts) return "";
-  return new Date(ts).toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 export function groupApprovedReportsByDate(
@@ -82,7 +51,7 @@ export function groupApprovedReportsByDate(
     if (!group) {
       group = {
         dayKey: key,
-        label: ts > 0 ? formatDayHeading(ts, now) : "历史归档",
+        label: ts > 0 ? formatOpcDayHeading(ts, now) : opcT("time.archive"),
         items: [],
       };
       byDay.set(key, group);
@@ -146,7 +115,7 @@ export function OpcApprovedReportsDrawer({
     );
   }, [reports, query]);
 
-  const groups = useMemo(() => groupApprovedReportsByDate(filtered), [filtered]);
+  const groups = open ? groupApprovedReportsByDate(filtered) : [];
   const selected = useMemo(
     () => (selectedId ? reports.find(r => r.id === selectedId) ?? null : null),
     [reports, selectedId],
@@ -171,7 +140,7 @@ export function OpcApprovedReportsDrawer({
 
       <aside
         id={id}
-        aria-label="已通过汇报"
+        aria-label={opcT("approvedDrawer.title")}
         className={cn(
           "z-30 flex h-full shrink-0 flex-col border-l border-hairline/55 bg-panel/95 text-ink backdrop-blur-md",
           "fixed inset-y-0 right-0 w-[min(92vw,440px)] shadow-2xl lg:static lg:shadow-none",
@@ -187,12 +156,12 @@ export function OpcApprovedReportsDrawer({
               className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              <span className="truncate">返回已通过汇报</span>
+              <span className="truncate">{opcT("approvedDrawer.back")}</span>
             </button>
           ) : (
             <div className="flex min-w-0 items-center gap-2">
               <Archive size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-              <h2 className="truncate text-[14px] font-semibold text-ink">已通过汇报</h2>
+              <h2 className="truncate text-[14px] font-semibold text-ink">{opcT("approvedDrawer.title")}</h2>
               <span className="rounded-full bg-ink/[0.07] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary">
                 {reports.length}
               </span>
@@ -206,14 +175,14 @@ export function OpcApprovedReportsDrawer({
                 onClick={() => onJumpChat(selected)}
                 className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
               >
-                原对话 <ArrowUpRight size={12.5} aria-hidden="true" />
+                {opcT("common.originalChat")} <ArrowUpRight size={12.5} aria-hidden="true" />
               </button>
             )}
             <button
               ref={closeBtnRef}
               type="button"
               onClick={onClose}
-              aria-label="关闭已通过汇报栏"
+              aria-label={opcT("approvedDrawer.closeAria")}
               className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
               <X size={15} aria-hidden="true" />
@@ -227,10 +196,10 @@ export function OpcApprovedReportsDrawer({
             <div className="border-b border-hairline/45 bg-ink/[0.02] px-5 py-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 size={11} aria-hidden="true" /> 已通过
+                  <CheckCircle2 size={11} aria-hidden="true" /> {opcT("common.approvedBadge")}
                 </span>
                 <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] text-ink-secondary">
-                  {selected.workflow ? selected.workflow.workflowName : "正式汇报"}
+                  {selected.workflow ? selected.workflow.workflowName : opcT("common.formalReport")}
                 </span>
               </div>
               <h3 className="mt-2.5 text-[16px] font-semibold leading-snug text-ink">
@@ -242,7 +211,7 @@ export function OpcApprovedReportsDrawer({
                   <div className="truncate font-medium text-ink">{selectedAuthor}</div>
                   {selectedApprovedAt > 0 && (
                     <div className="tabular-nums text-ink-tertiary">
-                      通过时间：{formatFullTime(selectedApprovedAt)}
+                      {opcT("common.approvedAt", { time: formatOpcFullTime(selectedApprovedAt, true) })}
                     </div>
                   )}
                 </div>
@@ -257,7 +226,7 @@ export function OpcApprovedReportsDrawer({
               <div className="border-t border-hairline/45 bg-ink/[0.015] px-5 py-4">
                 <div className="mb-2.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
                   <Paperclip size={12.5} aria-hidden="true" />
-                  <span>汇报附件（{selected.attachments.length}）</span>
+                  <span>{opcT("common.reportAttachments", { count: selected.attachments.length })}</span>
                 </div>
                 <div className="space-y-2">
                   {selected.attachments.map(att => (
@@ -276,7 +245,7 @@ export function OpcApprovedReportsDrawer({
             {reports.length >= 4 && (
               <search className="shrink-0 border-b border-hairline/40 px-4 py-2.5">
                 <label className="relative block">
-                  <span className="sr-only">搜索已通过汇报</span>
+                  <span className="sr-only">{opcT("approvedDrawer.searchSr")}</span>
                   <Search
                     size={13.5}
                     aria-hidden="true"
@@ -286,7 +255,7 @@ export function OpcApprovedReportsDrawer({
                     type="search"
                     value={query}
                     onChange={e => setQuery(e.target.value)}
-                    placeholder="按标题、汇报人或部门筛选…"
+                    placeholder={opcT("briefings.searchPlaceholder")}
                     className="h-8 w-full rounded-lg border border-hairline/60 bg-inset/80 pl-8 pr-3 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-ink/35"
                   />
                 </label>
@@ -298,12 +267,12 @@ export function OpcApprovedReportsDrawer({
                 <div className="flex flex-col items-center justify-center px-4 py-14 text-center">
                   <Archive size={24} className="text-ink-tertiary/70" aria-hidden="true" />
                   <p className="mt-3 text-[13px] font-medium text-ink-secondary">
-                    {query.trim() ? "没有匹配的已通过汇报" : "暂无已通过的汇报"}
+                    {query.trim() ? opcT("approvedDrawer.emptyNoMatchTitle") : opcT("approvedDrawer.emptyTitle")}
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-ink-tertiary">
                     {query.trim()
-                      ? "试试更换关键词或清空筛选。"
-                      : "你在工作台点击「通过」的汇报与附件都会按日期归档在这里，随时查阅和下载。"}
+                      ? opcT("approvedDrawer.emptyNoMatchDesc")
+                      : opcT("approvedDrawer.emptyDesc")}
                   </p>
                 </div>
               ) : (
@@ -330,14 +299,14 @@ export function OpcApprovedReportsDrawer({
                                   </span>
                                   {ts > 0 && (
                                     <span className="shrink-0 text-[11px] tabular-nums text-ink-tertiary">
-                                      {formatTimeOnly(ts)}
+                                      {formatOpcTimeOnly(ts)}
                                     </span>
                                   )}
                                 </div>
                                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-tertiary">
                                   <span className="truncate">{author}</span>
                                   <span aria-hidden="true">·</span>
-                                  <span>{report.workflow ? report.workflow.workflowName : "正式汇报"}</span>
+                                  <span>{report.workflow ? report.workflow.workflowName : opcT("common.formalReport")}</span>
                                   {report.attachments.length > 0 && (
                                     <span className="inline-flex items-center gap-0.5 text-ink-secondary">
                                       <Paperclip size={10.5} aria-hidden="true" />

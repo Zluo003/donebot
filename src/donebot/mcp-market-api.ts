@@ -29,7 +29,9 @@ import type {
   QianchuanOAuthExchangeRequest,
   QianchuanOAuthExchangeResponse,
 } from "../../shared/donebot-mcp-market";
+import { intlLocale } from "@/lib/i18n";
 import { api } from "@/state/api";
+import { dtMcpMarket } from "./i18n/mcp-market";
 
 export interface McpMarketListQuery {
   category?: string | number;
@@ -207,12 +209,12 @@ export function sourceBadgeMeta(source: McpMarketSourceType): {
 } {
   if (source === "official") {
     return {
-      label: "平台官方",
+      label: dtMcpMarket("source.official"),
       className: "bg-accent/12 text-accent-text ring-1 ring-inset ring-accent/25",
     };
   }
   return {
-    label: "DoneBot 精选",
+    label: dtMcpMarket("source.curated"),
     className: "bg-raised text-ink-secondary ring-1 ring-inset ring-hairline/70",
   };
 }
@@ -224,22 +226,22 @@ export function thresholdBadgeMeta(
   switch (level) {
     case "L1_FREE":
       return {
-        label: customLabel?.trim() || "个人 3 分钟免费拿 Key",
-        shortLabel: "个人免费",
+        label: customLabel?.trim() || dtMcpMarket("threshold.l1Free"),
+        shortLabel: dtMcpMarket("threshold.l1FreeShort"),
         className: "bg-success/12 text-success",
         textClass: "text-success",
       };
     case "L2_OAUTH":
       return {
-        label: customLabel?.trim() || "扫码 / 应用授权",
-        shortLabel: "扫码授权",
+        label: customLabel?.trim() || dtMcpMarket("threshold.l2Oauth"),
+        shortLabel: dtMcpMarket("threshold.l2OauthShort"),
         className: "bg-accent/12 text-accent-text",
         textClass: "text-accent-text",
       };
     case "L3_BUSINESS":
       return {
-        label: customLabel?.trim() || "需商家 / 企业账号",
-        shortLabel: "商家企业",
+        label: customLabel?.trim() || dtMcpMarket("threshold.l3Business"),
+        shortLabel: dtMcpMarket("threshold.l3BusinessShort"),
         className: "bg-warning/12 text-warning",
         textClass: "text-warning",
       };
@@ -255,24 +257,24 @@ export function riskBadgeMeta(level: McpMarketToolRiskLevel): {
   switch (level) {
     case "L0_READ":
       return {
-        label: "只读",
+        label: dtMcpMarket("risk.read"),
         dotClass: "bg-success",
         badgeClass: "bg-success/12 text-success",
-        tooltip: "仅查询与读取信息，不会修改外部数据或产生资金变动",
+        tooltip: dtMcpMarket("risk.readTooltip"),
       };
     case "L1_WRITE":
       return {
-        label: "写入",
+        label: dtMcpMarket("risk.write"),
         dotClass: "bg-warning",
         badgeClass: "bg-warning/12 text-warning",
-        tooltip: "会创建或修改外部数据（如发消息、改表格、更新商品或库存）",
+        tooltip: dtMcpMarket("risk.writeTooltip"),
       };
     case "L2_FUNDS":
       return {
-        label: "涉及资金",
+        label: dtMcpMarket("risk.funds"),
         dotClass: "bg-danger",
         badgeClass: "bg-danger/12 text-danger",
-        tooltip: "可能涉及订单、采购、扣款或交易资金变动，建议仅授权给指定 Bot 并开启执行确认",
+        tooltip: dtMcpMarket("risk.fundsTooltip"),
       };
   }
 }
@@ -283,7 +285,7 @@ export function healthBadgeMeta(
 ): { label: string; dotClass: string; badgeClass: string } {
   if (!enabled || health === "disabled") {
     return {
-      label: "已关闭",
+      label: dtMcpMarket("health.disabled"),
       dotClass: "bg-ink-tertiary",
       badgeClass: "bg-raised text-ink-secondary",
     };
@@ -291,19 +293,19 @@ export function healthBadgeMeta(
   switch (health) {
     case "healthy":
       return {
-        label: "已连通",
+        label: dtMcpMarket("health.healthy"),
         dotClass: "bg-success",
         badgeClass: "bg-success/12 text-success",
       };
     case "error":
       return {
-        label: "需检查",
+        label: dtMcpMarket("health.error"),
         dotClass: "bg-danger",
         badgeClass: "bg-danger/12 text-danger",
       };
     default:
       return {
-        label: "待检测",
+        label: dtMcpMarket("health.pending"),
         dotClass: "bg-warning",
         badgeClass: "bg-warning/12 text-warning",
       };
@@ -318,18 +320,18 @@ export function formatInstanceDisplayName(name: string, alias?: string): string 
 export function runtimeModeLabel(mode: "local" | "cloud" | "team_cloud"): string {
   switch (mode) {
     case "cloud":
-      return "DoneBot 专属云";
+      return dtMcpMarket("runtime.cloud");
     case "team_cloud":
-      return "团队专属云";
+      return dtMcpMarket("runtime.teamCloud");
     default:
-      return "当前电脑";
+      return dtMcpMarket("runtime.local");
   }
 }
 
 export function formatProbeTime(ts?: number): string {
   if (!ts || !Number.isFinite(ts)) return "";
   try {
-    return new Intl.DateTimeFormat("zh-CN", {
+    return new Intl.DateTimeFormat(intlLocale(), {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 import { callCapabilityHelp } from "@/lib/call-capability";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "@/lib/desktop";
 import { fishSpeech } from "@/lib/fish-speech";
@@ -22,10 +23,15 @@ const CLOUD_ASR_CONFIG = {
   tts: { configured: true, ready: true, voice: "", asrAvailable: true, asrWsPath: "/api/voice/asr" },
 } as unknown as ConfigStatus;
 
+beforeEach(() => {
+  setLocale("zh");
+});
+
 afterEach(() => {
   syncCloudAsrAvailability(null);
   cacheDesktopCapabilities(initialDesktopCapabilities());
   vi.unstubAllGlobals();
+  setLocale("en");
 });
 
 describe("cross-platform cloud streaming ASR routing & fallback", () => {

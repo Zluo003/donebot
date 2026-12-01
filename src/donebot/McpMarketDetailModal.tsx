@@ -28,6 +28,7 @@ import {
   sourceBadgeMeta,
   thresholdBadgeMeta,
 } from "./mcp-market-api";
+import { dtMcpMarket } from "./i18n/mcp-market";
 import { useNativeModalDialog } from "./mcp-market-dialog";
 import { McpMarketIcon } from "./McpMarketIcon";
 import "./mcp-market.css";
@@ -69,7 +70,7 @@ export function McpMarketDetailModal({
       })
       .catch((cause) => {
         if (alive) {
-          setError(cause instanceof Error ? cause.message : "加载服务详情失败，请稍后重试。");
+          setError(cause instanceof Error ? cause.message : dtMcpMarket("detail.loadError"));
         }
       })
       .finally(() => {
@@ -115,7 +116,7 @@ export function McpMarketDetailModal({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 id={titleId} className="truncate text-[16px] font-semibold text-ink">
-                  {item?.name || "服务详情"}
+                  {item?.name || dtMcpMarket("detail.fallbackTitle")}
                 </h1>
                 {item && (
                   <span
@@ -142,10 +143,10 @@ export function McpMarketDetailModal({
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-secondary">
                   {item.category_name && <span>{item.category_name}</span>}
                   <span>· v{item.version}</span>
-                  <span>· {item.tools.length || item.tool_count} 项能力</span>
-                  <span>· {item.install_count} 人已接入</span>
+                  <span>{dtMcpMarket("detail.metaTools", { count: item.tools.length || item.tool_count })}</span>
+                  <span>{dtMcpMarket("detail.metaInstalls", { count: item.install_count })}</span>
                   {item.supports_multi_instance && (
-                    <span className="text-accent-text">· 支持多店铺/多账号</span>
+                    <span className="text-accent-text">{dtMcpMarket("detail.metaMultiAccount")}</span>
                   )}
                 </div>
               )}
@@ -154,7 +155,7 @@ export function McpMarketDetailModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={dtMcpMarket("common.close")}
             className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
           >
             <X size={16} aria-hidden="true" />
@@ -165,7 +166,7 @@ export function McpMarketDetailModal({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-ink-secondary">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-              正在加载服务详情与获取教程…
+              {dtMcpMarket("detail.loading")}
             </div>
           ) : error && !item ? (
             <div
@@ -201,7 +202,7 @@ export function McpMarketDetailModal({
               {installedInstances.length > 0 && (
                 <section className="rounded-xl border border-success/25 bg-success/8 p-3.5 space-y-2">
                   <div className="text-[12px] font-medium text-ink">
-                    当前已连接 {installedInstances.length} 个账号实例
+                    {dtMcpMarket("detail.connectedInstances", { count: installedInstances.length })}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {installedInstances.map((inst) => {
@@ -222,7 +223,7 @@ export function McpMarketDetailModal({
                               onClick={() => onManageInstance(inst, detail)}
                               className="text-accent-text hover:underline"
                             >
-                              管理
+                              {dtMcpMarket("common.manage")}
                             </button>
                           )}
                         </div>
@@ -232,7 +233,6 @@ export function McpMarketDetailModal({
                 </section>
               )}
 
-              {/* Module 1: 能力与工具清单 */}
               <section
                 aria-labelledby="mcp-detail-tools-heading"
                 className="rounded-2xl border border-hairline bg-card p-4 space-y-3"
@@ -243,34 +243,34 @@ export function McpMarketDetailModal({
                     className="flex items-center gap-1.5 text-[14px] font-semibold text-ink"
                   >
                     <Wrench size={15} className="text-accent" aria-hidden="true" />
-                    能力与工具清单（{item.tools.length || item.tool_count}）
+                    {dtMcpMarket("detail.toolsHeading", { count: item.tools.length || item.tool_count })}
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-tertiary">
                     <span className="inline-flex items-center gap-1">
                       <span className="size-2 rounded-full bg-success" aria-hidden="true" />
-                      只读
+                      {dtMcpMarket("risk.read")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="size-2 rounded-full bg-warning" aria-hidden="true" />
-                      写入
+                      {dtMcpMarket("risk.write")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="size-2 rounded-full bg-danger" aria-hidden="true" />
-                      涉及资金
+                      {dtMcpMarket("risk.funds")}
                     </span>
                   </div>
                 </div>
 
                 {item.tools.length === 0 ? (
                   <p className="text-[12px] text-ink-secondary">
-                    连接完成后，系统会自动从该服务实时拉取全部可用工具列表。
+                    {dtMcpMarket("detail.toolsAutoFetch")}
                   </p>
                 ) : (
                   <ul className="divide-y divide-hairline/70 overflow-hidden rounded-xl border border-hairline/70 bg-app/50">
                     {item.tools.map((tool) => {
                       const risk = riskBadgeMeta(tool.risk_level);
                       const tooltip = tool.risk_note
-                        ? `${risk.tooltip}（${tool.risk_note}）`
+                        ? dtMcpMarket("risk.tooltipWithNote", { tooltip: risk.tooltip, note: tool.risk_note })
                         : risk.tooltip;
                       return (
                         <li key={tool.name} className="px-3.5 py-2.5 space-y-1">
@@ -299,7 +299,7 @@ export function McpMarketDetailModal({
                           </p>
                           {tool.risk_note && (
                             <p className="text-[11px] text-warning">
-                              风险提示：{tool.risk_note}
+                              {dtMcpMarket("detail.riskNote", { note: tool.risk_note })}
                             </p>
                           )}
                         </li>
@@ -309,7 +309,6 @@ export function McpMarketDetailModal({
                 )}
               </section>
 
-              {/* Module 2: 手把手获取 Key 指南 */}
               <section
                 aria-labelledby="mcp-detail-guide-heading"
                 className="rounded-2xl border border-hairline bg-card p-4 space-y-3"
@@ -320,7 +319,7 @@ export function McpMarketDetailModal({
                     className="flex items-center gap-1.5 text-[14px] font-semibold text-ink"
                   >
                     <KeyRound size={15} className="text-accent" aria-hidden="true" />
-                    手把手获取 Key 指南
+                    {dtMcpMarket("detail.guideHeading")}
                   </h2>
                   {item.console_url && (
                     <button
@@ -328,7 +327,7 @@ export function McpMarketDetailModal({
                       onClick={() => void openExternalLink(item.console_url!)}
                       className="inline-flex items-center gap-1 rounded-lg bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/20"
                     >
-                      前往官方控制台
+                      {dtMcpMarket("common.goConsole")}
                       <ExternalLink size={12} aria-hidden="true" />
                     </button>
                   )}
@@ -342,7 +341,7 @@ export function McpMarketDetailModal({
                   >
                     <div className="flex items-start gap-2 text-[13px] font-medium text-warning">
                       <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      <span>需要配置 IP 白名单（否则请求会被平台拦截）</span>
+                      <span>{dtMcpMarket("detail.ipWhitelistHeading")}</span>
                     </div>
                     {item.ip_whitelist_hint && (
                       <p className="text-[12px] leading-relaxed text-ink-secondary">
@@ -353,7 +352,7 @@ export function McpMarketDetailModal({
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-app/75 px-3 py-2 text-[12px]">
                         <div className="min-w-0 space-y-0.5">
                           <div className="font-medium text-ink">
-                            当前运行环境：{runtimeModeLabel(envHint.runtimeMode)}
+                            {dtMcpMarket("detail.currentRuntime", { mode: runtimeModeLabel(envHint.runtimeMode) })}
                             {envHint.outboundIp && (
                               <code className="ml-2 rounded bg-raised px-1.5 py-0.5 font-mono text-[12px] text-accent-text">
                                 {envHint.outboundIp}
@@ -369,7 +368,7 @@ export function McpMarketDetailModal({
                             className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-card px-2.5 py-1 text-[12px] text-ink hover:bg-raised"
                           >
                             {copiedIp ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-                            {copiedIp ? "已复制" : "复制 IP"}
+                            {copiedIp ? dtMcpMarket("common.copied") : dtMcpMarket("common.copyIp")}
                           </button>
                         )}
                       </div>
@@ -379,7 +378,7 @@ export function McpMarketDetailModal({
 
                 {item.setup_steps.length === 0 ? (
                   <p className="text-[12px] text-ink-secondary">
-                    点击下方「开始配置连接」，按表单提示填入对应凭据即可一键测试连通。
+                    {dtMcpMarket("detail.noStepsHint")}
                   </p>
                 ) : (
                   <ol className="space-y-2.5">
@@ -398,7 +397,7 @@ export function McpMarketDetailModal({
                           </p>
                           {step.tip && (
                             <p className="rounded-lg bg-raised/70 px-2.5 py-1.5 text-[11px] text-ink-secondary">
-                              小贴士：{step.tip}
+                              {dtMcpMarket("detail.stepTip", { tip: step.tip })}
                             </p>
                           )}
                           {step.link_url && (
@@ -407,7 +406,7 @@ export function McpMarketDetailModal({
                               onClick={() => void openExternalLink(step.link_url!)}
                               className="inline-flex items-center gap-1 pt-0.5 text-[12px] font-medium text-accent-text hover:underline"
                             >
-                              {step.link_label || "打开官方页面"}
+                              {step.link_label || dtMcpMarket("detail.openOfficialPage")}
                               <ExternalLink size={11} aria-hidden="true" />
                             </button>
                           )}
@@ -421,13 +420,12 @@ export function McpMarketDetailModal({
           ) : null}
         </div>
 
-        {/* Module 3: 底部操作栏 */}
         {item && detail && (
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3.5">
             <div className="flex flex-wrap items-center gap-3 text-[12px] text-ink-secondary">
               <span className="inline-flex items-center gap-1 text-success">
                 <ShieldCheck size={14} aria-hidden="true" />
-                密钥加密存保险箱
+                {dtMcpMarket("detail.vaultBadge")}
               </span>
               {item.docs_url && (
                 <button
@@ -436,7 +434,7 @@ export function McpMarketDetailModal({
                   className="inline-flex items-center gap-1 text-ink-secondary hover:text-ink hover:underline"
                 >
                   <BookOpen size={13} aria-hidden="true" />
-                  官方文档
+                  {dtMcpMarket("detail.officialDocs")}
                 </button>
               )}
             </div>
@@ -446,7 +444,7 @@ export function McpMarketDetailModal({
                 onClick={onClose}
                 className="rounded-xl border border-hairline px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
               >
-                关闭
+                {dtMcpMarket("common.close")}
               </button>
               <button
                 type="button"
@@ -456,10 +454,10 @@ export function McpMarketDetailModal({
               >
                 <PlugZap size={14} aria-hidden="true" />
                 {item.supports_multi_instance && installedInstances.length > 0
-                  ? "添加新账号 / 店铺"
+                  ? dtMcpMarket("detail.ctaAddAccount")
                   : !item.supports_multi_instance && installedInstances.length > 0
-                    ? "管理凭据与授权"
-                    : "开始配置连接"}
+                    ? dtMcpMarket("detail.ctaManage")
+                    : dtMcpMarket("detail.ctaStart")}
               </button>
             </div>
           </footer>

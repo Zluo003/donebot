@@ -7,6 +7,7 @@ import {
   type LocalBotSummary,
 } from "./collab-types";
 import { CollabAvatar, CollabBotBadge, resolveCollabBotBadgeFromChatBot } from "./CollabAvatar";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 export interface MentionableMember {
   user_id: number;
@@ -132,21 +133,21 @@ export function CollabMentionMenu({
     <div
       data-collab-mention-menu=""
       role="listbox"
-      aria-label="选择要 @ 提及的群成员或机器人"
+      aria-label={dtCollabChat("mention.menuAria")}
       className="overflow-hidden rounded-2xl bg-menu p-1.5 shadow-xl ring-1 ring-ink/12"
     >
       <div className="max-h-60 overflow-y-auto">
         {bots.length > 0 && (
           <div>
             <div className="px-2.5 py-1 text-[11px] font-medium text-ink-tertiary">
-              {hasBoth ? "群内机器人（本机处理）" : "选择要调用的群内机器人（在 Bot 所在本机处理）"}
+              {hasBoth ? dtCollabChat("mention.botsHeadingShort") : dtCollabChat("mention.botsHeadingFull")}
             </div>
             <ul className="flex flex-col gap-0.5">
               {bots.map(item => {
                 const { bot } = item;
                 const active = !item.disabled && activeKey === item.key;
                 const ownerName = bot.owner_user_id === myUserId
-                  ? "我"
+                  ? dtCollabChat("common.me")
                   : displayPersonName({ remark: bot.owner_remark, nickname: bot.owner_nickname, email: bot.owner_email });
                 const localMatch = bot.owner_user_id === myUserId
                   && (!myInstallId || bot.installation_id === myInstallId)
@@ -173,7 +174,7 @@ export function CollabMentionMenu({
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[13px] font-medium text-ink">@{bot.bot_name}</div>
                         <div className="truncate text-[11px] text-ink-tertiary">
-                          {ownerName} 的本机 Bot{bot.bot_title ? ` · ${bot.bot_title}` : ""}
+                          {dtCollabChat("mention.ownerLocalBot", { owner: ownerName })}{bot.bot_title ? ` · ${bot.bot_title}` : ""}
                         </div>
                       </div>
                       <span
@@ -184,7 +185,7 @@ export function CollabMentionMenu({
                             : "bg-ink/[0.05] text-ink-tertiary ring-ink/10",
                         )}
                       >
-                        {bot.can_invoke ? "可调用" : "需所有者授权"}
+                        {bot.can_invoke ? dtCollabChat("mention.canInvoke") : dtCollabChat("mention.ownerAuthRequired")}
                       </span>
                     </button>
                   </li>
@@ -197,7 +198,7 @@ export function CollabMentionMenu({
         {members.length > 0 && (
           <div className={hasBoth ? "mt-1.5 border-t border-hairline/40 pt-1" : ""}>
             <div className="px-2.5 py-1 text-[11px] font-medium text-ink-tertiary">
-              群成员
+              {dtCollabChat("mention.membersHeading")}
             </div>
             <ul className="flex flex-col gap-0.5">
               {members.map(item => {

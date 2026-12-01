@@ -9,6 +9,7 @@ import { isExternalCodingAgentBot } from "../../shared/coding-agents";
 import type { DoneBotTeamMember } from "../../shared/donebot-teams";
 import { setCollabSidebarTab } from "./collab-store";
 import { cleanError, COLLAB_BUTTON, COLLAB_INPUT, displayPersonName } from "./collab-types";
+import { dtCollabTeam } from "./i18n/collab-team";
 
 export interface DispatchViaBotResponse {
   bot_id: string;
@@ -51,7 +52,7 @@ export function CollabTeamTaskDispatchBar({
     return visible.find(b => b.chiefOfStaff) ?? visible[0] ?? null;
   }, [appState.bots]);
 
-  const chiefName = chiefBot?.name || "主协调助手";
+  const chiefName = chiefBot?.name || dtCollabTeam("dispatch.chiefFallback");
 
   const openChiefChat = (prefillDraft?: string) => {
     const target = (result?.bot_id
@@ -89,7 +90,7 @@ export function CollabTeamTaskDispatchBar({
       setPrompt("");
       await onDispatched();
     } catch (cause) {
-      setError(cleanError(cause, "让主协调助手派发任务失败，请稍后重试。"));
+      setError(cleanError(cause, dtCollabTeam("dispatch.err.failed")));
     } finally {
       setBusy(false);
     }
@@ -97,7 +98,7 @@ export function CollabTeamTaskDispatchBar({
 
   const insertMemberMention = (m: DoneBotTeamMember) => {
     const name = displayPersonName(m);
-    setPrompt(prev => (prev.trim() ? `${prev.trim()} ${name}` : `让${name}`));
+    setPrompt(prev => (prev.trim() ? `${prev.trim()} ${name}` : dtCollabTeam("dispatch.mentionSeed", { name })));
   };
 
   if (mode === "inline") {
@@ -115,7 +116,7 @@ export function CollabTeamTaskDispatchBar({
             disabled={busy}
             value={prompt}
             onChange={e => setPrompt(e.target.value)}
-            placeholder={`一句话让「${chiefName}」自动派发任务，例如：让小王周五前出 3 张 9:16 竖图…`}
+            placeholder={dtCollabTeam("dispatch.inline.placeholder", { chief: chiefName })}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none disabled:opacity-60"
           />
           <button
@@ -125,7 +126,7 @@ export function CollabTeamTaskDispatchBar({
             className={`${COLLAB_BUTTON} ui-button-primary h-7 shrink-0 rounded-xl px-3 text-[12px]`}
           >
             {busy ? <Loader2 size={12.5} className="animate-spin" aria-hidden="true" /> : <Send size={12} aria-hidden="true" />}
-            <span>{busy ? `${chiefName}正在派发…` : "让助手派发"}</span>
+            <span>{busy ? dtCollabTeam("dispatch.submitting", { chief: chiefName }) : dtCollabTeam("dispatch.inline.submit")}</span>
           </button>
         </form>
 
@@ -145,7 +146,7 @@ export function CollabTeamTaskDispatchBar({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                 <Bot size={13.5} className="text-accent-text" aria-hidden="true" />
-                <span>{result.bot_name} 回执</span>
+                <span>{dtCollabTeam("dispatch.receiptTitle", { name: result.bot_name })}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 {chiefBot && (
@@ -155,13 +156,13 @@ export function CollabTeamTaskDispatchBar({
                     onClick={() => openChiefChat()}
                     className="inline-flex items-center gap-0.5 rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-accent-text ring-1 ring-inset ring-accent/25 hover:bg-accent/12"
                   >
-                    <span>去和「{result.bot_name}」继续聊</span>
+                    <span>{dtCollabTeam("dispatch.continueChat", { name: result.bot_name })}</span>
                     <ArrowUpRight size={11} aria-hidden="true" />
                   </button>
                 )}
                 <button
                   type="button"
-                  aria-label="关闭回执"
+                  aria-label={dtCollabTeam("dispatch.closeReceipt")}
                   onClick={() => setResult(null)}
                   className="text-ink-tertiary hover:text-ink"
                 >
@@ -176,16 +177,15 @@ export function CollabTeamTaskDispatchBar({
     );
   }
 
-  // Dialog mode: full-featured natural-language dispatch panel (default tab of 派发任务 modal).
   return (
     <div data-collab-ai-dispatch-panel="" className="flex flex-1 flex-col overflow-hidden">
       <form onSubmit={e => void submit(e)} className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-4">
         <div className="flex items-start gap-2.5 rounded-2xl bg-accent/[0.08] p-3 ring-1 ring-inset ring-accent/25">
           <Sparkles size={16} className="mt-0.5 shrink-0 text-accent-text" aria-hidden="true" />
           <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-secondary">
-            <div className="font-medium text-ink">直接用大白话告诉「{chiefName}」，不用手动填表</div>
+            <div className="font-medium text-ink">{dtCollabTeam("dispatch.dialog.bannerTitle", { chief: chiefName })}</div>
             <p className="mt-0.5">
-              会自动匹配成员分工、所属频道、截止日期并提炼客观验收清单。单条清晰需求直接建单并回执；一次拆 3 条以上或有歧义会先给草案确认。
+              {dtCollabTeam("dispatch.dialog.bannerBody")}
             </p>
           </div>
         </div>
@@ -199,7 +199,7 @@ export function CollabTeamTaskDispatchBar({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="collab-ai-task-prompt" className="text-[13px] font-medium text-ink-secondary">
-            要派发什么任务？（告诉「{chiefName}」给谁、做什么、何时交付）
+            {dtCollabTeam("dispatch.dialog.promptLabel", { chief: chiefName })}
           </label>
           <textarea
             id="collab-ai-task-prompt"
@@ -207,7 +207,7 @@ export function CollabTeamTaskDispatchBar({
             rows={4}
             disabled={busy}
             data-collab-ai-dispatch-textarea=""
-            placeholder={`例如：\n让小王周五前做第 3 集女主定妆图，共 3 张 9:16 竖图，古风红衣人设保持一致、不能有文字乱码，做好了我来验收。`}
+            placeholder={dtCollabTeam("dispatch.dialog.promptPlaceholder")}
             value={prompt}
             onChange={e => setPrompt(e.target.value)}
             onKeyDown={e => {
@@ -222,7 +222,7 @@ export function CollabTeamTaskDispatchBar({
 
         {members.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-[12px] text-ink-tertiary">点击成员快速填入：</span>
+            <span className="text-[12px] text-ink-tertiary">{dtCollabTeam("dispatch.dialog.quickMention")}</span>
             <div className="flex flex-wrap gap-1.5">
               {members.map(m => {
                 const name = displayPersonName(m);
@@ -252,7 +252,7 @@ export function CollabTeamTaskDispatchBar({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 <Bot size={14} className="text-accent-text" aria-hidden="true" />
-                <span>{result.bot_name} 已处理</span>
+                <span>{dtCollabTeam("dispatch.dialog.processed", { name: result.bot_name })}</span>
               </span>
               {chiefBot && (
                 <button
@@ -260,7 +260,7 @@ export function CollabTeamTaskDispatchBar({
                   onClick={() => openChiefChat()}
                   className="inline-flex items-center gap-0.5 text-[12px] font-medium text-accent-text hover:underline"
                 >
-                  <span>打开对话继续确认/调整</span>
+                  <span>{dtCollabTeam("dispatch.dialog.openChatAdjust")}</span>
                   <ArrowUpRight size={12} aria-hidden="true" />
                 </button>
               )}
@@ -276,12 +276,12 @@ export function CollabTeamTaskDispatchBar({
             type="button"
             disabled={busy}
             onClick={() => openChiefChat(prompt.trim()
-              ? `请在团队「${teamName}」中帮我派发任务：${prompt.trim()}`
-              : `请在团队「${teamName}」中帮我派发一个任务：`)}
+              ? dtCollabTeam("dispatch.dialog.draftWithPrompt", { team: teamName, prompt: prompt.trim() })
+              : dtCollabTeam("dispatch.dialog.draftEmpty", { team: teamName }))}
             className={cn(COLLAB_BUTTON, "h-8 px-3 text-[12px] text-ink-secondary hover:text-ink")}
           >
             <Bot size={13.5} aria-hidden="true" />
-            <span>切到「{chiefName}」对话</span>
+            <span>{dtCollabTeam("dispatch.dialog.switchChat", { chief: chiefName })}</span>
           </button>
         ) : <span />}
         <div className="flex items-center gap-2">
@@ -291,7 +291,7 @@ export function CollabTeamTaskDispatchBar({
             onClick={onCloseDialog}
             className={`${COLLAB_BUTTON} h-8 px-3.5 text-[13px]`}
           >
-            {result ? "完成" : "取消"}
+            {dtCollabTeam(result ? "common.done" : "common.cancel")}
           </button>
           <button
             type="button"
@@ -301,7 +301,7 @@ export function CollabTeamTaskDispatchBar({
             className={`${COLLAB_BUTTON} ui-button-primary h-8 px-4 text-[13px]`}
           >
             {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
-            <span>{busy ? `${chiefName}正在派发…` : `让「${chiefName}」派发`}</span>
+            <span>{busy ? dtCollabTeam("dispatch.submitting", { chief: chiefName }) : dtCollabTeam("dispatch.dialog.submit", { chief: chiefName })}</span>
           </button>
         </div>
       </div>

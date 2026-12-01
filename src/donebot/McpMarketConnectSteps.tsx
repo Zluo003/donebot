@@ -20,6 +20,8 @@ import type {
 import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
+import { dtMcpMarket } from "./i18n/mcp-market";
+import { dtMcpMarketConnect } from "./i18n/mcp-market-connect";
 import { formatInstanceDisplayName } from "./mcp-market-api";
 
 export function McpConnectProbeStep({
@@ -50,7 +52,7 @@ export function McpConnectProbeStep({
         tabIndex={-1}
         className="text-[14px] font-semibold text-ink outline-none"
       >
-        第 2 步：连通测试与诊断
+        {dtMcpMarketConnect("steps.probeHeading")}
       </h2>
 
       {probing ? (
@@ -60,10 +62,10 @@ export function McpConnectProbeStep({
         >
           <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
           <div className="text-[14px] font-medium text-ink">
-            正在加密保存凭据并探测「{item.name}」连通性…
+            {dtMcpMarketConnect("steps.probingTitle", { name: item.name })}
           </div>
           <p className="max-w-sm text-[12px] text-ink-secondary">
-            系统正在校验凭据有效性并拉取可用工具清单，通常需要 2–5 秒，请稍候。
+            {dtMcpMarketConnect("steps.probingHint")}
           </p>
         </div>
       ) : probeError ? (
@@ -73,11 +75,11 @@ export function McpConnectProbeStep({
         >
           <div className="flex items-center gap-2 text-[14px] font-semibold text-danger">
             <AlertCircle size={17} aria-hidden="true" />
-            连通测试请求失败
+            {dtMcpMarketConnect("steps.probeErrorHeading")}
           </div>
           <p className="text-[13px] text-ink">{probeError}</p>
           <p className="text-[12px] text-ink-secondary">
-            请检查本机/云端网络连接或凭据内容后重试。
+            {dtMcpMarketConnect("steps.probeErrorHint")}
           </p>
         </div>
       ) : probeResult?.ok ? (
@@ -89,7 +91,7 @@ export function McpConnectProbeStep({
             <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-[15px] font-semibold text-ink">
-                {probeResult.title || "连通正常"}
+                {probeResult.title || dtMcpMarketConnect("connect.probeOkTitle")}
               </div>
               <p className="text-[13px] leading-relaxed text-ink-secondary">
                 {probeResult.message}
@@ -97,7 +99,7 @@ export function McpConnectProbeStep({
             </div>
             {typeof (probeResult.toolCount ?? probeResult.tools?.length) === "number" && (
               <span className="shrink-0 rounded-full bg-success/14 px-2.5 py-1 text-[12px] font-medium tabular-nums text-success">
-                已发现 {probeResult.toolCount ?? probeResult.tools?.length ?? 0} 个工具
+                {dtMcpMarketConnect("steps.toolsFound", { count: probeResult.toolCount ?? probeResult.tools?.length ?? 0 })}
               </span>
             )}
           </div>
@@ -105,7 +107,7 @@ export function McpConnectProbeStep({
           {probeResult.tools && probeResult.tools.length > 0 && (
             <details className="rounded-xl border border-hairline/70 bg-card/80 px-3 py-2 text-[12px]">
               <summary className="cursor-pointer font-medium text-ink">
-                查看本次探测到的工具列表（{probeResult.tools.length}）
+                {dtMcpMarketConnect("steps.toolsDiscoveredSummary", { count: probeResult.tools.length })}
               </summary>
               <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto border-t border-hairline/60 pt-2">
                 {probeResult.tools.map((tool) => (
@@ -133,7 +135,7 @@ export function McpConnectProbeStep({
             <AlertTriangle size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-[15px] font-semibold text-danger">
-                {probeResult.title || "连通测试未通过"}
+                {probeResult.title || dtMcpMarketConnect("connect.probeFailTitle")}
               </div>
               <p className="text-[13px] leading-relaxed text-ink">
                 {probeResult.message}
@@ -143,7 +145,7 @@ export function McpConnectProbeStep({
 
           {probeResult.suggestions.length > 0 && (
             <div className="rounded-xl border border-hairline/70 bg-card/90 p-3 space-y-1.5">
-              <div className="text-[12px] font-semibold text-ink">排查建议</div>
+              <div className="text-[12px] font-semibold text-ink">{dtMcpMarketConnect("steps.troubleshooting")}</div>
               <ul className="list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-ink-secondary">
                 {probeResult.suggestions.map((tip, idx) => (
                   <li key={idx}>{tip}</li>
@@ -155,7 +157,7 @@ export function McpConnectProbeStep({
           {probeResult.code === "ip_whitelist" && envHint?.outboundIp && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3 py-2 text-[12px]">
               <span>
-                当前出口 IP：
+                {dtMcpMarketConnect("steps.outboundIpLabel")}
                 <code className="ml-1 rounded bg-raised px-1.5 py-0.5 font-mono text-ink">
                   {envHint.outboundIp}
                 </code>
@@ -166,14 +168,14 @@ export function McpConnectProbeStep({
                 className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-card px-2 py-1 text-[11px] text-ink hover:bg-raised"
               >
                 {copiedIp ? <Check size={11} className="text-success" /> : <Copy size={11} />}
-                {copiedIp ? "已复制" : "复制 IP"}
+                {copiedIp ? dtMcpMarket("common.copied") : dtMcpMarket("common.copyIp")}
               </button>
             </div>
           )}
 
           {rolledBack && (
             <p className="text-[11px] text-ink-secondary">
-              为保持配置整洁，本次未通过测试的临时凭据已自动回滚清理。
+              {dtMcpMarketConnect("steps.rolledBackHint")}
             </p>
           )}
         </div>
@@ -226,7 +228,7 @@ export function McpConnectAuthorizeStep({
         tabIndex={-1}
         className="text-[14px] font-semibold text-ink outline-none"
       >
-        第 3 步：选择授权给哪些 Bot
+        {dtMcpMarketConnect("steps.authorizeHeading")}
       </h2>
 
       {item.supports_multi_instance && (
@@ -237,14 +239,14 @@ export function McpConnectAuthorizeStep({
         >
           <Store size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            <strong>多店铺防串店建议：</strong>
-            {formatInstanceDisplayName(item.name, alias)} 属于多账号/多店铺服务，推荐仅授权给负责该店铺的指定 Bot，避免不同店铺数据交叉混淆。
+            <strong>{dtMcpMarketConnect("steps.multiStoreTitle")}</strong>
+            {dtMcpMarketConnect("steps.multiStoreBody", { name: formatInstanceDisplayName(item.name, alias) })}
           </span>
         </div>
       )}
 
       <fieldset className="space-y-2">
-        <legend className="text-[12px] font-medium text-ink-secondary">授权范围</legend>
+        <legend className="text-[12px] font-medium text-ink-secondary">{dtMcpMarketConnect("steps.scopeLegend")}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           <label
             className={cn(
@@ -264,15 +266,15 @@ export function McpConnectAuthorizeStep({
             />
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-                按指定 Bot 绑定
+                {dtMcpMarketConnect("steps.scopeSelectedTitle")}
                 {item.supports_multi_instance && (
                   <span className="rounded bg-success/14 px-1.5 py-0.5 text-[10px] font-medium text-success">
-                    推荐
+                    {dtMcpMarket("common.recommended")}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-ink-secondary">
-                只让勾选的 Bot 使用该连接，权限可控防串店
+                {dtMcpMarketConnect("steps.scopeSelectedDesc")}
               </p>
             </div>
           </label>
@@ -296,10 +298,10 @@ export function McpConnectAuthorizeStep({
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <Users size={13} className="text-accent" aria-hidden="true" />
-                授权给所有 Bot
+                {dtMcpMarketConnect("steps.scopeAllTitle")}
               </div>
               <p className="text-[11px] text-ink-secondary">
-                现有及新建的 Bot 均可直接调用此服务
+                {dtMcpMarketConnect("steps.scopeAllDesc")}
               </p>
             </div>
           </label>
@@ -310,7 +312,7 @@ export function McpConnectAuthorizeStep({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[12px]">
             <span className="font-medium text-ink-secondary">
-              选择允许使用的 Bot（已选 {selectedBotIds.length} 位）
+              {dtMcpMarketConnect("steps.selectedBotsCount", { count: selectedBotIds.length })}
             </span>
             {visibleBots.length > 0 && (
               <button
@@ -318,14 +320,16 @@ export function McpConnectAuthorizeStep({
                 onClick={onSelectAllBots}
                 className="text-accent-text hover:underline"
               >
-                {selectedBotIds.length === visibleBots.length ? "清空选择" : "全选"}
+                {selectedBotIds.length === visibleBots.length
+                  ? dtMcpMarketConnect("steps.clearSelection")
+                  : dtMcpMarketConnect("steps.selectAll")}
               </button>
             )}
           </div>
 
           {visibleBots.length === 0 ? (
             <div className="rounded-xl border border-dashed border-hairline bg-card/60 px-4 py-6 text-center text-[12px] text-ink-secondary">
-              当前还没有可单独勾选的 Bot，你可以先选择“授权给所有 Bot”，后续随时在「已连接」调整。
+              {dtMcpMarketConnect("steps.noBotsAvailable")}
             </div>
           ) : (
             <div className="grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
@@ -373,21 +377,17 @@ export function McpConnectAuthorizeStep({
         >
           <div className="flex items-start gap-2 text-[13px] font-semibold text-danger">
             <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>资金与高风险操作安全须知</span>
+            <span>{dtMcpMarketConnect("steps.fundsNoticeTitle")}</span>
           </div>
           <p className="text-[12px] leading-relaxed text-ink-secondary">
-            该服务包含涉及资金、采购或交易状态变更的高风险工具
-            {fundsTools.length > 0 && (
-              <>
-                （如：
-                {fundsTools
-                  .slice(0, 3)
-                  .map((t) => t.title || t.name)
-                  .join("、")}
-                ）
-              </>
-            )}
-            。请在确认授权范围可控后再启用，并保持关键动作的人工确认习惯。
+            {fundsTools.length > 0
+              ? dtMcpMarketConnect("steps.fundsNoticeBodyWithTools", {
+                  tools: fundsTools
+                    .slice(0, 3)
+                    .map((t) => t.title || t.name)
+                    .join(dtMcpMarket("common.listSeparator")),
+                })
+              : dtMcpMarketConnect("steps.fundsNoticeBody")}
           </p>
           <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-danger/25 bg-card/85 px-3 py-2 text-[12px] font-medium text-ink">
             <input
@@ -396,7 +396,7 @@ export function McpConnectAuthorizeStep({
               onChange={(e) => onRiskAckChange(e.target.checked)}
               className="mt-0.5 accent-[var(--color-danger)]"
             />
-            <span>我已知晓该服务包含涉及资金 / 交易的高风险能力，确认按以上范围授权启用</span>
+            <span>{dtMcpMarketConnect("steps.fundsAckLabel")}</span>
           </label>
         </div>
       )}
@@ -440,21 +440,27 @@ export function McpConnectDoneStep({
           tabIndex={-1}
           className="text-[17px] font-semibold text-ink outline-none"
         >
-          {formatInstanceDisplayName(item.name, stagedInstance?.alias ?? alias)} 已连接并启用！
+          {dtMcpMarketConnect("steps.doneTitle", {
+            name: formatInstanceDisplayName(item.name, stagedInstance?.alias ?? alias),
+          })}
         </h2>
         <p className="text-[13px] text-ink-secondary">
           {stagedInstance?.botScope === "all"
-            ? "已授权给全部 Bot，现在回到对话直接吩咐即可调用。"
-            : `已授权给 ${stagedInstance?.authorizedBotIds.length ?? selectedBotCount} 位指定 Bot，凭据已加密存入保险箱。`}
+            ? dtMcpMarketConnect("steps.doneAllBots")
+            : dtMcpMarketConnect("steps.doneSelectedBots", {
+                count: stagedInstance?.authorizedBotIds.length ?? selectedBotCount,
+              })}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2 text-[12px] text-ink-secondary">
         <span className="rounded-full bg-raised px-3 py-1">
-          版本 v{stagedInstance?.installedVersion ?? item.version}
+          {dtMcpMarketConnect("steps.doneVersion", { version: stagedInstance?.installedVersion ?? item.version })}
         </span>
         {typeof (probeResult?.toolCount ?? probeResult?.tools?.length) === "number" && (
           <span className="rounded-full bg-success/12 px-3 py-1 text-success">
-            {probeResult?.toolCount ?? probeResult?.tools?.length} 个工具已就绪
+            {dtMcpMarketConnect("steps.doneToolsReady", {
+              count: probeResult?.toolCount ?? probeResult?.tools?.length ?? 0,
+            })}
           </span>
         )}
       </div>

@@ -121,3 +121,15 @@ it("displays input and output token rates for million_tokens audio models", asyn
   expect(tts).toContain("12 元／百万 tokens");
   expect(tts).not.toContain("价格暂不可用");
 });
+
+it("renders model pricing categories and units in English and Traditional Chinese", async () => {
+  setLocale("en");
+  await mount();
+  expect([...host.querySelectorAll("section")].map(section => section.getAttribute("aria-label"))).toEqual(["LLM", "Images", "Video", "Music", "Audio"]);
+  expect(host.textContent).toContain("Refresh prices");
+
+  setLocale("zh-tw");
+  await mount();
+  expect([...host.querySelectorAll("section")].map(section => section.getAttribute("aria-label"))).toEqual(["LLM", "圖片", "影片", "音樂", "音訊"]);
+  expect(host.textContent).toContain("重新整理價格");
+});

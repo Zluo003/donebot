@@ -21,6 +21,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { openBot, useStore, type Bot } from "@/state/store";
 import { formatCny } from "./market-api";
 import type { TopDownLayoutNode } from "./paperclip-org-layout";
+import { opcWfT } from "./i18n/opc-workflow";
 
 export function OpcDeptMenu({
   sectionKey,
@@ -42,7 +43,7 @@ export function OpcDeptMenu({
   return (
     <details className="relative" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
       <summary
-        aria-label={`管理「${label}」部门`}
+        aria-label={opcWfT("org.deptMenuAria", { label })}
         className="flex size-7 cursor-pointer list-none items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink [&::-webkit-details-marker]:hidden"
       >
         <MoreHorizontal size={15} />
@@ -55,24 +56,24 @@ export function OpcDeptMenu({
         }}
       >
         <button type="button" onClick={() => onEditTeam(sectionKey)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
-          <Users size={13} /> 管理部门成员
+          <Users size={13} /> {opcWfT("org.deptManageMembers")}
         </button>
         <button type="button" onClick={() => onInstructions(sectionKey, label)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
-          <BookOpen size={13} /> 部门共享指示
+          <BookOpen size={13} /> {opcWfT("org.deptInstructions")}
         </button>
         <button type="button" onClick={() => onMemory(sectionKey, label)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
-          <Brain size={13} /> 部门记忆
+          <Brain size={13} /> {opcWfT("org.deptMemory")}
         </button>
         <button
           type="button"
           onClick={() => (sectionKey ? onEditTeam(sectionKey, true) : onRenameGeneralDepartment(label))}
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
         >
-          <Pencil size={13} /> 重命名部门
+          <Pencil size={13} /> {opcWfT("org.deptRename")}
         </button>
         {sectionKey && (
           <button type="button" onClick={() => onDeleteTeam(sectionKey)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink-secondary hover:bg-danger/10 hover:text-danger">
-            <Trash2 size={13} /> 删除部门
+            <Trash2 size={13} /> {opcWfT("org.deptDelete")}
           </button>
         )}
       </div>
@@ -172,7 +173,7 @@ export function OpcOrgNodeCard({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-[14px] font-semibold">{node.name}</span>
-                {bot.chiefOfStaff && <Crown size={11.5} className="shrink-0 text-warning" aria-label={node.section ? "部门协调机器人" : "总协调机器人"} />}
+                {bot.chiefOfStaff && <Crown size={11.5} className="shrink-0 text-warning" aria-label={node.section ? opcWfT("org.role.deptCoordinator") : opcWfT("org.role.systemCoordinator")} />}
                 {status && status.tone !== "idle" && (
                   <span
                     title={status.label}
@@ -199,8 +200,8 @@ export function OpcOrgNodeCard({
             <button
               type="button"
               onClick={e => { e.stopPropagation(); openBot(dispatch, bot, showThreads); }}
-              aria-label={`与 ${bot.name} 对话`}
-              title="打开对话"
+              aria-label={opcWfT("org.card.chatAria", { name: bot.name })}
+              title={opcWfT("org.card.openChat")}
               className="flex size-6.5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
             >
               <MessageCircle size={12.5} />
@@ -208,16 +209,16 @@ export function OpcOrgNodeCard({
             <button
               type="button"
               onClick={e => { e.stopPropagation(); openBotSettings(dispatch, "model", { botId: bot.id }); }}
-              title={`默认模型：${modelLabel || "默认"}`}
+              title={opcWfT("org.card.defaultModelTitle", { model: modelLabel || opcWfT("org.card.defaultModelShort") })}
               className="flex h-6.5 min-w-0 max-w-[116px] items-center gap-1 rounded-md px-1.5 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
             >
               <span className="flex size-3 shrink-0 items-center justify-center">
                 {instance ? <InstanceProviderMark instance={instance} size={12} /> : <ProviderMark driverKind="" size={12} />}
               </span>
-              <span className="truncate">{modelLabel || "默认模型"}</span>
+              <span className="truncate">{modelLabel || opcWfT("org.card.defaultModelFallback")}</span>
             </button>
             {cfg?.requireBossApproval && (
-              <span title="产物须审批" className="inline-flex shrink-0 items-center text-accent">
+              <span title={opcWfT("org.card.approvalRequired")} className="inline-flex shrink-0 items-center text-accent">
                 <ShieldCheck size={11.5} />
               </span>
             )}

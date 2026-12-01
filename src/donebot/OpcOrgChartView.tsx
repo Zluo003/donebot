@@ -30,11 +30,27 @@ import {
   type TopDownLayoutNode,
   type TopDownOrgInputNode,
 } from "./paperclip-org-layout";
+import {
+  localizeOrgReportsToRefusal,
+  opcWfT,
+} from "./i18n/opc-workflow";
 
 const BOSS_ROOT_ID = "__boss__";
 const DRAG_THRESHOLD_PX = 6;
 
-function buildTopDownOrgTree(bots: readonly Bot[], org: OpcOrgChartState): TopDownOrgInputNode {
+interface OrgTreeLabels {
+  bossName: string;
+  bossSubtitle: string;
+  deptCoordinator: string;
+  systemCoordinator: string;
+  employee: string;
+}
+
+function buildTopDownOrgTree(
+  bots: readonly Bot[],
+  org: OpcOrgChartState,
+  labels: OrgTreeLabels,
+): TopDownOrgInputNode {
   const byId = new Map(bots.map(b => [b.id, b]));
   const childrenByParent = new Map<string, Bot[]>();
 
@@ -50,10 +66,16 @@ function buildTopDownOrgTree(bots: readonly Bot[], org: OpcOrgChartState): TopDo
   const toNode = (bot: Bot): TopDownOrgInputNode => {
     visited.add(bot.id);
     const children = (childrenByParent.get(bot.id) ?? []).filter(c => !visited.has(c.id));
+    const rawRole = org.nodes[bot.id]?.roleTitle?.trim() || bot.title?.trim() || "";
+    const role = rawRole === "部门协调机器人"
+      ? labels.deptCoordinator
+      : rawRole === "总协调机器人"
+        ? labels.systemCoordinator
+        : rawRole || (bot.chiefOfStaff ? (bot.section?.trim() ? labels.deptCoordinator : labels.systemCoordinator) : labels.employee);
     return {
       id: bot.id,
       name: bot.name,
-      role: org.nodes[bot.id]?.roleTitle || bot.title || (bot.chiefOfStaff ? (bot.section?.trim() ? "部门协调机器人" : "总协调机器人") : "AI 员工"),
+      role,
       status: bot.busy ? "working" : "idle",
       section: bot.section?.trim() || "",
       reports: children.map(toNode),
@@ -65,14 +87,10 @@ function buildTopDownOrgTree(bots: readonly Bot[], org: OpcOrgChartState): TopDo
     if (!visited.has(bot.id)) bossChildren.push(toNode(bot));
   }
 
-  const bossSubtitle = org.enforcementMode === "enforced"
-    ? (org.allowChiefCrossDispatch ? "最终审批 · 强约束（跨部门负责人沟通）" : "最终审批 · 强约束（总协调统筹跨部门）")
-    : "最终审批 · 自由协作";
-
   return {
     id: BOSS_ROOT_ID,
-    name: "你（负责人）",
-    role: bossSubtitle,
+    name: labels.bossName,
+    role: labels.bossSubtitle,
     status: "owner",
     section: "",
     reports: bossChildren,
@@ -146,7 +164,7 @@ export function OpcOrgChartView({
   zoomRef.current = zoom;
   const justDraggedRef = useRef(false);
 
-  const generalDeptLabel = org.generalDepartmentName?.trim() || "通用";
+  const generalDeptLabel = org.generalDepartmentName?.trim() || opcWfT("org.generalDefault");
   const deptLabelOfKey = useCallback(
     (key: string) => (key.trim() ? key.trim() : generalDeptLabel),
     [generalDeptLabel],
@@ -189,8 +207,22 @@ export function OpcOrgChartView({
 
   const botById = useMemo(() => new Map(bots.map(b => [b.id, b])), [bots]);
 
+  const bossName = opcWfT("org.boss.name");
+  const bossSubtitle = org.enforcementMode === "enforced"
+    ? (org.allowChiefCrossDispatch ? opcWfT("org.boss.enforcedCross") : opcWfT("org.boss.enforcedCentral"))
+    : opcWfT("org.boss.free");
+  const deptCoordinatorRole = opcWfT("org.role.deptCoordinator");
+  const systemCoordinatorRole = opcWfT("org.role.systemCoordinator");
+  const employeeRole = opcWfT("org.role.employee");
+
   const layout = useMemo(() => {
-    const rootInput = buildTopDownOrgTree(bots, org);
+    const rootInput = buildTopDownOrgTree(bots, org, {
+      bossName,
+      bossSubtitle,
+      deptCoordinator: deptCoordinatorRole,
+      systemCoordinator: systemCoordinatorRole,
+      employee: employeeRole,
+    });
     const tree = layoutTopDownOrgChart(rootInput);
     const nodeById = new Map(tree.nodes.map(n => [n.id, n]));
     const deptBoxes: DepartmentClusterBox[] = hasNamedDepartments
@@ -201,7 +233,7 @@ export function OpcOrgChartView({
       : 0;
     const totalWidth = Math.max(tree.width, maxBoxRight);
     return { ...tree, width: totalWidth, nodeById, deptBoxes };
-  }, [bots, org, hasNamedDepartments, sections]);
+  }, [bots, org, hasNamedDepartments, sections, bossName, bossSubtitle, deptCoordinatorRole, systemCoordinatorRole, employeeRole]);
 
   const layoutNodesRef = useRef(layout.nodes);
   layoutNodesRef.current = layout.nodes;
@@ -257,7 +289,7 @@ export function OpcOrgChartView({
       onOrgChange(res.org);
     } catch (err) {
       onOrgChange(previous);
-      setError(err instanceof Error ? err.message : "保存组织架构失败。");
+      setError(err instanceof Error ? err.message : opcWfT("org.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -269,7 +301,7 @@ export function OpcOrgChartView({
     try {
       await onMoveToDepartment(bot, destinationSection);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "切换部门失败。");
+      setError(err instanceof Error ? err.message : opcWfT("org.moveDeptFailed"));
     } finally {
       setSaving(false);
     }
@@ -281,7 +313,7 @@ export function OpcOrgChartView({
     try {
       await onToggleChief(bot, nextChief);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "更新部门负责人失败。");
+      setError(err instanceof Error ? err.message : opcWfT("org.toggleChiefFailed"));
     } finally {
       setSaving(false);
     }
@@ -368,7 +400,12 @@ export function OpcOrgChartView({
 
       if (hit.nodeId && hit.nodeId !== finished.botId) {
         const nextReportsTo = hit.nodeId === BOSS_ROOT_ID ? null : hit.nodeId;
-        const refusal = validateOrgReportsTo(finished.botId, nextReportsTo, orgRef.current, botsRef.current);
+        const refusal = localizeOrgReportsToRefusal(
+          validateOrgReportsTo(finished.botId, nextReportsTo, orgRef.current, botsRef.current),
+          finished.botId,
+          orgRef.current,
+          botsRef.current,
+        );
         if (refusal) {
           setError(refusal);
           return;
@@ -451,21 +488,29 @@ export function OpcOrgChartView({
 
   const draggedBot = activeDrag ? botById.get(activeDrag.botId) ?? null : null;
   const hoverDropRefusal = activeDrag && hoverNodeId
-    ? validateOrgReportsTo(activeDrag.botId, hoverNodeId === BOSS_ROOT_ID ? null : hoverNodeId, org, bots)
+    ? localizeOrgReportsToRefusal(
+      validateOrgReportsTo(activeDrag.botId, hoverNodeId === BOSS_ROOT_ID ? null : hoverNodeId, org, bots),
+      activeDrag.botId,
+      org,
+      bots,
+    )
     : null;
   const hoverInvalid = Boolean(hoverDropRefusal);
   const dragHint = (() => {
     if (!activeDrag || !draggedBot) return "";
     if (hoverNodeId) {
       if (hoverDropRefusal) return hoverDropRefusal;
-      if (hoverNodeId === BOSS_ROOT_ID) return "松手直接汇报给「你（负责人）」";
+      if (hoverNodeId === BOSS_ROOT_ID) return opcWfT("org.dragToBoss");
       const target = botById.get(hoverNodeId);
+      const targetName = target?.name ?? opcWfT("org.dragManagerFallback");
       const cross = target && (target.section?.trim() || "") !== (draggedBot.section?.trim() || "");
       const subTier = target && !cross && !target.chiefOfStaff;
-      return `松手${cross ? "跨部门" : ""}汇报给「${target?.name ?? "上级"}」${subTier ? "（建立多级汇报）" : ""}`;
+      if (cross) return opcWfT("org.dragToNodeCross", { name: targetName });
+      if (subTier) return opcWfT("org.dragToNodeSubTier", { name: targetName });
+      return opcWfT("org.dragToNode", { name: targetName });
     }
-    if (hoverDeptKey !== null) return `松手移入「${deptLabelOfKey(hoverDeptKey)}」部门`;
-    return "拖到其他卡片改汇报线，或拖到部门框换部门（Esc 取消）";
+    if (hoverDeptKey !== null) return opcWfT("org.dragToDept", { dept: deptLabelOfKey(hoverDeptKey) });
+    return opcWfT("org.dragHintDefault");
   })();
 
   return (
@@ -492,7 +537,7 @@ export function OpcOrgChartView({
             className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-panel/90 py-1 pl-3 pr-1 text-[12px] text-ink-secondary ring-[0.5px] ring-hairline/75 backdrop-blur-md"
           >
             <span className="font-medium text-ink">{generalDeptLabel}</span>
-            <span className="text-[11px] text-ink-tertiary">· 扁平组织</span>
+            <span className="text-[11px] text-ink-tertiary">{opcWfT("org.flatOrgBadge")}</span>
             <OpcDeptMenu
               sectionKey=""
               label={generalDeptLabel}
@@ -508,7 +553,7 @@ export function OpcOrgChartView({
         {error && (
           <div role="alert" className="absolute left-5 right-5 top-4 z-20 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl bg-danger/12 px-4 py-2.5 text-[13px] text-danger backdrop-blur-sm">
             <span>{error}</span>
-            <button type="button" onClick={() => setError("")} aria-label="关闭错误" className="rounded-full p-1 hover:bg-danger/15">
+            <button type="button" onClick={() => setError("")} aria-label={opcWfT("org.closeErrorAria")} className="rounded-full p-1 hover:bg-danger/15">
               <X size={13.5} />
             </button>
           </div>
@@ -553,7 +598,7 @@ export function OpcOrgChartView({
                 </header>
                 {box.empty && (
                   <div className="flex h-[calc(100%-36px)] items-center justify-center px-5 pb-3 text-center text-[12px] text-ink-tertiary">
-                    拖员工卡片到这里加入「{label}」
+                    {opcWfT("org.emptyDeptHint", { label })}
                   </div>
                 )}
               </section>
@@ -587,7 +632,7 @@ export function OpcOrgChartView({
               style={{ left: edge.midX, top: edge.midY }}
               className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-hairline/70 bg-app px-2 py-0.5 text-[10px] text-ink-tertiary"
             >
-              跨部门
+              {opcWfT("org.crossDeptPill")}
             </span>
           ))}
 
@@ -641,13 +686,13 @@ export function OpcOrgChartView({
           className="absolute left-4 z-10 flex items-center gap-3 rounded-full bg-panel/90 px-3.5 py-1.5 text-[12px] text-ink-tertiary ring-[0.5px] ring-hairline/70 backdrop-blur-md"
         >
           <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <span className="h-px w-4 bg-hairline" /> 拖卡片改汇报/部门
+            <span className="h-px w-4 bg-hairline" /> {opcWfT("org.legendDrag")}
           </span>
           <span className="hidden h-3 w-px bg-hairline/60 sm:inline-block" />
-          <button type="button" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))} aria-label="缩小" className="p-0.5 hover:text-ink"><Minus size={12.5} /></button>
+          <button type="button" onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))} aria-label={opcWfT("org.zoomOut")} className="p-0.5 hover:text-ink"><Minus size={12.5} /></button>
           <span className="min-w-9 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-          <button type="button" onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2)))} aria-label="放大" className="p-0.5 hover:text-ink"><Plus size={12.5} /></button>
-          <button type="button" onClick={resetView} aria-label="重置视图" title="重置缩放与位置" className="p-0.5 hover:text-ink"><Maximize2 size={12} /></button>
+          <button type="button" onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2)))} aria-label={opcWfT("org.zoomIn")} className="p-0.5 hover:text-ink"><Plus size={12.5} /></button>
+          <button type="button" onClick={resetView} aria-label={opcWfT("org.resetView")} title={opcWfT("org.resetViewTitle")} className="p-0.5 hover:text-ink"><Maximize2 size={12} /></button>
         </div>
       </div>
 

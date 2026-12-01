@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({
   config: {
@@ -51,6 +52,7 @@ describe("useComposerDictation stability across SSE config updates", () => {
   let dictation: ReturnType<typeof useComposerDictation>;
 
   beforeEach(() => {
+    setLocale("zh");
     vi.clearAllMocks();
     fixture.config = {
       asr: { ready: true, model: "qwen-audio-3.1-asr-flash-streaming", wsPath: "/api/voice/asr" },
@@ -63,6 +65,7 @@ describe("useComposerDictation stability across SSE config updates", () => {
 
   afterEach(() => {
     flushSync(() => root.unmount());
+    setLocale("en");
   });
 
   it("does not interrupt active dictation when unrelated SSE config frames replace the config object reference", () => {

@@ -8,6 +8,8 @@ import { Select } from "@/components/Select";
 import { Switch } from "@/components/SettingsPrimitives";
 import { openBot, useStore, type Bot } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { isDoneBotChineseLocale } from "./i18n/core";
+import { opcWfT } from "./i18n/opc-workflow";
 
 const BOSS_ROOT_ID = "__boss__";
 
@@ -47,18 +49,18 @@ export function OpcOrgInspector({
   const deptChief = bots.find(b => !b.hidden && (b.section?.trim() || "") === botSection && b.chiefOfStaff) ?? null;
   const bossRefusal = validateOrgReportsTo(bot.id, null, org, bots);
   const reportsHelpText = !deptChief
-    ? `「${deptLabelOf(bot)}」暂无部门协调机器人，成员保持平级；指定部门协调机器人后，全员自动归属其下级并支持拖拽建多级结构。`
+    ? opcWfT("org.inspector.helpNoChief", { dept: deptLabelOf(bot) })
     : deptChief.id === bot.id
       ? (botSection
-        ? `作为「${deptLabelOf(bot)}」的部门协调机器人（非总协调），默认向总协调机器人汇报（也可改向你直接汇报），本部门成员自动归属你的下级体系。`
-        : "作为全局唯一的总协调机器人，直接向你汇报；未归入部门的机器人自动归属你名下，各部门协调机器人默认向你汇报。")
+        ? opcWfT("org.inspector.helpIsDeptChief", { dept: deptLabelOf(bot) })
+        : opcWfT("org.inspector.helpIsSysChief"))
       : (botSection
-        ? `「${deptLabelOf(bot)}」由部门协调机器人「${deptChief.name}」负责，可在本部门内选择上级形成多级结构；如需跨部门请先切换所属部门。`
-        : `未归入部门的机器人直接归属总协调机器人「${deptChief.name}」统筹管理；如需划入具体部门请先切换所属部门。`);
+        ? opcWfT("org.inspector.helpUnderDeptChief", { dept: deptLabelOf(bot), chief: deptChief.name })
+        : opcWfT("org.inspector.helpUnderSysChief", { chief: deptChief.name }));
 
   return (
     <aside
-      aria-label={`${bot.name} 岗位与汇报规则`}
+      aria-label={opcWfT("org.inspector.asideAria", { name: bot.name })}
       className="flex w-[316px] shrink-0 flex-col border-l border-hairline/60 bg-panel"
     >
       <div className="flex items-center justify-between border-b border-hairline/50 px-5 py-4">
@@ -67,15 +69,15 @@ export function OpcOrgInspector({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-[14px] font-semibold text-ink">{bot.name}</span>
-              {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={botSection ? "部门协调机器人" : "总协调机器人"} />}
+              {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={botSection ? opcWfT("org.role.deptCoordinator") : opcWfT("org.role.systemCoordinator")} />}
             </div>
-            <div className="text-[12px] text-ink-tertiary">岗位、部门与协作规则</div>
+            <div className="text-[12px] text-ink-tertiary">{opcWfT("org.inspector.subtitle")}</div>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭属性面板"
+          aria-label={opcWfT("org.inspector.closeAria")}
           className="rounded-full p-1 text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
         >
           <X size={15} />
@@ -84,7 +86,7 @@ export function OpcOrgInspector({
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 text-[13px]">
         <label className="block space-y-1.5">
-          <span className="text-[12px] font-medium text-ink-tertiary">岗位头衔</span>
+          <span className="text-[12px] font-medium text-ink-tertiary">{opcWfT("org.inspector.roleTitle")}</span>
           <input
             key={`title:${bot.id}:${cfg.roleTitle ?? ""}`}
             defaultValue={cfg.roleTitle ?? bot.title ?? ""}
@@ -94,7 +96,7 @@ export function OpcOrgInspector({
                 void onUpdateNode(bot.id, { roleTitle: val });
               }
             }}
-            placeholder="如：主编 / 选题侦察 / 视觉设计师"
+            placeholder={opcWfT("org.inspector.roleTitlePlaceholder")}
             className="h-8.5 w-full rounded-lg border border-hairline/70 bg-inset px-2.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-ink/40"
           />
         </label>
@@ -102,7 +104,7 @@ export function OpcOrgInspector({
         {/* Department assignment + Chief toggle */}
         <div className="space-y-3 border-t border-hairline/40 pt-4">
           <label className="block space-y-1.5">
-            <span className="text-[12px] font-medium text-ink-tertiary">所属部门</span>
+            <span className="text-[12px] font-medium text-ink-tertiary">{opcWfT("org.inspector.department")}</span>
             <Select
               value={botSection}
               disabled={saving}
@@ -122,12 +124,12 @@ export function OpcOrgInspector({
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-[13px] font-medium text-ink">
-                {botSection ? "设为部门协调机器人" : "设为总协调机器人"}
+                {botSection ? opcWfT("org.inspector.setDeptChief") : opcWfT("org.inspector.setSysChief")}
               </div>
               <div className="text-[12px] text-ink-tertiary">
                 {botSection
-                  ? `负责「${deptLabelOf(bot)}」内分工调度与本部门工作流编排（非全局总协调）`
-                  : "全局唯一总协调：直管未归入部门的机器人，统筹各部门、创建部门与跨部门工作流"}
+                  ? opcWfT("org.inspector.deptChiefDesc", { dept: deptLabelOf(bot) })
+                  : opcWfT("org.inspector.sysChiefDesc")}
               </div>
             </div>
             <Switch
@@ -141,7 +143,7 @@ export function OpcOrgInspector({
         {/* Reporting hierarchy */}
         <div className="space-y-1.5 border-t border-hairline/40 pt-4">
           <label htmlFor={reportsSelectId} className="block text-[12px] font-medium text-ink-tertiary">
-            直属上级（汇报对象 · 支持部门内多级）
+            {opcWfT("org.inspector.reportsToLabel")}
           </label>
           <Select
             id={reportsSelectId}
@@ -156,22 +158,26 @@ export function OpcOrgInspector({
             className="w-full"
           >
             <option value={BOSS_ROOT_ID} disabled={Boolean(bossRefusal)}>
-              你（直接汇报）{bossRefusal ? " · 须归属部门负责人下级" : ""}
+              {opcWfT("org.inspector.reportDirect")}{bossRefusal ? opcWfT("org.inspector.reportDirectBlockedSuffix") : ""}
             </option>
             {bots.filter(b => b.id !== bot.id).map(b => {
               const refusal = validateOrgReportsTo(bot.id, b.id, org, bots);
               const disabledReason = refusal
                 ? (refusal.includes("循环汇报")
-                  ? " · 当前下属"
-                  : refusal.includes("暂无负责人")
-                    ? " · 无负责人平级"
+                  ? opcWfT("org.inspector.disabledSubordinate")
+                  : refusal.includes("暂无负责人") || refusal.includes("暂无部门协调")
+                    ? opcWfT("org.inspector.disabledNoChiefPeer")
                     : refusal.includes("不能向同部门成员汇报")
-                      ? " · 本部门成员"
-                      : " · 须归属本部门")
+                      ? opcWfT("org.inspector.disabledSameDept")
+                      : opcWfT("org.inspector.disabledMustStayInDept"))
                 : "";
+              const chiefTag = b.chiefOfStaff
+                ? ` · ${b.section?.trim() ? opcWfT("org.role.deptCoordinatorShort") : opcWfT("org.role.systemCoordinatorShort")}`
+                : "";
+              const detail = `${deptLabelOf(b)}${chiefTag}`;
               return (
                 <option key={b.id} value={b.id} disabled={Boolean(refusal)}>
-                  {b.name}（{deptLabelOf(b)}{b.chiefOfStaff ? (b.section?.trim() ? " · 部门协调" : " · 总协调") : ""}）{disabledReason}
+                  {isDoneBotChineseLocale() ? `${b.name}（${detail}）` : `${b.name} (${detail})`}{disabledReason}
                 </option>
               );
             })}
@@ -183,25 +189,30 @@ export function OpcOrgInspector({
 
         {/* Collaboration & handoff rule summary */}
         <div className="space-y-1.5 border-t border-hairline/40 pt-4">
-          <div className="text-[12px] font-medium text-ink-tertiary">协作与交接规则</div>
+          <div className="text-[12px] font-medium text-ink-tertiary">{opcWfT("org.inspector.collabTitle")}</div>
           <div className="space-y-1 rounded-xl bg-inset/70 px-3 py-2.5 text-[12px] leading-relaxed text-ink-secondary">
             <div>
-              <span className="font-medium text-ink">部门内：</span>
+              <span className="font-medium text-ink">{opcWfT("org.inspector.intraDeptLabel")}</span>
               {!deptChief
-                ? `「${deptLabelOf(bot)}」暂无部门协调机器人，成员保持平级协作。`
+                ? opcWfT("org.inspector.intraNoChief", { dept: deptLabelOf(bot) })
                 : deptChief.id === bot.id
-                  ? "由你统筹决定本部门内的成员对话、任务分工与文件交接。"
-                  : `部门内的对话与文件交接由${botSection ? "部门协调机器人" : "总协调机器人"}「${deptChief.name}」统筹决定。`}
+                  ? opcWfT("org.inspector.intraIsChief")
+                  : opcWfT("org.inspector.intraUnderChief", {
+                    role: botSection ? opcWfT("org.role.deptCoordinator") : opcWfT("org.role.systemCoordinator"),
+                    chief: deptChief.name,
+                  })}
             </div>
             <div>
-              <span className="font-medium text-ink">跨部门：</span>
+              <span className="font-medium text-ink">{opcWfT("org.inspector.crossDeptLabel")}</span>
               {org.enforcementMode !== "enforced"
-                ? "当前为自由协作模式；开启「按架构约束」后生效。"
+                ? opcWfT("org.inspector.crossFree")
                 : org.allowChiefCrossDispatch
-                  ? "已开启「跨部门沟通」，跨部门协作由双方部门协调机器人直接沟通对接。"
+                  ? opcWfT("org.inspector.crossChiefEnabled")
                   : (() => {
                     const sysChief = bots.find(b => !b.hidden && b.chiefOfStaff && !(b.section?.trim()));
-                    return `未开启「跨部门沟通」，跨部门协作统一由${sysChief ? `总协调机器人「${sysChief.name}」` : "总协调机器人（或由你）"}协调。`;
+                    return sysChief
+                      ? opcWfT("org.inspector.crossCentralNamed", { chief: sysChief.name })
+                      : opcWfT("org.inspector.crossCentralFallback");
                   })()}
             </div>
           </div>
@@ -211,8 +222,8 @@ export function OpcOrgInspector({
         <div className="space-y-3 border-t border-hairline/40 pt-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] font-medium text-ink">产物须审批</div>
-              <div className="text-[12px] text-ink-tertiary">关键产出提醒先送工作台审核</div>
+              <div className="text-[13px] font-medium text-ink">{opcWfT("org.inspector.requireApproval")}</div>
+              <div className="text-[12px] text-ink-tertiary">{opcWfT("org.inspector.requireApprovalDesc")}</div>
             </div>
             <Switch
               checked={Boolean(cfg.requireBossApproval)}
@@ -223,8 +234,8 @@ export function OpcOrgInspector({
 
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] font-medium text-ink">允许跨岗咨询</div>
-              <div className="text-[12px] text-ink-tertiary">强约束下仍允许 consult 轻量问询</div>
+              <div className="text-[13px] font-medium text-ink">{opcWfT("org.inspector.allowCrossConsult")}</div>
+              <div className="text-[12px] text-ink-tertiary">{opcWfT("org.inspector.allowCrossConsultDesc")}</div>
             </div>
             <Switch
               checked={cfg.allowCrossConsult !== false}
@@ -241,20 +252,20 @@ export function OpcOrgInspector({
           onClick={() => openBot(dispatch, bot, showThreads)}
           className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-ink/[0.06] text-[12px] font-medium text-ink hover:bg-ink/[0.11]"
         >
-          <MessageSquare size={13} /> 对话
+          <MessageSquare size={13} /> {opcWfT("org.inspector.chatBtn")}
         </button>
         <button
           type="button"
           onClick={() => onOpenLab(bot)}
           className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-ink text-[12px] font-medium text-app hover:opacity-85"
         >
-          <FlaskConical size={13} /> 实验室
+          <FlaskConical size={13} /> {opcWfT("org.inspector.labBtn")}
         </button>
         <button
           type="button"
           onClick={() => openBotSettings(dispatch, "identity", { botId: bot.id })}
-          aria-label="打开完整设置"
-          title="打开员工完整设置"
+          aria-label={opcWfT("org.inspector.settingsAria")}
+          title={opcWfT("org.inspector.settingsTitle")}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
         >
           <Settings size={14} />

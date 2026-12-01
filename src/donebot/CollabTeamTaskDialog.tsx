@@ -14,11 +14,13 @@ import {
   COLLAB_INPUT,
   displayPersonName,
   TASK_PRIORITY_DOT,
-  TASK_PRIORITY_LABEL,
+  taskPriorityLabel,
   toDateInputValue,
 } from "./collab-types";
 import { CollabSelect, type CollabSelectOption } from "./CollabSelect";
 import { CollabTeamTaskDispatchBar } from "./CollabTeamTaskDispatchBar";
+import { dtCollabTeam } from "./i18n/collab-team";
+import { resolveDoneBotLocale } from "./i18n/core";
 
 export interface TaskFromMessageSeed {
   channelId: string;
@@ -31,12 +33,12 @@ export interface TaskFromMessageSeed {
 
 const PRIORITIES: DoneBotTeamTaskPriority[] = ["low", "normal", "high", "urgent"];
 
-const MAX_REVISIONS_OPTIONS: readonly CollabSelectOption[] = [
-  { value: "2", label: "最多自动驳回 2 轮（推荐）" },
-  { value: "1", label: "最多自动驳回 1 轮" },
-  { value: "3", label: "最多自动驳回 3 轮" },
-  { value: "0", label: "仅附审阅意见，不自动驳回" },
-];
+const MAX_REVISION_CHOICES = [
+  { value: "2", labelKey: "taskDialog.maxRev.2" },
+  { value: "1", labelKey: "taskDialog.maxRev.1" },
+  { value: "3", labelKey: "taskDialog.maxRev.3" },
+  { value: "0", labelKey: "taskDialog.maxRev.0" },
+] as const;
 
 export function CollabTeamTaskDialog({
   teamId,
@@ -97,37 +99,44 @@ export function CollabTeamTaskDialog({
     return members.filter(m => allowed.has(m.user_id));
   }, [members, selectedChannel]);
 
+  const locale = resolveDoneBotLocale();
+
   const assigneeOptions = useMemo<CollabSelectOption[]>(() => [
-    { value: "", label: "暂不指定（待认领）" },
+    { value: "", label: dtCollabTeam("taskDialog.unassigned") },
     ...eligibleMembers.map(m => ({
       value: String(m.user_id),
       label: displayPersonName(m),
       hint: jobTitles[m.user_id],
     })),
-  ], [eligibleMembers, jobTitles]);
+  ], [eligibleMembers, jobTitles, locale]);
 
   const reviewerOptions = useMemo<CollabSelectOption[]>(() => [
-    { value: "", label: "团队任意管理员可验收" },
+    { value: "", label: dtCollabTeam("taskDialog.anyAdminReviewer") },
     ...eligibleMembers.map(m => ({
       value: String(m.user_id),
       label: displayPersonName(m),
       hint: jobTitles[m.user_id],
     })),
-  ], [eligibleMembers, jobTitles]);
+  ], [eligibleMembers, jobTitles, locale]);
 
   const channelOptions = useMemo<CollabSelectOption[]>(() => [
-    { value: "", label: "团队通用" },
+    { value: "", label: dtCollabTeam("task.channelGeneral") },
     ...activeChannels.map(ch => ({
       value: ch.id,
       label: ch.is_private ? `🔒 ${ch.name}` : `#${ch.name}`,
     })),
-  ], [activeChannels]);
+  ], [activeChannels, locale]);
 
   const priorityOptions = useMemo<CollabSelectOption[]>(() => PRIORITIES.map(p => ({
     value: p,
-    label: TASK_PRIORITY_LABEL[p],
+    label: taskPriorityLabel(p),
     dotClass: TASK_PRIORITY_DOT[p],
-  })), []);
+  })), [locale]);
+
+  const maxRevisionOptions = useMemo<CollabSelectOption[]>(
+    () => MAX_REVISION_CHOICES.map(opt => ({ value: opt.value, label: dtCollabTeam(opt.labelKey) })),
+    [locale],
+  );
 
   const toggleCollaborator = (uid: number) => {
     setCollaboratorIds(prev => (prev.includes(uid) ? prev.filter(id => id !== uid) : [...prev, uid]));
@@ -148,7 +157,7 @@ export function CollabTeamTaskDialog({
       );
       const acceptanceCriteria = criteriaText
         .split(/\r?\n/)
-        .map(line => line.replace(/^[-*•\d.)、\s]+/, "").trim())
+        .map(line => line.replace(/^[-*•\d.)\u3001\s]+/, "").trim())
         .filter(Boolean)
         .slice(0, 12);
       const parsedMaxRevisions = Math.max(0, Math.min(5, Number(maxAutoRevisions) || 0));
@@ -199,7 +208,7 @@ export function CollabTeamTaskDialog({
       await onSaved(saved);
       onClose();
     } catch (cause) {
-      setError(cleanError(cause, editingTask ? "更新任务失败。" : "创建任务失败。"));
+      setError(cleanError(cause, dtCollabTeam(editingTask ? "taskDialog.err.update" : "taskDialog.err.create")));
     } finally {
       setBusy(false);
     }
@@ -209,7 +218,7 @@ export function CollabTeamTaskDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={editingTask ? "编辑团队任务" : "派发团队任务"}
+      aria-label={dtCollabTeam(editingTask ? "taskDialog.aria.edit" : "taskDialog.aria.create")}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
     >
@@ -217,12 +226,12 @@ export function CollabTeamTaskDialog({
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink/[0.07] px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <h2 className="shrink-0 text-[16px] font-semibold text-ink">
-              {editingTask ? "编辑任务" : seedFromMessage ? "从聊天消息转为任务" : "派发团队任务"}
+              {dtCollabTeam(editingTask ? "taskDialog.heading.edit" : seedFromMessage ? "taskDialog.heading.fromMsg" : "taskDialog.aria.create")}
             </h2>
             {!editingTask && (
               <div
                 role="tablist"
-                aria-label="派发方式"
+                aria-label={dtCollabTeam("taskDialog.modeTablist")}
                 className="flex items-center rounded-full bg-ink/[0.06] p-0.5 ring-1 ring-inset ring-ink/[0.08]"
               >
                 <button
@@ -239,7 +248,7 @@ export function CollabTeamTaskDialog({
                   )}
                 >
                   <Sparkles size={11.5} aria-hidden="true" />
-                  <span>主协调助手派发</span>
+                  <span>{dtCollabTeam("taskDialog.mode.ai")}</span>
                 </button>
                 <button
                   type="button"
@@ -255,14 +264,14 @@ export function CollabTeamTaskDialog({
                   )}
                 >
                   <FileEdit size={11} aria-hidden="true" />
-                  <span>手动填表</span>
+                  <span>{dtCollabTeam("taskDialog.mode.manual")}</span>
                 </button>
               </div>
             )}
           </div>
           <button
             type="button"
-            aria-label="关闭"
+            aria-label={dtCollabTeam("common.close")}
             onClick={onClose}
             className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-ink/[0.08] hover:text-ink"
           >
@@ -301,13 +310,13 @@ export function CollabTeamTaskDialog({
           )}
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="collab-task-title" className="text-[13px] font-medium text-ink-secondary">任务标题</label>
+            <label htmlFor="collab-task-title" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.title")}</label>
             <input
               id="collab-task-title"
               autoFocus
               data-collab-task-title-input=""
               maxLength={160}
-              placeholder="例如：第3集分镜图与5秒样片、双十一主图视觉定稿"
+              placeholder={dtCollabTeam("taskDialog.field.titlePlaceholder")}
               value={title}
               onChange={e => setTitle(e.target.value)}
               className={COLLAB_INPUT}
@@ -315,13 +324,13 @@ export function CollabTeamTaskDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="collab-task-desc" className="text-[13px] font-medium text-ink-secondary">任务背景与详细要求</label>
+            <label htmlFor="collab-task-desc" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.desc")}</label>
             <textarea
               id="collab-task-desc"
               rows={2}
               data-collab-task-desc-input=""
               maxLength={8000}
-              placeholder="写清背景、参考风格或需要对齐的重点（可选）"
+              placeholder={dtCollabTeam("taskDialog.field.descPlaceholder")}
               value={description}
               onChange={e => setDescription(e.target.value)}
               className={`${COLLAB_INPUT} resize-y`}
@@ -330,14 +339,14 @@ export function CollabTeamTaskDialog({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="collab-task-criteria" className="text-[13px] font-medium text-ink-secondary">
-              客观验收清单（每行一条，供主协调助手自动初审对照）
+              {dtCollabTeam("taskDialog.field.criteria")}
             </label>
             <textarea
               id="collab-task-criteria"
               rows={3}
               data-collab-task-criteria-input=""
               maxLength={2000}
-              placeholder={"例如：\n共 3 张 9:16 竖图\n古风红衣女主服饰与发饰一致\n画面无文字乱码、无水印"}
+              placeholder={dtCollabTeam("taskDialog.field.criteriaPlaceholder")}
               value={criteriaText}
               onChange={e => setCriteriaText(e.target.value)}
               className={`${COLLAB_INPUT} resize-y`}
@@ -346,10 +355,10 @@ export function CollabTeamTaskDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-task-assignee" className="text-[13px] font-medium text-ink-secondary">负责人（真人）</label>
+              <label htmlFor="collab-task-assignee" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.assignee")}</label>
               <CollabSelect
                 id="collab-task-assignee"
-                ariaLabel="负责人（真人）"
+                ariaLabel={dtCollabTeam("taskDialog.field.assignee")}
                 testAttr="data-collab-task-assignee-select"
                 value={assigneeId}
                 options={assigneeOptions}
@@ -359,10 +368,10 @@ export function CollabTeamTaskDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-task-reviewer" className="text-[13px] font-medium text-ink-secondary">验收人（最终确认）</label>
+              <label htmlFor="collab-task-reviewer" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.reviewer")}</label>
               <CollabSelect
                 id="collab-task-reviewer"
-                ariaLabel="验收人（最终确认）"
+                ariaLabel={dtCollabTeam("taskDialog.field.reviewer")}
                 testAttr="data-collab-task-reviewer-select"
                 value={reviewerId}
                 options={reviewerOptions}
@@ -374,10 +383,10 @@ export function CollabTeamTaskDialog({
 
           <div className="grid grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-task-channel" className="text-[13px] font-medium text-ink-secondary">所属频道</label>
+              <label htmlFor="collab-task-channel" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("task.field.channel")}</label>
               <CollabSelect
                 id="collab-task-channel"
-                ariaLabel="所属频道"
+                ariaLabel={dtCollabTeam("task.field.channel")}
                 value={channelId}
                 options={channelOptions}
                 onChange={setChannelId}
@@ -386,10 +395,10 @@ export function CollabTeamTaskDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-task-priority" className="text-[13px] font-medium text-ink-secondary">优先级</label>
+              <label htmlFor="collab-task-priority" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.priority")}</label>
               <CollabSelect
                 id="collab-task-priority"
-                ariaLabel="优先级"
+                ariaLabel={dtCollabTeam("taskDialog.field.priority")}
                 value={priority}
                 options={priorityOptions}
                 onChange={next => setPriority(next as DoneBotTeamTaskPriority)}
@@ -399,7 +408,7 @@ export function CollabTeamTaskDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="collab-task-due" className="text-[13px] font-medium text-ink-secondary">截止日期</label>
+              <label htmlFor="collab-task-due" className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.dueDate")}</label>
               <input
                 id="collab-task-due"
                 type="date"
@@ -410,11 +419,10 @@ export function CollabTeamTaskDialog({
             </div>
           </div>
 
-          {/* Bot automation policy */}
           <div className="flex flex-col gap-2 rounded-2xl bg-inset/50 p-3 ring-1 ring-inset ring-ink/[0.06]">
             <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
               <Bot size={13.5} className="text-accent-text" aria-hidden="true" />
-              <span>助手自动初审与返工规则</span>
+              <span>{dtCollabTeam("taskDialog.botPolicy.title")}</span>
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-secondary">
               <input
@@ -423,14 +431,14 @@ export function CollabTeamTaskDialog({
                 onChange={e => setAutoReviewEnabled(e.target.checked)}
                 className="size-3.5 accent-accent"
               />
-              <span>提交后由验收人的主协调助手自动初审并生成审阅意见</span>
+              <span>{dtCollabTeam("taskDialog.botPolicy.autoReview")}</span>
             </label>
             {autoReviewEnabled && (
               <div className="flex flex-col gap-2 pl-5">
                 <CollabSelect
-                  ariaLabel="自动驳回轮次上限"
+                  ariaLabel={dtCollabTeam("taskDialog.botPolicy.maxRevAria")}
                   value={maxAutoRevisions}
-                  options={MAX_REVISIONS_OPTIONS}
+                  options={maxRevisionOptions}
                   onChange={setMaxAutoRevisions}
                   disabled={busy}
                 />
@@ -441,7 +449,7 @@ export function CollabTeamTaskDialog({
                     onChange={e => setAssigneeAutoResubmit(e.target.checked)}
                     className="size-3.5 accent-accent"
                   />
-                  <span>文案/图片类返工自动重提，仅高成本生视频先询问接收者确认</span>
+                  <span>{dtCollabTeam("taskDialog.botPolicy.autoResubmit")}</span>
                 </label>
               </div>
             )}
@@ -449,7 +457,7 @@ export function CollabTeamTaskDialog({
 
           {eligibleMembers.length > 1 && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-ink-secondary">协作者（可选，配合推进的同事）</span>
+              <span className="text-[13px] font-medium text-ink-secondary">{dtCollabTeam("taskDialog.field.collaborators")}</span>
               <div className="flex flex-wrap gap-1.5">
                 {eligibleMembers
                   .filter(m => String(m.user_id) !== assigneeId)
@@ -484,7 +492,7 @@ export function CollabTeamTaskDialog({
                 onChange={e => setNotifyChannel(e.target.checked)}
                 className="size-4 accent-accent"
               />
-              <span>创建后自动在对应频道发送一条任务分工通知</span>
+              <span>{dtCollabTeam("taskDialog.notifyChannel")}</span>
             </label>
           )}
         </div>
@@ -496,7 +504,7 @@ export function CollabTeamTaskDialog({
             onClick={onClose}
             className={`${COLLAB_BUTTON} h-8 px-3.5 text-[13px]`}
           >
-            取消
+            {dtCollabTeam("common.cancel")}
           </button>
           <button
             type="submit"
@@ -505,7 +513,7 @@ export function CollabTeamTaskDialog({
             className={`${COLLAB_BUTTON} ui-button-primary h-8 px-4 text-[13px]`}
           >
             {busy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-            {editingTask ? "保存修改" : "创建任务"}
+            {dtCollabTeam(editingTask ? "taskDialog.saveChanges" : "taskDialog.createTask")}
           </button>
         </div>
           </form>

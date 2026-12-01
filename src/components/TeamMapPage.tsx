@@ -3,6 +3,7 @@ import { OpcOrgChartView } from "@/donebot/OpcOrgChartView";
 import { OpcWorkflowsView } from "@/donebot/OpcWorkflowsView";
 import { OpcNativeDialog } from "@/donebot/paperclip-ui";
 import { opcApi } from "@/donebot/opc-api";
+import { opcWfT } from "@/donebot/i18n/opc-workflow";
 import type { OpcOrgChartState, OpcOrgEnforcementMode } from "../../shared/donebot-opc";
 import { pickDepartmentFallbackManager, reconcileOrgChartWithBots } from "../../shared/donebot-opc-org-sync";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -499,14 +500,14 @@ export function TeamMapPage() {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
             <UsersRound size={17} className="shrink-0 text-ink-secondary" />
-            <h1 className="truncate text-[16px] font-semibold">{opcOrgEnabled ? "组织与流程" : t("canvas.title")}</h1>
+            <h1 className="truncate text-[16px] font-semibold">{opcOrgEnabled ? opcWfT("teamMap.title") : t("canvas.title")}</h1>
             <span className="ml-0.5 shrink-0 text-[12px] tabular-nums text-ink-tertiary">{teamMapBotCount(bots.length)}</span>
           </div>
           <p className="mt-0.5 truncate text-[12px] text-ink-tertiary">
             {opcOrgEnabled
               ? opcTab === "org"
-                ? "拖卡片调汇报或部门；部门内由负责人统筹交接，跨部门按「跨部门沟通」开关协同"
-                : "固定工作流优先于组织架构约束直接跨部门执行，可画布编排或让主协调 Bot 创建"
+                ? opcWfT("teamMap.descOrg")
+                : opcWfT("teamMap.descWorkflows")
               : t("canvas.description")}
           </p>
         </div>
@@ -516,7 +517,7 @@ export function TeamMapPage() {
         ) : opcOrgEnabled ? (
           <div
             role="tablist"
-            aria-label="组织与流程视图"
+            aria-label={opcWfT("teamMap.tablistAria")}
             onKeyDown={(e) => {
               if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
                 e.preventDefault();
@@ -528,8 +529,8 @@ export function TeamMapPage() {
             className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-hairline/60"
           >
             {([
-              { id: "org", label: "组织架构" },
-              { id: "workflows", label: "固定工作流" },
+              { id: "org", label: opcWfT("teamMap.tabOrg") },
+              { id: "workflows", label: opcWfT("teamMap.tabWorkflows") },
             ] as const).map(item => (
               <button
                 key={item.id}
@@ -575,7 +576,7 @@ export function TeamMapPage() {
       {opcOrgEnabled && !remoteClient && opcTab === "org" && (
         <div
           role="toolbar"
-          aria-label="组织架构控制栏"
+          aria-label={opcWfT("teamMap.toolbarAria")}
           {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
           onKeyDown={(e) => {
             if ("focusGroup" in HTMLElement.prototype) return;
@@ -593,16 +594,16 @@ export function TeamMapPage() {
           }}
           className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline/35 bg-panel/45 px-6 py-2"
         >
-          <div role="group" aria-label="架构协作规则" className="flex min-w-0 items-center gap-2.5 overflow-x-auto [scrollbar-width:none]">
+          <div role="group" aria-label={opcWfT("teamMap.rulesGroupAria")} className="flex min-w-0 items-center gap-2.5 overflow-x-auto [scrollbar-width:none]">
             <label
-              title="关闭：自由协作（架构仅作提示参考）。开启：服务端硬拦截越级派单与未授权跨部门派单。"
+              title={opcWfT("teamMap.enforceTitle")}
               className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-hairline/70 bg-panel/90 px-3 text-[12px] text-ink-secondary transition-colors hover:border-ink/30"
             >
-              <span className="whitespace-nowrap font-medium text-ink">按架构约束</span>
+              <span className="whitespace-nowrap font-medium text-ink">{opcWfT("teamMap.enforceLabel")}</span>
               <Switch
                 checked={orgState.enforcementMode === "enforced"}
                 aria-disabled={orgModeBusy || undefined}
-                aria-label="开启按架构约束"
+                aria-label={opcWfT("teamMap.enforceAria")}
                 onClick={() => {
                   if (orgModeBusy) return;
                   void patchOrgSettings({ enforcementMode: orgState.enforcementMode === "enforced" ? "free" : "enforced" });
@@ -615,19 +616,19 @@ export function TeamMapPage() {
             <label
               title={
                 orgState.enforcementMode === "enforced"
-                  ? "开启：跨部门协作由双方部门负责人直接沟通对接；关闭：跨部门协作统一由系统总协调人协调。"
-                  : "需先开启「按架构约束」后生效；开启后由部门负责人直接跨部门沟通，关闭则由总协调人统一协调。"
+                  ? opcWfT("teamMap.crossDeptTitleOn")
+                  : opcWfT("teamMap.crossDeptTitleOff")
               }
               className={cn(
                 "inline-flex h-8 shrink-0 items-center gap-2 rounded-full border border-hairline/70 bg-panel/90 px-3 text-[12px] text-ink-secondary transition-opacity",
                 orgState.enforcementMode === "enforced" ? "cursor-pointer hover:border-ink/30" : "cursor-not-allowed opacity-45",
               )}
             >
-              <span className="whitespace-nowrap">跨部门沟通</span>
+              <span className="whitespace-nowrap">{opcWfT("teamMap.crossDeptLabel")}</span>
               <Switch
                 checked={orgState.enforcementMode === "enforced" && Boolean(orgState.allowChiefCrossDispatch)}
                 aria-disabled={orgModeBusy || orgState.enforcementMode !== "enforced" || undefined}
-                aria-label="开启跨部门沟通"
+                aria-label={opcWfT("teamMap.crossDeptAria")}
                 onClick={() => {
                   if (orgModeBusy || orgState.enforcementMode !== "enforced") return;
                   void patchOrgSettings({ allowChiefCrossDispatch: !orgState.allowChiefCrossDispatch });
@@ -636,16 +637,16 @@ export function TeamMapPage() {
             </label>
           </div>
 
-          <div role="group" aria-label="部门管理操作" className="flex shrink-0 items-center gap-2">
+          <div role="group" aria-label={opcWfT("teamMap.deptActionsAria")} className="flex shrink-0 items-center gap-2">
             {hasNamedDepartments && (
               <button
                 type="button"
                 aria-disabled={orgModeBusy || undefined}
                 onClick={() => { if (!orgModeBusy) void alignOrgByDepartments(); }}
-                title="将各部门成员汇报线一键归入本部门负责人（无负责人部门自动平级），之后仍可拖拽建多级结构"
+                title={opcWfT("teamMap.alignByDeptTitle")}
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-ink/[0.06] px-3 text-[12px] font-medium text-ink-secondary hover:bg-ink/[0.1] hover:text-ink aria-[disabled=true]:cursor-not-allowed aria-[disabled=true]:opacity-45"
               >
-                <GitBranch size={12.5} aria-hidden="true" /> 按部门对齐
+                <GitBranch size={12.5} aria-hidden="true" /> {opcWfT("teamMap.alignByDept")}
               </button>
             )}
 
@@ -655,7 +656,7 @@ export function TeamMapPage() {
                 onClick={() => setTeamEditor({})}
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-ink px-3.5 text-[12px] font-medium text-app hover:opacity-85"
               >
-                <Plus size={13} aria-hidden="true" /> 新建部门
+                <Plus size={13} aria-hidden="true" /> {opcWfT("teamMap.newDept")}
               </button>
             )}
           </div>
@@ -732,18 +733,18 @@ export function TeamMapPage() {
       <OpcNativeDialog
         open={generalRenameOpen}
         onClose={() => setGeneralRenameOpen(false)}
-        ariaLabel="重命名默认部门"
+        ariaLabel={opcWfT("teamMap.renameGeneralTitle")}
         className="w-[min(92vw,420px)]"
       >
         <div className="flex items-center justify-between border-b border-hairline/60 px-5 py-3.5">
-          <h3 className="text-[15px] font-semibold text-ink">重命名默认部门</h3>
-          <button type="button" onClick={() => setGeneralRenameOpen(false)} aria-label="关闭" className="rounded-full p-1 text-ink-tertiary hover:bg-ink/[0.06]">
+          <h3 className="text-[15px] font-semibold text-ink">{opcWfT("teamMap.renameGeneralTitle")}</h3>
+          <button type="button" onClick={() => setGeneralRenameOpen(false)} aria-label={opcWfT("teamMap.renameGeneralCloseAria")} className="rounded-full p-1 text-ink-tertiary hover:bg-ink/[0.06]">
             <X size={15} />
           </button>
         </div>
         <div className="space-y-2.5 px-5 py-4 text-[13px]">
           <label className="block space-y-1.5">
-            <span className="text-[12px] text-ink-secondary">部门名称（留空则恢复为「通用」）</span>
+            <span className="text-[12px] text-ink-secondary">{opcWfT("teamMap.renameGeneralLabel")}</span>
             <input
               value={generalNameDraft}
               maxLength={60}
@@ -753,17 +754,17 @@ export function TeamMapPage() {
                   void patchOrgSettings({ generalDepartmentName: generalNameDraft.trim() || null }).then(() => setGeneralRenameOpen(false));
                 }
               }}
-              placeholder="如：总控中心 / 核心团队"
+              placeholder={opcWfT("teamMap.renameGeneralPlaceholder")}
               className="h-9 w-full rounded-xl border border-hairline/70 bg-inset px-3 text-[13px] text-ink outline-none focus:border-ink/40"
             />
           </label>
           <p className="text-[12px] text-ink-tertiary">
-            修改名称不会影响原有对话、共享指示和部门记忆，也会同步生效到 @ 指挥栏和 AI 组织提示词。
+            {opcWfT("teamMap.renameGeneralHint")}
           </p>
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/60 px-5 py-3.5">
           <button type="button" onClick={() => setGeneralRenameOpen(false)} className="h-8 rounded-full px-3 text-[13px] text-ink-secondary hover:bg-ink/[0.06]">
-            取消
+            {opcWfT("teamMap.renameGeneralCancel")}
           </button>
           <button
             type="button"
@@ -771,7 +772,7 @@ export function TeamMapPage() {
             onClick={() => void patchOrgSettings({ generalDepartmentName: generalNameDraft.trim() || null }).then(() => setGeneralRenameOpen(false))}
             className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-medium text-app hover:opacity-85 disabled:opacity-45"
           >
-            保存名称
+            {opcWfT("teamMap.renameGeneralSave")}
           </button>
         </div>
       </OpcNativeDialog>

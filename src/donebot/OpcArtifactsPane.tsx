@@ -29,15 +29,16 @@ import {
   releaseReviseDraftWork,
   useReviseDraft,
 } from "./paperclip-revise-draft-store";
+import { opcT } from "./i18n/opc";
 
 function statusMeta(status: OpcArtifactReviewStatus): { label: string; dot: string; text: string } {
   switch (status) {
     case "approved":
-      return { label: "已通过", dot: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" };
+      return { label: opcT("artifacts.statusApproved"), dot: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" };
     case "changes_requested":
-      return { label: "需修改", dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" };
+      return { label: opcT("artifacts.statusRevise"), dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" };
     default:
-      return { label: "待审", dot: "bg-accent", text: "text-accent" };
+      return { label: opcT("artifacts.statusPending"), dot: "bg-accent", text: "text-accent" };
   }
 }
 
@@ -100,7 +101,7 @@ function ArtifactLightbox({
       notifyOpcOverviewChanged();
       onReviewed(current.id, status, status === "changes_requested" ? draft.reason.trim() : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "提交审批失败。");
+      setError(err instanceof Error ? err.message : opcT("artifacts.submitFailed"));
       releaseReviseDraftWork(draftKey);
     }
   };
@@ -139,21 +140,21 @@ function ArtifactLightbox({
             onClick={() => { onClose(); onJumpMessage(current); }}
             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink"
           >
-            原对话 <ArrowUpRight size={13} />
+            {opcT("common.originalChat")} <ArrowUpRight size={13} />
           </button>
           <a
             href={current.previewUrl}
             download={current.name}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
-            aria-label={`下载 ${current.name}`}
-            title="下载原文件"
+            aria-label={opcT("artifacts.downloadAria", { name: current.name })}
+            title={opcT("artifacts.downloadOriginal")}
           >
             <Download size={15} />
           </a>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭预览"
+            aria-label={opcT("preview.closeAria")}
             className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised hover:text-ink"
           >
             <X size={16} />
@@ -166,7 +167,7 @@ function ArtifactLightbox({
           <button
             type="button"
             onClick={() => onIndexChange((index - 1 + items.length) % items.length)}
-            aria-label="上一个作品"
+            aria-label={opcT("artifacts.prevAria")}
             className="absolute left-3 rounded-full bg-panel/90 p-2 text-ink-secondary shadow hover:bg-raised hover:text-ink"
           >
             <ChevronLeft size={18} />
@@ -206,7 +207,7 @@ function ArtifactLightbox({
               rel="noopener noreferrer"
               className="text-[13px] text-accent hover:underline"
             >
-              打开或下载文档
+              {opcT("artifacts.openOrDownloadDoc")}
             </a>
           </div>
         )}
@@ -215,7 +216,7 @@ function ArtifactLightbox({
           <button
             type="button"
             onClick={() => onIndexChange((index + 1) % items.length)}
-            aria-label="下一个作品"
+            aria-label={opcT("artifacts.nextAria")}
             className="absolute right-3 rounded-full bg-panel/90 p-2 text-ink-secondary shadow hover:bg-raised hover:text-ink"
           >
             <ChevronRight size={18} />
@@ -226,7 +227,7 @@ function ArtifactLightbox({
       <div className="border-t border-hairline/60 bg-panel px-5 py-3.5 space-y-2.5">
         {current.reviewNote && (
           <div className="rounded-lg bg-card px-3 py-2 text-[12px] text-ink-secondary">
-            上次批注：{current.reviewNote}
+            {opcT("artifacts.lastNote", { note: current.reviewNote })}
           </div>
         )}
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
@@ -235,7 +236,7 @@ function ArtifactLightbox({
             type="text"
             value={draft.reason}
             onChange={(e) => updateDraft({ reason: e.target.value, revising: true })}
-            placeholder="需要调整？直接输入批注并点「打回修改」，将自动派给该 Bot 返工…"
+            placeholder={opcT("artifacts.revisePlaceholder")}
             className="min-w-0 flex-1 rounded-xl border border-hairline/70 bg-card px-3 py-2 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent"
           />
           <button
@@ -245,7 +246,7 @@ function ArtifactLightbox({
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-raised px-3.5 text-[13px] font-medium text-ink hover:bg-control disabled:opacity-50"
           >
             {draft.working === "revise" ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
-            打回修改
+            {opcT("common.requestChanges")}
           </button>
           <button
             type="button"
@@ -254,7 +255,7 @@ function ArtifactLightbox({
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-4 text-[13px] font-medium text-accent-ink hover:opacity-90 disabled:opacity-50"
           >
             {draft.working === "approve" ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-            通过定稿
+            {opcT("artifacts.approveFinal")}
           </button>
         </div>
       </div>
@@ -296,10 +297,10 @@ export function OpcArtifactsPane({ bot }: { bot: Bot }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 rounded-lg bg-card/80 p-0.5 ring-[0.5px] ring-hairline/50">
           {([
-            { id: "all", label: "全部" },
-            { id: "pending", label: "待审" },
-            { id: "approved", label: "已通过" },
-            { id: "changes_requested", label: "需修改" },
+            { id: "all", label: opcT("briefings.filterAll") },
+            { id: "pending", label: opcT("artifacts.statusPending") },
+            { id: "approved", label: opcT("artifacts.statusApproved") },
+            { id: "changes_requested", label: opcT("artifacts.statusRevise") },
           ] as const).map(opt => (
             <button
               key={opt.id}
@@ -319,26 +320,26 @@ export function OpcArtifactsPane({ bot }: { bot: Bot }) {
           type="button"
           onClick={() => setStudioOpen(true)}
           className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
-          title="版本快照回滚与真题试岗评测"
+          title={opcT("artifacts.skillLabTitle")}
         >
           <FlaskConical size={13} className="text-accent" />
-          能力实验室
+          {opcT("artifacts.skillLab")}
         </button>
       </div>
 
       {/* Artifacts Gallery */}
       {loading && artifacts.length === 0 ? (
         <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-tertiary">
-          <Loader2 size={14} className="animate-spin" /> 加载作品柜…
+          <Loader2 size={14} className="animate-spin" /> {opcT("artifacts.loading")}
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl bg-card/50 px-4 py-12 text-center">
           <ImageIcon size={20} strokeWidth={1.5} className="text-ink-tertiary" />
           <p className="mt-2.5 text-[13px] font-medium text-ink">
-            {artifacts.length === 0 ? "还没有交付作品" : "当前筛选下暂无作品"}
+            {artifacts.length === 0 ? opcT("artifacts.emptyAll") : opcT("artifacts.emptyFiltered")}
           </p>
           <p className="mt-1 text-[12px] text-ink-tertiary">
-            {bot.name} 生成的图片、视频、音频和文档会自动收录在这里，供你随时审阅。
+            {opcT("artifacts.emptyDesc", { name: bot.name })}
           </p>
         </div>
       ) : (

@@ -2,6 +2,7 @@ import type { BotBodyId } from "../../../shared/bot-body";
 import type { MascotFaceColor } from "../../../shared/bot-avatar";
 import type { OpcBossReportAttachment, OpcBossReportItem } from "../../../shared/donebot-opc";
 import type { MausColor, MausState } from "@/lib/mascot";
+import { dtVoicePet } from "@/donebot/i18n/voice-pet";
 
 export type PetVoicePhase =
   | "idle"
@@ -172,7 +173,7 @@ export function resolveUserAddressTitle(chiefSoul?: string | null, profileName?:
   }
   const fallbackName = typeof profileName === "string" ? profileName.trim() : "";
   if (fallbackName) return fallbackName.slice(0, 20);
-  return "老板";
+  return dtVoicePet("pet.defaultUserTitle");
 }
 
 export const MAX_WAKE_WORD_LENGTH = 24;
@@ -205,16 +206,16 @@ export function buildWakePhrase(botName?: string | null, customWakeWord?: string
 }
 
 export function buildWakeReplyPool(userTitle: string): { idle: readonly string[]; busy: readonly string[] } {
-  const title = userTitle.trim() || "老板";
+  const title = userTitle.trim() || dtVoicePet("pet.defaultUserTitle");
   return {
     idle: [
-      `${title}，我在。`,
-      `${title}，有什么吩咐。`,
-      `${title}，请讲。`,
+      dtVoicePet("pet.wakeReply.idle1", { title }),
+      dtVoicePet("pet.wakeReply.idle2", { title }),
+      dtVoicePet("pet.wakeReply.idle3", { title }),
     ],
     busy: [
-      `${title}，我在忙呢，你有什么事啊？`,
-      `${title}，我正忙着呢，有什么事？`,
+      dtVoicePet("pet.wakeReply.busy1", { title }),
+      dtVoicePet("pet.wakeReply.busy2", { title }),
     ],
   };
 }
@@ -324,27 +325,27 @@ export function compactSpokenReply(raw: string, maxChars = 110): string {
 
 function cleanReportTitle(raw: string): string {
   const cleaned = String(raw ?? "").replace(/\s+/g, " ").trim();
-  if (!cleaned) return "最新汇报";
+  if (!cleaned) return dtVoicePet("pet.report.latestTitle");
   return cleaned.length > 26 ? `${cleaned.slice(0, 25)}…` : cleaned;
 }
 
 /** Formats deterministic zero-fluff boss report announcements for TTS and brief bubbles. */
 export function formatBossReportAnnouncement(
   reports: ReadonlyArray<Pick<OpcBossReportItem, "title" | "workflow">>,
-  userTitle = "老板",
+  userTitle?: string,
 ): string {
   if (!reports.length) return "";
-  const title = userTitle.trim() || "老板";
+  const title = (userTitle ?? "").trim() || dtVoicePet("pet.defaultUserTitle");
   if (reports.length === 1) {
     const item = reports[0]!;
     if (item.workflow?.workflowName) {
       const wfName = cleanReportTitle(item.workflow.workflowName);
-      const stepName = cleanReportTitle(item.workflow.stepName || "当前步骤");
-      return `${title}，${wfName}的${stepName}已经完成了，需要您审批。`;
+      const stepName = cleanReportTitle(item.workflow.stepName || dtVoicePet("pet.report.currentStep"));
+      return dtVoicePet("pet.report.announceWorkflow", { title, workflow: wfName, step: stepName });
     }
-    return `${title}，${cleanReportTitle(item.title)}已经完成了，需要您审批。`;
+    return dtVoicePet("pet.report.announceSingle", { title, report: cleanReportTitle(item.title) });
   }
-  return `${title}，有 ${reports.length} 项工作已经完成了，需要您审批。`;
+  return dtVoicePet("pet.report.announceMultiple", { title, count: reports.length });
 }
 
 export function resolvePetMascotState(params: {

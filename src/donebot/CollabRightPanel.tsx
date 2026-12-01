@@ -40,14 +40,15 @@ import {
   displayPersonName,
   personSecondaryLabel,
   TEAM_ROLE_PILL,
-  TEAM_ROLES,
   teamJobTitleMap,
+  teamRoleLabel,
   type CollabOverview,
 } from "./collab-types";
 import { CollabAvatar, CollabTeamBadge, compressAvatarFile } from "./CollabAvatar";
 import { CollabChatBotsPanel } from "./CollabChatBotsPanel";
 import { CollabFolderBrowser } from "./CollabFolderBrowser";
 import { CollabRightBotsTab, CollabRightFilesTab, CollabRightFoldersTab } from "./CollabRightResources";
+import { dtCollabDialogs } from "./i18n/collab-dialogs";
 import "./collab.css";
 
 type RightTabId = "info" | "folders" | "bots" | "files";
@@ -118,10 +119,10 @@ export function CollabRightPanel({
         method: "PUT",
         body: JSON.stringify({ job_title: clean }),
       });
-      setNotice(clean ? `岗位分工已更新为「${clean}」` : "已清除岗位分工");
+      setNotice(clean ? dtCollabDialogs("rightPanel.notice.jobUpdated", { title: clean }) : dtCollabDialogs("rightPanel.notice.jobCleared"));
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "更新岗位分工失败。"));
+      setError(cleanError(cause, dtCollabDialogs("rightPanel.err.jobUpdate")));
     } finally {
       setBusy(false);
     }
@@ -195,9 +196,9 @@ export function CollabRightPanel({
   const subtitle = friend
     ? personSecondaryLabel(friend) || friend.email
     : team
-      ? `${overview.team_members[team.id]?.length ?? 0} 位成员 · ${TEAM_ROLES[team.role]}`
+      ? dtCollabDialogs("rightPanel.teamSubtitle", { count: overview.team_members[team.id]?.length ?? 0, role: teamRoleLabel(team.role) })
       : group
-        ? `${group.members.length} 位好友成员`
+        ? dtCollabDialogs("rightPanel.groupSubtitle", { count: group.members.length })
         : "";
   const canEditTitle = Boolean(friend || (team && team.role !== "member") || group);
   const canEditAvatar = Boolean((team && team.role !== "member") || group);
@@ -205,15 +206,15 @@ export function CollabRightPanel({
 
   const tabs: ReadonlyArray<{ id: RightTabId; label: string }> = group
     ? [
-      { id: "info", label: "成员" },
-      { id: "bots", label: "Bot" },
-      { id: "files", label: "文件" },
+      { id: "info", label: dtCollabDialogs("rightPanel.tab.members") },
+      { id: "bots", label: dtCollabDialogs("rightPanel.tab.bots") },
+      { id: "files", label: dtCollabDialogs("rightPanel.tab.files") },
     ]
     : [
-      { id: "info", label: team ? "成员" : "详情" },
-      { id: "folders", label: "文件夹" },
-      { id: "bots", label: "Bot" },
-      { id: "files", label: "文件" },
+      { id: "info", label: team ? dtCollabDialogs("rightPanel.tab.members") : dtCollabDialogs("rightPanel.tab.details") },
+      { id: "folders", label: dtCollabDialogs("rightPanel.tab.folders") },
+      { id: "bots", label: dtCollabDialogs("rightPanel.tab.bots") },
+      { id: "files", label: dtCollabDialogs("rightPanel.tab.files") },
     ];
 
   const updateGroupOrTeamAvatar = async (nextAvatarUrl: string) => {
@@ -225,17 +226,17 @@ export function CollabRightPanel({
           method: "PUT",
           body: JSON.stringify({ avatar_url: nextAvatarUrl }),
         });
-        setNotice(nextAvatarUrl ? "团队头像已更新" : "已恢复团队默认图标");
+        setNotice(nextAvatarUrl ? dtCollabDialogs("rightPanel.notice.teamAvatarUpdated") : dtCollabDialogs("rightPanel.notice.teamAvatarReset"));
       } else if (group) {
         await api(`/api/donebot/collab/groups/${group.id}/avatar`, {
           method: "PUT",
           body: JSON.stringify({ avatar_url: nextAvatarUrl }),
         });
-        setNotice(nextAvatarUrl ? "群聊头像已更新" : "已恢复群聊默认图标");
+        setNotice(nextAvatarUrl ? dtCollabDialogs("rightPanel.notice.groupAvatarUpdated") : dtCollabDialogs("rightPanel.notice.groupAvatarReset"));
       }
       await onReload();
     } catch (cause) {
-      setError(cleanError(cause, "更新头像失败，请确认网关已升级至最新版本。"));
+      setError(cleanError(cause, dtCollabDialogs("rightPanel.err.avatarUpdate")));
     } finally {
       setAvatarBusy(false);
     }
@@ -250,7 +251,7 @@ export function CollabRightPanel({
       const compressed = await compressAvatarFile(file);
       await updateGroupOrTeamAvatar(compressed);
     } catch (cause) {
-      setError(cleanError(cause, "处理头像图片失败，请换一张图片重试。"));
+      setError(cleanError(cause, dtCollabDialogs("rightPanel.err.avatarProcess")));
     }
   };
 
@@ -265,10 +266,10 @@ export function CollabRightPanel({
           method: "PUT",
           body: JSON.stringify({ remark: clean }),
         });
-        setNotice(clean ? `备注已修改为「${clean}」` : "已恢复显示对方昵称或邮箱");
+        setNotice(clean ? dtCollabDialogs("rightPanel.notice.remarkUpdated", { remark: clean }) : dtCollabDialogs("rightPanel.notice.remarkCleared"));
         await onReload();
       } catch (cause) {
-        setError(cleanError(cause, "修改好友备注失败。"));
+        setError(cleanError(cause, dtCollabDialogs("rightPanel.err.remarkUpdate")));
       } finally {
         setBusy(false);
       }
@@ -288,7 +289,7 @@ export function CollabRightPanel({
         });
         await onReload();
       } catch (cause) {
-        setError(cleanError(cause, "修改团队名称失败。"));
+        setError(cleanError(cause, dtCollabDialogs("rightPanel.err.teamRename")));
       } finally {
         setBusy(false);
       }
@@ -301,10 +302,10 @@ export function CollabRightPanel({
           method: "PATCH",
           body: JSON.stringify({ name: clean }),
         });
-        setNotice(`群名称已修改为「${clean}」`);
+        setNotice(dtCollabDialogs("rightPanel.notice.groupRenamed", { name: clean }));
         await onReload();
       } catch (cause) {
-        setError(cleanError(cause, "修改群聊名称失败。"));
+        setError(cleanError(cause, dtCollabDialogs("rightPanel.err.groupRename")));
       } finally {
         setBusy(false);
       }
@@ -340,7 +341,7 @@ export function CollabRightPanel({
 
   const removeFriend = async () => {
     if (!friend || busy) return;
-    if (!window.confirm(`删除好友 ${primaryTitle}？基于好友关系的共享文件夹和共享 Bot 权限将立即收回。`)) return;
+    if (!window.confirm(dtCollabDialogs("rightPanel.confirm.removeFriend", { name: primaryTitle }))) return;
     setBusy(true); setError("");
     try {
       await api(`/api/donebot/collab/friends/${friend.user_id}`, { method: "DELETE" });
@@ -368,7 +369,7 @@ export function CollabRightPanel({
 
   const leaveTeam = async () => {
     if (!team || busy) return;
-    if (!window.confirm(`确定退出团队「${team.name}」？退出后将失去该团队的共享文件夹和共享 Bot 权限。`)) return;
+    if (!window.confirm(dtCollabDialogs("rightPanel.confirm.leaveTeam", { name: team.name }))) return;
     setBusy(true); setError("");
     try {
       await api(`/api/donebot/collab/teams/${team.id}/leave`, { method: "POST", body: "{}" });
@@ -383,14 +384,14 @@ export function CollabRightPanel({
 
   const leaveGroup = async () => {
     if (!group || busy) return;
-    if (!window.confirm(`确定退出群聊「${group.name}」？你在本群添加的机器人也将自动移出。`)) return;
+    if (!window.confirm(dtCollabDialogs("rightPanel.confirm.leaveGroup", { name: group.name }))) return;
     setBusy(true); setError("");
     try {
       await api(`/api/donebot/collab/groups/${group.id}/leave`, { method: "POST", body: "{}" });
       await onReload();
       setCollabSelection(null);
     } catch (cause) {
-      setError(cleanError(cause, "退出群聊失败。"));
+      setError(cleanError(cause, dtCollabDialogs("rightPanel.err.leaveGroup")));
     } finally {
       setBusy(false);
     }
@@ -403,16 +404,15 @@ export function CollabRightPanel({
   return (
     <aside
       data-collab-right-panel=""
-      aria-label="协作详情侧栏"
+      aria-label={dtCollabDialogs("rightPanel.asideAria")}
       className="animate-sheet-in md:animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l-[0.5px] border-ink/[0.06] bg-app outline-none md:static md:z-auto md:w-[340px] md:shrink-0 lg:w-[360px]"
     >
-      {/* Top action bar matching native BotPanel */}
       <div {...dragProps} className="flex h-[50px] shrink-0 items-start justify-end gap-2.5 px-[13px] pt-[13px]">
         {team && team.role !== "member" && (
           <button
             type="button"
-            aria-label="邀请成员"
-            title="邀请成员"
+            aria-label={dtCollabDialogs("rightPanel.inviteMembers")}
+            title={dtCollabDialogs("rightPanel.inviteMembers")}
             onClick={() => openCollabDialog({ kind: "invite-team", teamId: team.id })}
             className={roundButtonCls}
           >
@@ -422,8 +422,8 @@ export function CollabRightPanel({
         {group && (
           <button
             type="button"
-            aria-label="添加好友进群"
-            title="添加好友进群"
+            aria-label={dtCollabDialogs("rightPanel.addFriendsToGroup")}
+            title={dtCollabDialogs("rightPanel.addFriendsToGroup")}
             onClick={() => openCollabDialog({ kind: "add-group-members", groupId: group.id })}
             className={roundButtonCls}
           >
@@ -432,8 +432,8 @@ export function CollabRightPanel({
         )}
         <button
           type="button"
-          aria-label="刷新"
-          title="刷新协作状态"
+          aria-label={dtCollabDialogs("rightPanel.refresh")}
+          title={dtCollabDialogs("rightPanel.refreshTitle")}
           disabled={refreshing}
           onClick={() => void refreshCollabOverview()}
           className={roundButtonCls}
@@ -442,8 +442,8 @@ export function CollabRightPanel({
         </button>
         <button
           type="button"
-          aria-label="关闭右侧栏"
-          title="关闭右侧栏"
+          aria-label={dtCollabDialogs("rightPanel.closePanel")}
+          title={dtCollabDialogs("rightPanel.closePanel")}
           onClick={() => setCollabRightPanelOpen(false)}
           className={roundButtonCls}
         >
@@ -451,12 +451,11 @@ export function CollabRightPanel({
         </button>
       </div>
 
-      {/* Scrollable body */}
       <div ref={bodyRef} className="@container relative min-h-0 flex-1 overflow-y-auto px-4 pb-7">
         {browsingFolder ? (
           <div data-collab-right-folder-browser={browsingFolder.id}>
             <PageHeader
-              back="文件夹"
+              back={dtCollabDialogs("rightPanel.tab.folders")}
               title={browsingFolder.name}
               intro={`${displayPersonName({
                 remark: browsingFolder.owner_remark,
@@ -474,7 +473,6 @@ export function CollabRightPanel({
           </div>
         ) : (
           <>
-            {/* Centered Hero matching native PanelHero */}
             <div className="mt-2 flex flex-col items-center text-center">
               {friend ? (
                 <CollabAvatar
@@ -491,7 +489,7 @@ export function CollabRightPanel({
                     ref={avatarInputRef}
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
-                    aria-label={team ? "上传团队头像" : "上传群聊头像"}
+                    aria-label={team ? dtCollabDialogs("rightPanel.uploadTeamAvatar") : dtCollabDialogs("rightPanel.uploadGroupAvatar")}
                     onChange={e => void handleAvatarFilePicked(e)}
                     className="sr-only"
                   />
@@ -500,8 +498,8 @@ export function CollabRightPanel({
                       type="button"
                       data-collab-avatar-edit=""
                       disabled={avatarBusy}
-                      aria-label={team ? "点击更换团队头像" : "点击更换群聊头像"}
-                      title={team ? "点击更换团队头像" : "点击更换群聊头像"}
+                      aria-label={team ? dtCollabDialogs("rightPanel.changeTeamAvatar") : dtCollabDialogs("rightPanel.changeGroupAvatar")}
+                      title={team ? dtCollabDialogs("rightPanel.changeTeamAvatar") : dtCollabDialogs("rightPanel.changeGroupAvatar")}
                       onClick={() => avatarInputRef.current?.click()}
                       className="group relative rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-border"
                     >
@@ -516,7 +514,7 @@ export function CollabRightPanel({
                         aria-hidden="true"
                         className="pointer-events-none absolute left-1/2 top-[calc(100%+4px)] z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-hairline bg-menu px-[7px] py-0.5 text-[12px] text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100"
                       >
-                        更换头像
+                        {dtCollabDialogs("rightPanel.changeAvatar")}
                       </span>
                     </button>
                   ) : (
@@ -530,8 +528,8 @@ export function CollabRightPanel({
                   <input
                     autoFocus
                     data-collab-inline-title-input=""
-                    aria-label={friend ? "修改好友备注" : team ? "修改团队名称" : "修改群聊名称"}
-                    placeholder={friend ? "输入备注名（留空恢复昵称）" : team ? "输入团队名称" : "输入群聊名称"}
+                    aria-label={friend ? dtCollabDialogs("rightPanel.editFriendRemark") : team ? dtCollabDialogs("rightPanel.editTeamName") : dtCollabDialogs("rightPanel.editGroupName")}
+                    placeholder={friend ? dtCollabDialogs("rightPanel.remarkPlaceholder") : team ? dtCollabDialogs("rightPanel.teamNamePlaceholder") : dtCollabDialogs("rightPanel.groupNamePlaceholder")}
                     maxLength={friend ? 64 : 100}
                     value={editingTitle}
                     onChange={e => setEditingTitle(e.target.value)}
@@ -543,7 +541,7 @@ export function CollabRightPanel({
                   <button
                     type="button"
                     data-collab-inline-title=""
-                    title={friend ? "点击修改好友备注" : team ? "点击修改团队名称" : "点击修改群聊名称"}
+                    title={friend ? dtCollabDialogs("rightPanel.clickEditFriendRemark") : team ? dtCollabDialogs("rightPanel.clickEditTeamName") : dtCollabDialogs("rightPanel.clickEditGroupName")}
                     onClick={() => setEditingTitle(friend ? (friend.remark ?? "") : (team?.name ?? group?.name ?? ""))}
                     className="group/name relative inline-flex max-w-full items-center rounded-[8px] px-1.5 text-[17px] font-medium leading-6 text-ink hover:bg-ink/[0.04]"
                   >
@@ -569,15 +567,14 @@ export function CollabRightPanel({
                   onClick={() => void updateGroupOrTeamAvatar("")}
                   className="mt-1 text-[11px] text-ink-tertiary hover:text-danger"
                 >
-                  移除头像
+                  {dtCollabDialogs("rightPanel.removeAvatar")}
                 </button>
               )}
             </div>
 
-            {/* Sticky rounded pill tab bar matching native PanelShell */}
             <div
               role="tablist"
-              aria-label="协作详情分区"
+              aria-label={dtCollabDialogs("rightPanel.tablistAria")}
               className="sticky top-0 z-[1] -mx-4 mt-[15px] flex justify-center bg-app px-4 pb-2.5 pt-1 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-app after:to-transparent"
             >
               <div className="flex min-w-0 gap-0.5 rounded-full bg-ink/[0.05] p-[3px]">
@@ -620,37 +617,36 @@ export function CollabRightPanel({
               </div>
             )}
 
-            {/* Tab panels */}
             <div role="tabpanel" aria-labelledby={`${tabIdPrefix}-tab-info`} hidden={tab !== "info"}>
               {friend && (
                 <div className="flex flex-col">
-                  <Card label="好友资料">
+                  <Card label={dtCollabDialogs("rightPanel.friendProfileCard")}>
                     <NavRow
                       icon={Tag}
-                      title="备注名称"
-                      value={friend.remark || "未设置"}
+                      title={dtCollabDialogs("rightPanel.remarkLabel")}
+                      value={friend.remark || dtCollabDialogs("rightPanel.unset")}
                       onClick={() => setEditingTitle(friend.remark ?? "")}
                     />
                     {friend.nickname && (
-                      <ItemRow icon={Users} title="对方昵称" hint={friend.nickname} />
+                      <ItemRow icon={Users} title={dtCollabDialogs("rightPanel.nicknameLabel")} hint={friend.nickname} />
                     )}
-                    <ItemRow icon={Mail} title="DoneBot 账号" hint={friend.email} />
+                    <ItemRow icon={Mail} title={dtCollabDialogs("rightPanel.accountLabel")} hint={friend.email} />
                   </Card>
 
-                  <Card label="共享概览">
+                  <Card label={dtCollabDialogs("rightPanel.sharingOverviewCard")}>
                     <NavRow
-                      title="共享文件夹"
-                      value={`${incomingFolders.length + outgoingFolders.length} 个`}
+                      title={dtCollabDialogs("rightPanel.sharedFolders")}
+                      value={dtCollabDialogs("rightPanel.countItems", { count: incomingFolders.length + outgoingFolders.length })}
                       onClick={() => setTab("folders")}
                     />
                     <NavRow
-                      title="共享 Bot"
-                      value={`${incomingBots.length + outgoingBots.length} 个`}
+                      title={dtCollabDialogs("rightPanel.sharedBots")}
+                      value={dtCollabDialogs("rightPanel.countItems", { count: incomingBots.length + outgoingBots.length })}
                       onClick={() => setTab("bots")}
                     />
                     <NavRow
-                      title="聊天文件"
-                      value="查看"
+                      title={dtCollabDialogs("rightPanel.chatFiles")}
+                      value={dtCollabDialogs("rightPanel.view")}
                       onClick={() => setTab("files")}
                     />
                   </Card>
@@ -658,7 +654,7 @@ export function CollabRightPanel({
                   <Card>
                     <NavRow
                       icon={UserMinus}
-                      title="删除好友"
+                      title={dtCollabDialogs("rightPanel.removeFriend")}
                       danger
                       drill={false}
                       disabled={busy}
@@ -679,12 +675,12 @@ export function CollabRightPanel({
                         className={panelActionCls}
                       >
                         <UserPlus size={16} aria-hidden="true" />
-                        <span>邀请团队成员</span>
+                        <span>{dtCollabDialogs("rightPanel.inviteTeamMembers")}</span>
                       </button>
                     </div>
                   )}
 
-                  <Card label={`团队成员（${members.length}）`}>
+                  <Card label={dtCollabDialogs("rightPanel.teamMembersCard", { count: members.length })}>
                     {members.map(member => {
                       const name = displayPersonName(member);
                       const sub = personSecondaryLabel(member);
@@ -705,14 +701,14 @@ export function CollabRightPanel({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="truncate text-[14px] font-medium text-ink">{name}</span>
                               <span className={cn("inline-flex shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset", TEAM_ROLE_PILL[member.role])}>
-                                {TEAM_ROLES[member.role]}
+                                {teamRoleLabel(member.role)}
                               </span>
                               {editingJobMemberId === member.user_id ? (
                                 <input
                                   autoFocus
                                   data-collab-job-title-input={member.user_id}
                                   maxLength={40}
-                                  placeholder="如：分镜/运营/美工"
+                                  placeholder={dtCollabDialogs("rightPanel.jobTitlePlaceholder")}
                                   value={jobTitleDraft}
                                   onChange={e => setJobTitleDraft(e.target.value)}
                                   onBlur={() => void saveMemberJobTitle(member.user_id, jobTitleDraft)}
@@ -733,7 +729,7 @@ export function CollabRightPanel({
                                   <button
                                     type="button"
                                     data-collab-job-title-edit={member.user_id}
-                                    title="点击修改岗位分工"
+                                    title={dtCollabDialogs("rightPanel.clickEditJobTitle")}
                                     onClick={() => {
                                       setEditingJobMemberId(member.user_id);
                                       setJobTitleDraft(jobTitle);
@@ -757,7 +753,7 @@ export function CollabRightPanel({
                                   }}
                                   className="text-[11px] text-ink-tertiary hover:text-accent-text"
                                 >
-                                  + 岗位
+                                  {dtCollabDialogs("rightPanel.addJobTitle")}
                                 </button>
                               ) : null}
                             </div>
@@ -778,14 +774,14 @@ export function CollabRightPanel({
                                   })}
                                   className={`${COLLAB_BUTTON} h-6 px-2 text-[11px]`}
                                 >
-                                  {member.role === "admin" ? "降为成员" : "设管理员"}
+                                  {member.role === "admin" ? dtCollabDialogs("rightPanel.demoteMember") : dtCollabDialogs("rightPanel.promoteAdmin")}
                                 </button>
                               )}
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => {
-                                  if (!window.confirm(`将 ${name} 移出团队「${team.name}」？`)) return;
+                                  if (!window.confirm(dtCollabDialogs("rightPanel.confirm.removeMember", { name, team: team.name }))) return;
                                   void mutateTeamMember({
                                     action: "remove-member",
                                     account_id: overview.identity.account_id,
@@ -795,7 +791,7 @@ export function CollabRightPanel({
                                 }}
                                 className="rounded-md px-1.5 py-1 text-[11px] text-ink-tertiary hover:bg-danger/10 hover:text-danger"
                               >
-                                移除
+                                {dtCollabDialogs("common.remove")}
                               </button>
                             </div>
                           )}
@@ -808,7 +804,7 @@ export function CollabRightPanel({
                     <Card>
                       <NavRow
                         icon={LogOut}
-                        title="退出团队"
+                        title={dtCollabDialogs("rightPanel.leaveTeam")}
                         danger
                         drill={false}
                         disabled={busy}
@@ -829,11 +825,11 @@ export function CollabRightPanel({
                       className={panelActionCls}
                     >
                       <UserPlus size={16} aria-hidden="true" />
-                      <span>添加好友进群</span>
+                      <span>{dtCollabDialogs("rightPanel.addFriendsToGroup")}</span>
                     </button>
                   </div>
 
-                  <Card label={`群聊成员（${groupMembers.length}）`}>
+                  <Card label={dtCollabDialogs("rightPanel.groupMembersCard", { count: groupMembers.length })}>
                     {groupMembers.map(member => {
                       const name = displayPersonName(member);
                       const sub = personSecondaryLabel(member);
@@ -852,7 +848,7 @@ export function CollabRightPanel({
                               <span className="truncate text-[14px] font-medium text-ink">{name}</span>
                               {isCreator && (
                                 <span className={cn("inline-flex shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset", TEAM_ROLE_PILL.owner)}>
-                                  群主
+                                  {dtCollabDialogs("common.groupOwner")}
                                 </span>
                               )}
                             </div>
@@ -866,7 +862,7 @@ export function CollabRightPanel({
                   <Card>
                     <NavRow
                       icon={LogOut}
-                      title="退出群聊"
+                      title={dtCollabDialogs("rightPanel.leaveGroup")}
                       danger
                       drill={false}
                       disabled={busy}

@@ -17,30 +17,8 @@ import { attentionOwnerName, type AttentionThread } from "@/components/SidebarBo
 import { cn } from "@/lib/cn";
 import { isCountedSkip, isRoutineProblemRun, type Routine, type RoutineRun } from "@/lib/routines";
 import type { Bot } from "@/state/store";
-
-function formatShortTime(ts?: number | null): string {
-  if (!ts) return "";
-  return new Date(ts).toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
-function formatNextRunTime(ts: number): string {
-  const target = new Date(ts);
-  const now = new Date();
-  const sameDay = target.getFullYear() === now.getFullYear()
-    && target.getMonth() === now.getMonth()
-    && target.getDate() === now.getDate();
-  const hhmm = formatShortTime(ts);
-  if (sameDay) return `今天 ${hhmm}`;
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const isTomorrow = target.getFullYear() === tomorrow.getFullYear()
-    && target.getMonth() === tomorrow.getMonth()
-    && target.getDate() === tomorrow.getDate();
-  return isTomorrow ? `明天 ${hhmm}` : `${target.getMonth() + 1}月${target.getDate()}日 ${hhmm}`;
-}
+import { isDoneBotChineseLocale } from "./i18n/core";
+import { formatOpcNextRunTime, formatOpcTimeOnly, opcT } from "./i18n/opc";
 
 export function OpcActiveWorkBanner({
   activeWorkflowRuns,
@@ -71,12 +49,12 @@ export function OpcActiveWorkBanner({
   };
 
   return (
-    <section aria-label="正在进行中" className="space-y-2.5">
+    <section aria-label={opcT("automation.activeWorkAria")} className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Loader2 size={13.5} className="animate-spin text-accent" aria-hidden="true" />
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink">正在进行中</h2>
-          <span className="text-[12px] tabular-nums text-ink-tertiary">{totalRunning} 项</span>
+          <h2 className="text-[13px] font-semibold tracking-wide text-ink">{opcT("automation.activeWorkAria")}</h2>
+          <span className="text-[12px] tabular-nums text-ink-tertiary">{opcT("automation.activeCount", { count: totalRunning })}</span>
         </div>
       </div>
 
@@ -93,7 +71,7 @@ export function OpcActiveWorkBanner({
                   <Workflow size={14} className="shrink-0 text-accent" aria-hidden="true" />
                   <span className="truncate font-medium text-ink">{run.workflowName}</span>
                   <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-medium tabular-nums text-accent">
-                    第 {stepIndex + 1}/{totalSteps} 步
+                    {opcT("automation.stepProgress", { current: stepIndex + 1, total: totalSteps })}
                   </span>
                   {currentStep && (
                     <span className="truncate text-[12px] text-ink-secondary">
@@ -114,7 +92,7 @@ export function OpcActiveWorkBanner({
                   onClick={onOpenWorkflows}
                   className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 text-[12px] text-ink-secondary hover:bg-ink/[0.11] hover:text-ink"
                 >
-                  查看流程
+                  {opcT("common.viewWorkflows")}
                 </button>
                 <button
                   type="button"
@@ -123,7 +101,7 @@ export function OpcActiveWorkBanner({
                   className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 text-[12px] text-ink-secondary hover:bg-danger/12 hover:text-danger disabled:opacity-45"
                 >
                   {cancellingId === run.id ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Square size={10} aria-hidden="true" />}
-                  中止
+                  {opcT("automation.stop")}
                 </button>
               </div>
             </div>
@@ -151,7 +129,7 @@ export function OpcActiveWorkBanner({
                   <div className="flex items-center gap-2">
                     <span className="truncate text-[13px] font-medium text-ink">{owner}</span>
                     <span className="text-[11px] text-ink-tertiary">
-                      {isQueued ? "排队执行中" : "执行中…"}
+                      {isQueued ? opcT("automation.queuedRunning") : opcT("automation.running")}
                     </span>
                   </div>
                   {entry.task.title && (
@@ -164,7 +142,7 @@ export function OpcActiveWorkBanner({
                 onClick={() => onJumpThread(entry)}
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.11] hover:text-ink"
               >
-                查看进度 <ArrowUpRight size={12} aria-hidden="true" />
+                {opcT("automation.viewProgress")} <ArrowUpRight size={12} aria-hidden="true" />
               </button>
             </div>
           );
@@ -174,14 +152,26 @@ export function OpcActiveWorkBanner({
   );
 }
 
+type AutomationStatusKey =
+  | "automation.statusCompleted"
+  | "automation.statusRunning"
+  | "automation.statusQueued"
+  | "automation.statusWaiting"
+  | "automation.statusWaitingApproval"
+  | "automation.statusMissed"
+  | "automation.statusCancelled"
+  | "automation.statusStopped"
+  | "automation.statusFailed";
+
 interface AutomationFeedRow {
   id: string;
   kind: "workflow" | "routine";
   name: string;
   actor: string;
+  stepCount?: number;
   at: number;
   tone: "ok" | "running" | "waiting" | "error";
-  statusLabel: string;
+  statusKey: AutomationStatusKey;
   detail?: string;
 }
 
@@ -241,14 +231,14 @@ export function OpcAutomationFooterSection({
           : run.status === "running" || run.status === "queued" ? "running"
             : run.status === "waiting" ? "waiting"
               : "error";
-      const statusLabel =
-        run.status === "completed" ? "已完成"
-          : run.status === "running" ? "运行中"
-            : run.status === "queued" ? "排队中"
-              : run.status === "waiting" ? "等待中"
-                : run.status === "missed" ? "未触发"
-                  : run.status === "cancelled" ? "已取消"
-                    : "失败";
+      const statusKey: AutomationStatusKey =
+        run.status === "completed" ? "automation.statusCompleted"
+          : run.status === "running" ? "automation.statusRunning"
+            : run.status === "queued" ? "automation.statusQueued"
+              : run.status === "waiting" ? "automation.statusWaiting"
+                : run.status === "missed" ? "automation.statusMissed"
+                  : run.status === "cancelled" ? "automation.statusCancelled"
+                    : "automation.statusFailed";
       rows.push({
         id: `rt:${run.id}`,
         kind: "routine",
@@ -256,7 +246,7 @@ export function OpcAutomationFooterSection({
         actor: bot?.name ?? "",
         at: ts,
         tone,
-        statusLabel,
+        statusKey,
         detail: run.error || run.output?.slice(0, 80),
       });
     }
@@ -272,20 +262,21 @@ export function OpcAutomationFooterSection({
           : run.status === "running" ? "running"
             : run.status === "waiting_approval" ? "waiting"
               : "error";
-      const statusLabel =
-        run.status === "completed" ? "已完成"
-          : run.status === "running" ? "运行中"
-            : run.status === "waiting_approval" ? "待审批"
-              : run.status === "cancelled" ? "已中止"
-                : "失败";
+      const statusKey: AutomationStatusKey =
+        run.status === "completed" ? "automation.statusCompleted"
+          : run.status === "running" ? "automation.statusRunning"
+            : run.status === "waiting_approval" ? "automation.statusWaitingApproval"
+              : run.status === "cancelled" ? "automation.statusStopped"
+                : "automation.statusFailed";
       rows.push({
         id: `wf:${run.id}`,
         kind: "workflow",
         name: run.workflowName,
-        actor: `${run.stepResults.length} 步流程`,
+        actor: "",
+        stepCount: run.stepResults.length,
         at: ts,
         tone,
-        statusLabel,
+        statusKey,
       });
     }
 
@@ -301,9 +292,9 @@ export function OpcAutomationFooterSection({
       await onRunWorkflow(wf.id, vars);
       setPromptingWf(null);
       setVarValues({});
-      setLaunchNotice(`已启动工作流「${wf.name}」`);
+      setLaunchNotice(opcT("automation.workflowStarted", { name: wf.name }));
     } catch (err) {
-      setLaunchError(err instanceof Error ? err.message : "启动工作流失败，请稍后重试。");
+      setLaunchError(err instanceof Error ? err.message : opcT("automation.workflowStartFailed"));
     } finally {
       setLaunchingId(null);
     }
@@ -323,12 +314,14 @@ export function OpcAutomationFooterSection({
   const hasContent = quickWorkflows.length > 0 || feed.length > 0 || nextScheduledRoutine !== null;
 
   return (
-    <section aria-label="自动化动态与快捷启动" className="space-y-4">
+    <section aria-label={opcT("automation.footerHeading")} className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline/50 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink">自动化动态与快捷启动</h2>
+          <h2 className="text-[13px] font-semibold tracking-wide text-ink">{opcT("automation.footerHeading")}</h2>
           <span className="text-[12px] tabular-nums text-ink-tertiary">
-            近 24h 完成 {dayCompleted} 次{dayProblems > 0 ? ` · 异常 ${dayProblems} 次` : ""}
+            {dayProblems > 0
+              ? opcT("automation.footerSummaryWithProblems", { completed: dayCompleted, problems: dayProblems })
+              : opcT("automation.footerSummary", { completed: dayCompleted })}
           </span>
         </div>
         <div className="flex items-center gap-3 text-[12px]">
@@ -337,14 +330,14 @@ export function OpcAutomationFooterSection({
             onClick={onOpenRoutines}
             className="inline-flex items-center gap-0.5 text-ink-secondary transition-colors hover:text-ink"
           >
-            定时任务 <ArrowUpRight size={12} aria-hidden="true" />
+            {opcT("automation.routinesLink")} <ArrowUpRight size={12} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onOpenWorkflows}
             className="inline-flex items-center gap-0.5 text-ink-secondary transition-colors hover:text-ink"
           >
-            工作流 <ArrowUpRight size={12} aria-hidden="true" />
+            {opcT("automation.workflowsLink")} <ArrowUpRight size={12} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -353,7 +346,7 @@ export function OpcAutomationFooterSection({
       {quickWorkflows.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-ink-tertiary">快捷启动：</span>
+            <span className="text-[12px] text-ink-tertiary">{opcT("automation.quickLaunch")}</span>
             {quickWorkflows.map(wf => (
               <button
                 key={wf.id}
@@ -382,13 +375,13 @@ export function OpcAutomationFooterSection({
               className="rounded-xl border border-hairline/60 bg-card p-3.5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2 text-[12px]">
-                <span className="font-medium text-ink">填写「{promptingWf.name}」启动参数</span>
+                <span className="font-medium text-ink">{opcT("automation.paramsHeading", { name: promptingWf.name })}</span>
                 <button
                   type="button"
                   onClick={() => setPromptingWf(null)}
                   className="text-ink-tertiary hover:text-ink"
                 >
-                  取消
+                  {opcT("common.cancel")}
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -399,7 +392,7 @@ export function OpcAutomationFooterSection({
                       type="text"
                       value={varValues[name] ?? ""}
                       onChange={e => setVarValues(prev => ({ ...prev, [name]: e.target.value }))}
-                      placeholder={`输入 ${name}…`}
+                      placeholder={opcT("automation.paramPlaceholder", { name })}
                       className="h-8 w-full rounded-lg border border-hairline/70 bg-panel px-2.5 text-[12px] text-ink outline-none focus:border-accent"
                     />
                   </label>
@@ -412,7 +405,7 @@ export function OpcAutomationFooterSection({
                   className="inline-flex h-7 items-center gap-1 rounded-full bg-ink px-3.5 text-[12px] font-medium text-app transition-opacity hover:opacity-85 disabled:opacity-45"
                 >
                   {launchingId === promptingWf.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Play size={11} aria-hidden="true" />}
-                  立即执行
+                  {opcT("automation.runNow")}
                 </button>
               </div>
             </form>
@@ -433,12 +426,17 @@ export function OpcAutomationFooterSection({
           <div className="flex min-w-0 items-center gap-2 text-ink-secondary">
             <Clock size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
             <span className="truncate">
-              下次定时：<strong className="font-medium text-ink">{nextScheduledRoutine.name}</strong>
-              {botById.get(nextScheduledRoutine.botId) ? `（${botById.get(nextScheduledRoutine.botId)!.name}）` : ""}
+              {opcT("automation.nextScheduled")}{isDoneBotChineseLocale() ? "" : " "}
+              <strong className="font-medium text-ink">{nextScheduledRoutine.name}</strong>
+              {botById.get(nextScheduledRoutine.botId)
+                ? (isDoneBotChineseLocale()
+                  ? `（${botById.get(nextScheduledRoutine.botId)!.name}）`
+                  : ` (${botById.get(nextScheduledRoutine.botId)!.name})`)
+                : ""}
             </span>
           </div>
           <span className="shrink-0 tabular-nums text-ink-tertiary">
-            {formatNextRunTime(nextScheduledRoutine.nextRunAt)}
+            {formatOpcNextRunTime(nextScheduledRoutine.nextRunAt)}
           </span>
         </div>
       )}
@@ -446,44 +444,49 @@ export function OpcAutomationFooterSection({
       {/* Recent execution feed */}
       {feed.length > 0 ? (
         <ul className="divide-y divide-hairline/35 border-y border-hairline/45">
-          {feed.map(row => (
-            <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12px]">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    row.tone === "ok" && "bg-emerald-500",
-                    row.tone === "running" && "bg-accent",
-                    row.tone === "waiting" && "bg-warning",
-                    row.tone === "error" && "bg-danger",
-                  )}
-                />
-                {row.kind === "workflow"
-                  ? <Workflow size={12.5} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-                  : <Zap size={12.5} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
-                <span className="truncate font-medium text-ink">{row.name}</span>
-                {row.actor && <span className="truncate text-ink-tertiary">· {row.actor}</span>}
-              </div>
-              <div className="flex shrink-0 items-center gap-2.5 tabular-nums text-ink-tertiary">
-                <span
-                  className={cn(
-                    "font-medium",
-                    row.tone === "error" && "text-danger",
-                    row.tone === "waiting" && "text-warning",
-                    row.tone === "running" && "text-accent",
-                  )}
-                >
-                  {row.statusLabel}
-                </span>
-                {row.at > 0 && <span>{formatShortTime(row.at)}</span>}
-              </div>
-            </li>
-          ))}
+          {feed.map(row => {
+            const actorLabel = row.kind === "workflow" && row.stepCount !== undefined
+              ? opcT("automation.stepsCount", { count: row.stepCount })
+              : row.actor;
+            return (
+              <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12px]">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      row.tone === "ok" && "bg-emerald-500",
+                      row.tone === "running" && "bg-accent",
+                      row.tone === "waiting" && "bg-warning",
+                      row.tone === "error" && "bg-danger",
+                    )}
+                  />
+                  {row.kind === "workflow"
+                    ? <Workflow size={12.5} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+                    : <Zap size={12.5} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
+                  <span className="truncate font-medium text-ink">{row.name}</span>
+                  {actorLabel && <span className="truncate text-ink-tertiary">· {actorLabel}</span>}
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5 tabular-nums text-ink-tertiary">
+                  <span
+                    className={cn(
+                      "font-medium",
+                      row.tone === "error" && "text-danger",
+                      row.tone === "waiting" && "text-warning",
+                      row.tone === "running" && "text-accent",
+                    )}
+                  >
+                    {opcT(row.statusKey)}
+                  </span>
+                  {row.at > 0 && <span>{formatOpcTimeOnly(row.at)}</span>}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : !hasContent ? (
         <div className="rounded-xl bg-ink/[0.025] px-4 py-3 text-[12px] text-ink-tertiary">
-          尚未配置定时任务或固定工作流，可在左侧「自动化」或「组织与流程」创建。
+          {opcT("automation.emptyFooter")}
         </div>
       ) : null}
     </section>

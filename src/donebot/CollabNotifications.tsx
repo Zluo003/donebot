@@ -17,6 +17,7 @@ import {
 import { COLLAB_BUTTON } from "./collab-types";
 import { CollabAvatar } from "./CollabAvatar";
 import { CollabDialogsHost } from "./CollabDialogs";
+import { dtCollabChat } from "./i18n/collab-chat";
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -178,7 +179,7 @@ export function CollabToastHost() {
 
   return (
     <>
-      <p className="sr-only">协作通知播报</p>
+      <p className="sr-only">{dtCollabChat("notify.liveHeading")}</p>
       <div aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>
@@ -186,7 +187,7 @@ export function CollabToastHost() {
       <div
         ref={regionRef}
         role="region"
-        aria-label="协作通知"
+        aria-label={dtCollabChat("notify.regionAria")}
         data-collab-toast-region=""
         popover={nativePopover ? "manual" : undefined}
         onFocusCapture={(e) => {
@@ -236,7 +237,7 @@ export function CollabToastHost() {
                 <button
                   type="button"
                   data-collab-toast-close={toast.id}
-                  aria-label="关闭通知"
+                  aria-label={dtCollabChat("notify.dismissAria")}
                   onClick={() => dismissWithFocus(toast.id)}
                   className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-tertiary hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
@@ -252,7 +253,7 @@ export function CollabToastHost() {
                   }}
                   className={`${COLLAB_BUTTON} h-7 px-2.5 text-[12px]`}
                 >
-                  查看
+                  {dtCollabChat("notify.view")}
                 </button>
                 <button
                   type="button"
@@ -261,7 +262,7 @@ export function CollabToastHost() {
                   className={`${COLLAB_BUTTON} ui-button-primary h-7 px-2.5 text-[12px]`}
                 >
                   <Check size={12} aria-hidden="true" />
-                  {toast.kind === "friend-request" ? "同意" : "加入团队"}
+                  {toast.kind === "friend-request" ? dtCollabChat("notify.accept") : dtCollabChat("notify.joinTeam")}
                 </button>
               </div>
             </div>

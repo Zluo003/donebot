@@ -7,7 +7,7 @@ import { UNIFIED_MEDIA_PROTOCOL } from "./unified-media.ts";
 
 const catalog = structuredClone(FAKE_DONEBOT_CATALOG);
 const seedanceModels = ["seedance-2-0", "seedance-2-0-fast", "seedance-2-0-mini", "seedance-2-5", "seedance-2-5-flash"];
-for (const id of ["muse-video", ...seedanceModels]) if (!catalog.models.some(model => model.id === id)) catalog.models.push({ id, display_name: id, media_types: ["video"], interfaces: ["openai.videos"], platforms: [] });
+for (const id of ["muse-video", "magi-2", ...seedanceModels]) if (!catalog.models.some(model => model.id === id)) catalog.models.push({ id, display_name: id, media_types: ["video"], interfaces: ["openai.videos"], platforms: [] });
 const local = doneBotClientMediaCatalog(catalog)!;
 const video = { protocol: UNIFIED_MEDIA_PROTOCOL, mode: "text", prompt: "Waves", duration: 6, resolution: "720p", aspect_ratio: "16:9" };
 const ref = (type = "image", role = "reference") => ({ type, role, url: "https://assets.invalid/reference" });
@@ -57,6 +57,15 @@ describe("client registered unified media", () => {
     expect(() => validate("muse-video", { ...video, mode: "reference", references: [ref("video")] })).toThrow("video references");
     expect(() => validate("muse-video", { ...video, options: { stream: false } })).toThrow();
     expect(() => validate("seedance-2-5", { ...video, mode: "edit", references: [ref("video")] }, "video", "edit")).toThrow();
+  });
+  it("accepts magi-2 unified text, reference, and explicit frame modes at 1080p", () => {
+    const magiVideo = { ...video, resolution: "1080p" };
+    expect(validate("magi-2", magiVideo)).toEqual(magiVideo);
+    expect(validate("magi-2", { ...magiVideo, mode: "reference", references: [ref(), ref("video"), ref("audio")] })).toMatchObject({ mode: "reference" });
+    expect(validate("magi-2", { ...magiVideo, mode: "first_frame", references: [ref("image", "first_frame")] })).toMatchObject({ mode: "first_frame" });
+    expect(validate("magi-2", { ...magiVideo, mode: "first_last_frame", references: [ref("image", "first_frame"), ref("image", "last_frame")] })).toMatchObject({ mode: "first_last_frame" });
+    expect(() => validate("magi-2", video)).toThrow();
+    expect(() => validate("magi-2", { ...magiVideo, aspect_ratio: "adaptive" })).toThrow();
   });
   it.each(["gpt-image-2.6-flare", "seedream-5-5"])("uses common text and edit request fields for %s", id => {
     for (const mode of ["text", "edit"]) expect(() => validate(id, { protocol: UNIFIED_MEDIA_PROTOCOL, mode, prompt: "Preserve the subject", ...(mode === "edit" ? { references: [ref()] } : {}) }, "image", mode === "edit" ? "edit" : "generate")).not.toThrow();

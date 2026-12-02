@@ -119,7 +119,7 @@ function stripMarkdownInline(text: string): string {
 const GENERIC_SECTION_HEADING = /^(?:核心结论|结论|摘要|汇报摘要|执行摘要|概要|待确认事项|待确认|下一步|下一步建议|交付附件|交付附件说明|交付物|交付文件|附件|说明|备注|总结|正式汇报|汇报|summary|conclusion|deliverables?|attachments?|next steps?)$/i;
 const MEDIA_BADGE_TEXT = /^(?:image|video|music|audio)\s*·\s*[A-Za-z0-9._:/-]+$/i;
 const CONVERSATIONAL_CHAT_TEXT = /^(?:我发现|我感觉|我觉得|我想|我要|你还是|你没|你怎么|你刚才|能不能|可以帮|麻烦|请帮|帮我|给我|来一张|再来|再画|再做|再改|换一下|改一下|调整[，,、\s]|把(?:图片|这张|这个|面料|帽子|刚才|上面|下面|它|他|她)|刚才那|刚才的|不要|为什么|怎么还是|怎么没|好了吗|画好了吗|还没)/u;
-const OPAQUE_FILENAME = /^(?:(?:image|img|photo|pic|video|vid|audio|music|track|file|output|result|render|asset|generated|gen|artifact|attachment|media|seedream|seedance|suno|gpt[-_]?image|muse|frame|clip|shot|screen|screenshot|capture|tmp|temp)[-_.\s\da-z]*|[a-f\d]{8,}|[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}|\d{6,})$/i;
+const OPAQUE_FILENAME = /^(?:(?:image|img|photo|pic|video|vid|audio|music|track|file|output|result|render|asset|generated|gen|artifact|attachment|media|seedream|seedance|suno|gpt[-_]?image|muse|magi|frame|clip|shot|screen|screenshot|capture|tmp|temp)[-_.\s\da-z]*|[a-f\d]{8,}|[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}|\d{6,})$/i;
 const MAX_REPORT_TITLE_CHARS = 28;
 
 export function isMediaBadgeText(text: string): boolean {

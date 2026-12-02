@@ -204,6 +204,11 @@ const registry: DoneBotGatewayModel[] = [
     media_parameters: { protocol: { adapter: "apimart.music.v1" }, music_versions: ["v6"] } },
 ];
 
+const defaultMediaNames: Readonly<Record<string, string>> = {
+  "magi-2": "Magi 2",
+  "magi-2-times": "Magi 2 (Times)",
+};
+
 export function doneBotClientMediaCatalog(catalog: DoneBotCatalog | null): DoneBotCatalog | null {
   if (!catalog) return null;
   const models = catalog.models.flatMap(enabled => {
@@ -212,7 +217,10 @@ export function doneBotClientMediaCatalog(catalog: DoneBotCatalog | null): DoneB
     const iface = native.kind === "image" ? "openai.images" : native.kind === "video" ? "openai.videos" : "openai.music";
     if (!enabled.interfaces.includes(iface)) return [];
     const local = registry.find(model => model.id === enabled.id);
-    return [{ ...structuredClone(local ?? { id: enabled.id, display_name: enabled.display_name || enabled.id,
+    const displayName = defaultMediaNames[enabled.id]
+      ? friendlyDisplayName(enabled.display_name, enabled.id, defaultMediaNames[enabled.id]!)
+      : (enabled.display_name || enabled.id);
+    return [{ ...structuredClone(local ?? { id: enabled.id, display_name: displayName,
       media_types: [native.kind], platforms: [], interfaces: [iface], media_parameters: { protocol: { adapter } } }),
       ...(enabled.pricing ? { pricing: enabled.pricing } : {}) }];
   });

@@ -5,6 +5,7 @@ import { SEEDREAM55_SOURCE, seedream55, seedream55ParameterRules, SEEDREAM55_FIE
 import { SUNO_FIELDS, SUNO_FIXED_PARAMETERS, SUNO_FORMATS, SUNO_LIMITS, SUNO_VARIETIES, sunoParameterRules, sunoV6 } from "./suno-capabilities.ts";
 import { seedance, seedanceGatewayResolutions, seedanceParameterRules, SEEDANCE_25, SEEDANCE_25_FLASH, SEEDANCE_FIELDS, SEEDANCE_RATIOS, type SeedanceReferenceConstraints } from "./seedance-capabilities.ts";
 import { museVideo, museParameterRules, validateMuseParameters } from "./muse-capabilities.ts";
+import { isMagi2Model, magi2ParameterRules, magi2Video, validateMagi2Parameters } from "./magi-capabilities.ts";
 
 type Modality = "text" | "image" | "audio" | "video" | "pdf";
 export interface NativeModel {
@@ -192,6 +193,8 @@ function gptImage26(id: string): NativeModel {
 }
 const MODELS: Readonly<Record<string, NativeModel>> = {
   "muse-video": museVideo,
+  "magi-2": magi2Video("magi-2"),
+  "magi-2-times": magi2Video("magi-2-times"),
   "claude-fable-5-1": claude("claude-fable-5-1", "high", ["adaptive"], ["Thinking cannot be disabled; legacy enabled/budget_tokens is unsupported."]),
   "claude-fable-5-2": {
     ...claude("claude-fable-5-2", "high", ["adaptive"], [
@@ -316,6 +319,8 @@ export function textModelProtocol(model: DoneBotGatewayModel, native = nativeMod
 }
 export const registeredMediaAdapters: Readonly<Record<string, string>> = {
   "muse-video": "muse.videos.v1",
+  "magi-2": "magi.videos.v1",
+  "magi-2-times": "magi.videos.v1",
   "gpt-image-2.5-flare": "donebot.images.async.v1",
   "gpt-image-2.5-sunburst": "donebot.images.async.v1",
   "gpt-image-2.6-flare": "donebot.images.async.v1",
@@ -343,6 +348,7 @@ const seedreamFields = ["model", "prompt", "image_urls", "n", "size", "resolutio
 
 function parameterRules(native: NativeModel, adapter: unknown) {
   if (adapter === "muse.videos.v1") return museParameterRules;
+  if (adapter === "magi.videos.v1") return magi2ParameterRules;
   if (adapter === "donebot.images.async.v1") return {
     fields: [...gptImageFields.filter(x => x !== "model"), ...(native.media?.animatedGif ? ["frame_count", "frame_duration_ms"] : [])], required: ["prompt"],
     references: "edit operation: images:[{image_url:{local_path:'/allowed/reference.png'}}]; up to 16 images. Use generate without images.",
@@ -415,7 +421,7 @@ function registeredModelCapabilities(model: DoneBotGatewayModel) {
         unavailableNativeFeatures: [...(native.media?.draft ? ["draft"] : []), ...(native.media?.builtInTools ?? [])],
         referenceValidation: { local: ["file_type", "file_size", "reference_count", "roles", "parameter_values"], provider: ["dimensions", "aspect_ratio", "total_pixels", "codecs", "fps", "per_file_duration", "summed_duration", "portrait_authorization"] } } : {}),
       ...(native?.officialId === "seedream-5-5" ? { referenceValidation: { local: ["file_type", "file_size", "reference_count", "parameter_values"], provider: ["total_pixels", "decoded_format"] } } : {}),
-      referenceLimits: { maxFiles: native?.media?.referenceMedia?.maxTotalFiles ?? native?.media?.maxReferences?.image ?? MAX_MEDIA_REFERENCE_FILES, maxBytesPerFile: referenceBytes,
+      referenceLimits: { maxFiles: native?.media?.referenceMedia?.maxTotalFiles ?? (native?.media?.maxReferences ? native.media.maxReferences.image + native.media.maxReferences.video + native.media.maxReferences.audio : MAX_MEDIA_REFERENCE_FILES), maxBytesPerFile: referenceBytes,
         ...(native?.kind === "video" ? { conversationFileMaxBytes: referenceBytes, generatedArtifactMaxBytes: referenceBytes,
           restriction: "Per-type model limits and the gateway's independently configured upload policy both apply. Chat attachment upload limits are separate; larger allowed files can be read from the conversation workspace." } : {}) },
       textAudioVideoInput: false, reasoningOverride: false, longDecoding: false,
@@ -429,7 +435,7 @@ function registeredModelCapabilities(model: DoneBotGatewayModel) {
 export function modelCapabilities(model: DoneBotGatewayModel) {
   const base = registeredModelCapabilities(model);
   if (nativeModel(model.id)) return base;
-  const mediaKinds = { "donebot.images.async.v1": "image", "apimart.images.v1": "image", "apimart.music.v1": "music", "seedance.videos.v1": "video", "apimart.speech.v1": "audio" } as const;
+  const mediaKinds = { "donebot.images.async.v1": "image", "apimart.images.v1": "image", "apimart.music.v1": "music", "seedance.videos.v1": "video", "muse.videos.v1": "video", "magi.videos.v1": "video", "apimart.speech.v1": "audio" } as const;
   const adapter = record(model.media_parameters?.protocol)?.adapter;
   const kind = typeof adapter === "string" && Object.hasOwn(mediaKinds, adapter) ? mediaKinds[adapter as keyof typeof mediaKinds] : undefined;
   const text = textModelProtocol(model) !== undefined;
@@ -686,6 +692,7 @@ export function validateMediaParameters(model: DoneBotGatewayModel, parameters: 
   else if (native.officialId === "seedream-5-5") validateSeedream55(parameters);
   else if (native.kind === "image") validateSeedream(parameters);
   else if (native.officialId === "muse-video") validateMuseParameters(parameters, operation);
+  else if (isMagi2Model(native.officialId)) validateMagi2Parameters(parameters, operation);
   else if (native.kind === "video") validateSeedance(native, parameters);
   else if (native.kind === "music") validateSuno(parameters);
   else fail("Speech uses the existing streaming voice flow.");

@@ -8,6 +8,7 @@ import { normalizeSeedanceParameters, seedanceReferencePolicy } from "./seedance
 import { SUNO_FIXED_PARAMETERS } from "./suno-capabilities.ts";
 import { unifiedMedia, normalizeUnifiedMedia, validateUnifiedMedia, unifiedImageCapabilityParameters } from "./unified-media.ts";
 import { normalizeMuseParameters, museReferencePolicy } from "./muse-capabilities.ts";
+import { isMagi2Model, magi2ReferencePolicy, normalizeMagi2Parameters } from "./magi-capabilities.ts";
 
 export function doneBotProtocol(id: string, catalog?: DoneBotCatalog | null): DoneBotProtocol {
   const model = catalog?.models.find(model => model.id === id);
@@ -73,9 +74,10 @@ export function doneBotMediaModel(catalog: DoneBotCatalog | null, id: string, ki
     ...(id === "seedream-5-5" ? { referencePolicy: seedream55ReferencePolicy } : {}),
     ...(id === "suno" ? { normalizeParameters: (parameters: Record<string, unknown>) => ({ ...parameters, audio_format: parameters.audio_format ?? "mp3" }) } : {}),
     ...(id === "muse-video" ? { referencePolicy: museReferencePolicy } : {}),
+    ...(adapter === "magi.videos.v1" ? { referencePolicy: magi2ReferencePolicy } : {}),
     ...(adapter === "seedance.videos.v1" ? { referencePolicy: seedanceReferencePolicy(native) } : {}),
     ...((kind === "image" || kind === "video") ? { normalizeParameters: (parameters: Record<string, unknown>, operation: "generate" | "edit" | "extend") => unifiedMedia(parameters) ? normalizeUnifiedMedia(model, parameters, operation)
-      : id === "muse-video" ? normalizeMuseParameters(parameters) : adapter === "seedance.videos.v1" ? normalizeSeedanceParameters(native, { resolution: "720p", ratio: "adaptive", duration: 6, ...parameters }, operation) : parameters } : {}),
+      : id === "muse-video" ? normalizeMuseParameters(parameters) : isMagi2Model(id) ? normalizeMagi2Parameters(parameters) : adapter === "seedance.videos.v1" ? normalizeSeedanceParameters(native, { resolution: "720p", ratio: "adaptive", duration: 6, ...parameters }, operation) : parameters } : {}),
     validate: (parameters, operation: "generate" | "edit" | "extend") => {
       if (unifiedMedia(parameters)) {
         validateUnifiedMedia(model, parameters);

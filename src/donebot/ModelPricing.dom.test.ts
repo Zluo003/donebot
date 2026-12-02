@@ -133,3 +133,26 @@ it("renders model pricing categories and units in English and Traditional Chines
   expect([...host.querySelectorAll("section")].map(section => section.getAttribute("aria-label"))).toEqual(["LLM", "圖片", "影片", "音樂", "音訊"]);
   expect(host.textContent).toContain("重新整理價格");
 });
+
+it("renders Magi 2 1080p per-second CNY pricing", async () => {
+  const withMagi: DoneBotCatalog = {
+    ...structuredClone(MODEL_PRICING_CATALOG),
+    models: [
+      ...structuredClone(MODEL_PRICING_CATALOG.models),
+      {
+        id: "magi-2",
+        display_name: "Magi 2",
+        media_types: ["video"],
+        platforms: ["openai"],
+        interfaces: ["openai.videos"],
+        pricing: { currency: "CNY", unit: "second", tiers: { "1080p": 3 } },
+      },
+    ],
+  };
+  fixture.api.mockResolvedValueOnce(withMagi);
+  await mount();
+  const magi = host.querySelector('[data-model-price-id="magi-2"]')!.textContent;
+  expect(magi).toContain("1080p");
+  expect(magi).toContain("3 元／秒");
+  expect(magi).not.toContain("元／次");
+});

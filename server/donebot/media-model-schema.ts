@@ -3,6 +3,7 @@ import { nativeModel, modelCapabilities } from "./capabilities.ts";
 import type { DoneBotGatewayModel } from "../../shared/donebot.ts";
 import { DONEBOT_MEDIA_PARAMETER_GUIDANCE, DONEBOT_MEDIA_PARAMETER_SCHEMAS } from "./media-parameter-schemas.ts";
 import { museParameterSchema, museParameterRules } from "./muse-capabilities.ts";
+import { isMagi2Model, magi2ParameterRules, magi2ParameterSchema } from "./magi-capabilities.ts";
 import { seedream55ParameterRules } from "./seedream-capabilities.ts";
 
 const localFile = { type: "object", additionalProperties: false, properties: { local_path: { type: "string" } }, required: ["local_path"] };
@@ -15,6 +16,7 @@ export function nativeMediaModelSchema(model: DoneBotGatewayModel): { parameters
   const operations = native.kind === "image" ? capabilities.client.imageEditEndpoint ? ["generate", "edit"] : ["generate"]
     : capabilities.client.operations.filter(operation => ["generate", "edit", "extend"].includes(operation));
   if (model.id === "muse-video") return { parameters: museParameterSchema, guidance: museParameterRules.rules.join(" "), operations };
+  if (isMagi2Model(model.id)) return { parameters: magi2ParameterSchema, guidance: magi2ParameterRules.rules.join(" "), operations };
   if (model.id === "seedream-5-5") return { parameters: DONEBOT_MEDIA_PARAMETER_SCHEMAS.image!, guidance: `${seedream55ParameterRules.references} ${seedream55ParameterRules.rules.join(" ")}`, operations };
   if (native.kind === "music") return { parameters: DONEBOT_MEDIA_PARAMETER_SCHEMAS.music!, guidance: DONEBOT_MEDIA_PARAMETER_GUIDANCE.music!, operations };
   if (native.kind === "video") {

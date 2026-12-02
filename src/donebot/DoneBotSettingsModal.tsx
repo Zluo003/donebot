@@ -172,7 +172,7 @@ export const DONEBOT_SETTINGS_PAGES: readonly DoneBotSettingsPage[] = [
     icon: Sparkles,
     sections: ["engines", "decisionModel", "imageGeneration", "connections", "skills"],
     keywords: [
-      "ai", "模型", "媒体", "媒體", "图片", "圖片", "视频", "影片", "首选", "首選", "备用", "備用", "seedream", "seedance",
+      "ai", "模型", "媒体", "媒體", "图片", "圖片", "视频", "影片", "首选", "首選", "备用", "備用", "seedream", "seedance", "magi", "muse",
       "默认", "預設", "推理", "步数", "步數", "工具调用", "工具呼叫", "上限", "熔断", "熔斷", "超时", "逾時", "并发", "併發", "技能",
       "连接", "連線", "密钥", "金鑰", "composio", "models", "effort", "limits", "timeout", "concurrency",
       "skills", "connections", "keys",

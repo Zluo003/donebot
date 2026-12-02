@@ -1,6 +1,7 @@
 import type { DoneBotGatewayModel } from "../../shared/donebot.ts";
 import { nativeModel, modelCapabilities } from "./capabilities.ts";
 import { SEEDANCE_MODE_GUIDANCE, seedanceReferenceGuidance } from "./seedance-capabilities.ts";
+import { isMagi2Model, MAGI2_MODE_GUIDANCE, MAGI2_REFERENCE_GUIDANCE } from "./magi-capabilities.ts";
 import { nativeMediaModelSchema } from "./media-model-schema.ts";
 import type { ValidateFunction } from "ajv";
 import { compileToolSchema } from "../mcp-schema-validator.ts";
@@ -32,19 +33,20 @@ export function unifiedMediaSchema(model: DoneBotGatewayModel) {
     properties.aspect_ratio = fields.aspect_ratio ?? fields.ratio;
     delete fields.aspect_ratio; delete fields.ratio;
   }
-  for (const key of ["content", "images", "image_urls", "reference_images", "omni_reference_task_type", "generate_audio", "layer_decomposition", "stream"]) delete fields[key];
+  for (const key of ["content", "media", "first_frame_url", "last_frame_url", "images", "image_urls", "reference_images", "omni_reference_task_type", "generate_audio", "layer_decomposition", "stream"]) delete fields[key];
   const modes = native.kind === "video" ? ["text", "reference",
     ...(capabilities.client.operations.includes("first_frame") ? ["first_frame", "first_last_frame"] : []),
     ...legacy.operations.filter(x => x !== "generate")]
     : ["text", "reference", "edit", ...(native.media?.layerDecomposition ? ["layers"] : [])];
-  const modeGuidance = native.media?.referenceMedia ? SEEDANCE_MODE_GUIDANCE : "Without references use text; with any references default to reference. Use first_frame, first_last_frame, edit, extend or layers only when explicitly requested.";
+  const modeGuidance = native.media?.referenceMedia ? SEEDANCE_MODE_GUIDANCE : isMagi2Model(model.id) ? MAGI2_MODE_GUIDANCE : "Without references use text; with any references default to reference. Use first_frame, first_last_frame, edit, extend or layers only when explicitly requested.";
   properties.mode = { type: "string", enum: modes, description: modeGuidance };
   properties.references = { type: "array", maxItems: capabilities.client.referenceLimits.maxFiles, items: referenceSchema,
     description: "Preserve the user's reference order. Default every supplied material's role to reference, including one or two images. first_frame/last_frame roles require an explicit request for that frame mode." };
   properties.options = { type: "object", additionalProperties: false, properties: fields };
   const required = native.kind === "video" ? ["mode", "prompt", "duration", "resolution"] : ["mode"];
+  const videoRefGuidance = native.media?.referenceMedia ? seedanceReferenceGuidance(native) : isMagi2Model(model.id) ? MAGI2_REFERENCE_GUIDANCE : "Only image references are supported.";
   const guidance = native.kind === "video"
-    ? `Use the unified prompt, mode, duration, resolution, aspect_ratio, output_format, references and options fields. Duration ${native.media!.duration!.min}..${native.media!.duration!.max} seconds, default 6. References use {type:'image'|'video'|'audio',role:'reference'|'first_frame'|'last_frame',url:{local_path:'/allowed/file'}}. ${modeGuidance} ${native.media?.referenceMedia ? seedanceReferenceGuidance(native) : "Only image references are supported."}`
+    ? `Use the unified prompt, mode, duration, resolution, aspect_ratio, output_format, references and options fields. Duration ${native.media!.duration!.min}..${native.media!.duration!.max} seconds, default 6. References use {type:'image'|'video'|'audio',role:'reference'|'first_frame'|'last_frame',url:{local_path:'/allowed/file'}}. ${modeGuidance} ${videoRefGuidance}`
     : `Use unified mode, prompt, size, resolution, count, output_format, references and options. References use {type:'image',role:'reference',url:{local_path:'/allowed/image'}}. Use layers only for explicit layer decomposition; prompt may be omitted for layers. ${native.media?.referenceImage ? JSON.stringify(native.media.referenceImage) : ""}`;
   return { parameters: { type: "object", additionalProperties: false, properties, required }, guidance, operations: ["generate", ...legacy.operations.filter(x => x !== "generate")] };
 }
@@ -57,7 +59,7 @@ export function normalizeUnifiedMedia(model: DoneBotGatewayModel, p: Record<stri
   if (native.media?.complexity && (p.options as Record<string, unknown> | undefined)?.complexity !== undefined && (p.options as Record<string, unknown>).complexity !== "high") throw new Error("complexity is fixed by DoneBot.");
   const options = { ...(p.options as Record<string, unknown> | undefined), ...(native.media?.complexity ? { complexity: "high" } : {}) };
   if (complexity !== undefined && complexity !== "high") throw new Error("complexity is fixed by DoneBot.");
-  return { ...rest, ...(native.kind === "video" ? { duration: p.duration ?? 6, resolution: p.resolution ?? "720p", aspect_ratio: p.aspect_ratio ?? (model.id === "muse-video" ? "16:9" : "adaptive") } : {}),
+  return { ...rest, ...(native.kind === "video" ? { duration: p.duration ?? 6, resolution: p.resolution ?? native.media?.videoOutput?.defaultResolution ?? "720p", aspect_ratio: p.aspect_ratio ?? (native.media?.aspectRatios?.includes("adaptive") ? "adaptive" : "16:9") } : {}),
     ...(Object.keys(options).length ? { options } : {}) };
 }
 
@@ -87,7 +89,7 @@ export function validateUnifiedMedia(model: DoneBotGatewayModel, p: Record<strin
   for (const type of ["image", "video", "audio"] as const) if (refs.filter(ref => ref.type === type).length > (native.media?.maxReferences?.[type] ?? 0)) throw new Error(`Too many ${type} references for ${model.id}.`);
   if (native.kind === "video") {
     if ((p.mode === "edit" || p.mode === "extend") && !refs.some(ref => ref.type === "video")) throw new Error("Video edit/extend requires a video reference.");
-    if (model.id !== "muse-video" && ["first_frame", "first_last_frame", "extend"].includes(String(p.mode)) && p.aspect_ratio !== "adaptive") throw new Error("Frame and extension modes require adaptive aspect_ratio.");
+    if (native.media?.aspectRatios?.includes("adaptive") && ["first_frame", "first_last_frame", "extend"].includes(String(p.mode)) && p.aspect_ratio !== "adaptive") throw new Error("Frame and extension modes require adaptive aspect_ratio.");
     if (native.media?.audioOnlyReference === false && refs.length && refs.every(ref => ref.type === "audio")) throw new Error("This model needs an image or video with audio references.");
   }
 }

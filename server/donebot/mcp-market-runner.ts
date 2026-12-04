@@ -226,11 +226,14 @@ export function buildMarketMcpSpec(input: BuildMarketMcpSpecInput): StoredMcpSer
       env[MCP_STATE_FILE_ENV] = input.stateFile;
       env[MCP_STATE_KEY_ENV] = vaultPointer(input.stateKeyVaultId);
     }
+    const normalizedBundle = input.bundlePath.replaceAll("\\", "/");
+    const isDouyinOpen = normalizedBundle.includes("/mcp-bundles/douyin-open/");
     const spec: StoredStdioMcpServer = {
       command: execPath,
       args: [input.bundlePath],
       env,
       enabled,
+      ...(isDouyinOpen ? { resultBudget: 24_000 } : {}),
     };
     assertZeroPlaintextSecrets(spec, secretsForCheck);
     return spec;

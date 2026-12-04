@@ -20,6 +20,7 @@ import {
   LocalCreativeDetectWidget,
   McpOAuthPkceWidget,
 } from "./McpMarketCreativeWidgets";
+import { DouyinCliSetupWidget } from "./McpMarketDouyinWidget";
 
 export const EPHEMERAL_TOKEN_PREFIX = "dmcp_tok_";
 const DEFAULT_QIANCHUAN_REDIRECT_URI = "https://donebot.cn/oauth/callback";
@@ -480,6 +481,14 @@ export function McpMarketAuthWidget({
         profile={fields.DREAMINA_PROFILE ?? "default"}
         region={fields.DREAMINA_REGION ?? "cn"}
         cliPath={fields.DREAMINA_CLI_PATH ?? ""}
+      />
+    );
+  }
+  if (slug === "douyin-open") {
+    return (
+      <DouyinCliSetupWidget
+        profile={fields.DOUYIN_PROFILE ?? "default"}
+        cliPath={fields.DOUYIN_CLI_PATH ?? ""}
       />
     );
   }

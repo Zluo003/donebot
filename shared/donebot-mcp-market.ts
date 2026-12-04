@@ -423,3 +423,65 @@ export interface BlenderInstallAddonResponse {
   addonFilename: string;
   note: string;
 }
+
+export interface DouyinCliDetectResponse {
+  available: boolean;
+  managed: boolean;
+  platform: string;
+  arch: string;
+  qrSupported: boolean;
+  path?: string;
+  version?: string;
+  skillDir?: string;
+  profile: string;
+  loggedIn: boolean;
+  accountNickname?: string;
+  openIdMasked?: string;
+  expiresAt?: string | number;
+  tokenExpired?: boolean;
+  reauthorizationRequired?: boolean;
+  summary: string;
+  detail: string;
+}
+
+export interface DouyinCliInstallResponse {
+  ok: boolean;
+  version: string;
+  binaryPath: string;
+  skillDir: string;
+  summary: string;
+}
+
+export interface DouyinQrStartRequest {
+  profile?: string;
+  cliPath?: string;
+  force?: boolean;
+}
+
+export interface DouyinQrStartResponse {
+  status: "already_logged_in" | "pending";
+  profile: string;
+  accountNickname?: string;
+  qrDataUrl?: string;
+  verificationUrl?: string;
+  expiresAt?: string | number;
+  retryAfterSeconds?: number;
+  noticeUrl: string;
+}
+
+export interface DouyinQrCompleteRequest {
+  profile?: string;
+  cliPath?: string;
+}
+
+export interface DouyinQrCompleteResponse {
+  status: "pending" | "confirmed" | "expired" | "error";
+  accountNickname?: string;
+  expiresAt?: string | number;
+  error?: string;
+}
+
+export interface DouyinLogoutRequest {
+  profile?: string;
+  cliPath?: string;
+}

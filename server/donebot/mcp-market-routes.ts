@@ -59,6 +59,11 @@ import {
   handleCreativeMcpMarketRoute,
   type CreativeMcpManager,
 } from "./mcp-market-creative.ts";
+import {
+  createDouyinMcpManager,
+  handleDouyinMcpMarketRoute,
+  type DouyinMcpManager,
+} from "./mcp-market-douyin.ts";
 
 const SAFE_SLUG = /^[a-z][a-z0-9_-]{0,63}$/;
 const SAFE_SERVER_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -113,6 +118,7 @@ export interface DoneBotMcpMarketRouteDeps {
   execPath?: string;
   authManager?: McpMarketAuthManager;
   creativeManager?: CreativeMcpManager;
+  douyinManager?: DouyinMcpManager;
 }
 
 export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): RouteHandler {
@@ -121,6 +127,9 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
   const creativeManager = deps.creativeManager ?? createCreativeMcpManager({
     dataDir: deps.dataDir,
     tokenStore: authManager.tokenStore,
+  });
+  const douyinManager = deps.douyinManager ?? createDouyinMcpManager({
+    dataDir: deps.dataDir,
   });
 
   const fetchCatalogMapBestEffort = async (bypassCache = false): Promise<{ map: Map<string, McpMarketItemSummary>; offline: boolean }> => {
@@ -195,6 +204,16 @@ export function createDoneBotMcpMarketRoutes(deps: DoneBotMcpMarketRouteDeps): R
         sendJson: (status, body) => { json(res, status, body); },
       });
       if (creativeHandled) return;
+
+      const douyinHandled = await handleDouyinMcpMarketRoute(douyinManager, {
+        method,
+        reqPath,
+        url,
+        signal: reqAbort.signal,
+        readBody: (maxBytes) => readBody(req, maxBytes),
+        sendJson: (status, body) => { json(res, status, body); },
+      });
+      if (douyinHandled) return;
 
       if (method === "GET" && reqPath === "/api/donebot/mcp-market/items") {
         const params = new URLSearchParams();

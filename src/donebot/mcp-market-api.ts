@@ -1,6 +1,13 @@
 import type {
   BlenderInstallAddonResponse,
   CreativeLocalSlug,
+  DouyinCliDetectResponse,
+  DouyinCliInstallResponse,
+  DouyinLogoutRequest,
+  DouyinQrCompleteRequest,
+  DouyinQrCompleteResponse,
+  DouyinQrStartRequest,
+  DouyinQrStartResponse,
   DreaminaLoginStartRequest,
   DreaminaLoginStartResponse,
   DreaminaLoginStatusResponse,
@@ -199,6 +206,48 @@ export const mcpMarketApi = {
       method: "POST",
       body: JSON.stringify({}),
       timeoutMs: 15_000,
+    });
+  },
+
+  detectDouyinCli(opts?: { profile?: string; cliPath?: string }): Promise<DouyinCliDetectResponse> {
+    const qs = new URLSearchParams();
+    if (opts?.profile?.trim()) qs.set("profile", opts.profile.trim());
+    if (opts?.cliPath?.trim()) qs.set("cliPath", opts.cliPath.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return api<DouyinCliDetectResponse>(`/api/donebot/mcp-market/setup/douyin/detect${suffix}`, {
+      timeoutMs: 20_000,
+    });
+  },
+
+  installDouyinCli(force = false): Promise<DouyinCliInstallResponse> {
+    return api<DouyinCliInstallResponse>("/api/donebot/mcp-market/setup/douyin/install", {
+      method: "POST",
+      body: JSON.stringify({ force }),
+      timeoutMs: 150_000,
+    });
+  },
+
+  startDouyinQr(payload: DouyinQrStartRequest = {}): Promise<DouyinQrStartResponse> {
+    return api<DouyinQrStartResponse>("/api/donebot/mcp-market/auth/douyin/qr/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 150_000,
+    });
+  },
+
+  completeDouyinQr(payload: DouyinQrCompleteRequest = {}): Promise<DouyinQrCompleteResponse> {
+    return api<DouyinQrCompleteResponse>("/api/donebot/mcp-market/auth/douyin/qr/complete", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 30_000,
+    });
+  },
+
+  logoutDouyinCli(payload: DouyinLogoutRequest = {}): Promise<{ ok: boolean }> {
+    return api<{ ok: boolean }>("/api/donebot/mcp-market/auth/douyin/logout", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 20_000,
     });
   },
 };

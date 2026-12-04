@@ -427,6 +427,167 @@ export const MCP_MARKET_WIDGET_MESSAGES = {
     zh: "本机剪映 / CapCut 草稿箱检测",
     "zh-tw": "本機剪映／CapCut 草稿匣偵測",
   },
+
+  "douyin.sectionAria": {
+    en: "Douyin official CLI setup and QR authorization",
+    zh: "抖音官方 CLI 安装与扫码授权",
+    "zh-tw": "抖音官方 CLI 安裝與掃碼授權",
+  },
+  "douyin.safetyTitle": {
+    en: "Write guardrails built in: ",
+    zh: "已内置写操作与账号安全护栏：",
+    "zh-tw": "已內建寫入與帳號安全防護：",
+  },
+  "douyin.safetyBody": {
+    en: "Uses the official douyin-open-cli with SHA-256 verification and isolated profile storage. Publishing, commenting, and AI avatar edits require your explicit confirmation first. Single QR sign-in lasts ~1 day (personal accounts only).",
+    zh: "底层经 SHA-256 校验调用官方 douyin-open-cli 并按 Profile 隔离登录态；投稿、发评与 AI 分身改动均需你确认后才会执行。当前仅支持个人账号，单次扫码有效期约 1 天。",
+    "zh-tw": "底層經 SHA-256 驗證呼叫官方 douyin-open-cli 並依 Profile 隔離登入態；投稿、留言與 AI 分身變更均需你確認後才會執行。目前僅支援個人帳號，單次掃碼效期約 1 天。",
+  },
+  "douyin.readNotice": {
+    en: "Read Official CLI Usage Notice",
+    zh: "阅读官方 CLI 使用说明",
+    "zh-tw": "閱讀官方 CLI 使用說明",
+  },
+  "douyin.title": {
+    en: "Douyin Official CLI & QR Sign-In",
+    zh: "抖音官方 CLI 检测与扫码授权",
+    "zh-tw": "抖音官方 CLI 偵測與掃碼授權",
+  },
+  "douyin.subtitle": {
+    en: "Automatically downloads and verifies douyin-open-cli plus its built-in SKILL.md docs, then signs in via Douyin App QR scan.",
+    zh: "支持一键下载校验官方 CLI 与随包 SKILL.md 指南，使用手机抖音「扫一扫」即可完成授权。",
+    "zh-tw": "支援一鍵下載驗證官方 CLI 與隨附 SKILL.md 指南，使用手機抖音「掃一掃」即可完成授權。",
+  },
+  "douyin.detecting": {
+    en: "Checking Douyin CLI installation and sign-in status…",
+    zh: "正在检测 douyin-open-cli 安装与授权状态…",
+    "zh-tw": "正在偵測 douyin-open-cli 安裝與授權狀態…",
+  },
+  "douyin.detectError": {
+    en: "Failed to check douyin-open-cli status.",
+    zh: "检测抖音官方 CLI 状态失败。",
+    "zh-tw": "偵測抖音官方 CLI 狀態失敗。",
+  },
+  "douyin.btnInstall": {
+    en: "Install Official CLI",
+    zh: "一键安装官方 CLI",
+    "zh-tw": "一鍵安裝官方 CLI",
+  },
+  "douyin.btnUpdate": {
+    en: "Update CLI",
+    zh: "更新官方 CLI",
+    "zh-tw": "更新官方 CLI",
+  },
+  "douyin.btnInstalling": {
+    en: "Downloading & verifying…",
+    zh: "正在下载并校验…",
+    "zh-tw": "正在下載並驗證…",
+  },
+  "douyin.installError": {
+    en: "Failed to download or verify official douyin-open-cli.",
+    zh: "下载或校验官方 douyin-open-cli 失败。",
+    "zh-tw": "下載或驗證官方 douyin-open-cli 失敗。",
+  },
+  "douyin.btnGenerateQr": {
+    en: "Generate Douyin QR Code",
+    zh: "生成抖音登录二维码",
+    "zh-tw": "產生抖音登入 QR Code",
+  },
+  "douyin.btnRescan": {
+    en: "Re-scan / Renew",
+    zh: "重新扫码 / 续期",
+    "zh-tw": "重新掃碼／續期",
+  },
+  "douyin.btnGeneratingQr": {
+    en: "Preparing QR code…",
+    zh: "正在准备二维码…",
+    "zh-tw": "正在準備 QR Code…",
+  },
+  "douyin.btnCheckNow": {
+    en: "I've scanned — verify now",
+    zh: "我已扫码，立即核验",
+    "zh-tw": "我已掃碼，立即驗證",
+  },
+  "douyin.btnChecking": {
+    en: "Verifying…",
+    zh: "正在核验…",
+    "zh-tw": "正在驗證…",
+  },
+  "douyin.btnLogout": {
+    en: "Sign out",
+    zh: "退出当前账号",
+    "zh-tw": "登出目前帳號",
+  },
+  "douyin.qrAlt": {
+    en: "Douyin app sign-in QR code",
+    zh: "抖音 App 登录二维码",
+    "zh-tw": "抖音 App 登入 QR Code",
+  },
+  "douyin.scanPrompt": {
+    en: "Open Douyin App → Scan QR code and confirm sign-in. Checking automatically…",
+    zh: "请用手机抖音「扫一扫」扫描上方二维码并确认登录，系统正在自动核验…",
+    "zh-tw": "請用手機抖音「掃一掃」掃描上方 QR Code 並確認登入，系統正在自動驗證…",
+  },
+  "douyin.openVerificationUrl": {
+    en: "Open official authorization link",
+    zh: "打开官方授权链接",
+    "zh-tw": "開啟官方授權連結",
+  },
+  "douyin.confirmedWithName": {
+    en: "Authorized Douyin account: {nickname}",
+    zh: "已授权抖音账号：「{nickname}」",
+    "zh-tw": "已授權抖音帳號：「{nickname}」",
+  },
+  "douyin.confirmed": {
+    en: "Douyin account authorized. You can proceed to connectivity test.",
+    zh: "抖音账号已完成扫码授权，可直接点击下方「下一步：连通测试」。",
+    "zh-tw": "抖音帳號已完成掃碼授權，可直接點擊下方「下一步：連線測試」。",
+  },
+  "douyin.expiresLabel": {
+    en: "Expires at: {time}",
+    zh: "当前票据到期：{time}",
+    "zh-tw": "目前憑證到期：{time}",
+  },
+  "douyin.expiredError": {
+    en: "QR code expired. Click to generate a new one.",
+    zh: "二维码已过期，请点击重新生成。",
+    "zh-tw": "QR Code 已過期，請點擊重新產生。",
+  },
+  "douyin.startError": {
+    en: "Failed to start Douyin QR sign-in.",
+    zh: "发起抖音扫码登录失败，请稍后重试。",
+    "zh-tw": "發起抖音掃碼登入失敗，請稍後重試。",
+  },
+  "douyin.completeError": {
+    en: "Failed to verify Douyin QR sign-in status.",
+    zh: "核验抖音扫码状态失败，请重试。",
+    "zh-tw": "驗證抖音掃碼狀態失敗，請重試。",
+  },
+  "douyin.logoutDone": {
+    en: "Signed out of local Douyin session.",
+    zh: "已退出当前 Profile 的抖音本地登录态。",
+    "zh-tw": "已登出目前 Profile 的抖音本機登入態。",
+  },
+  "douyin.logoutError": {
+    en: "Failed to sign out of Douyin CLI.",
+    zh: "退出抖音登录失败。",
+    "zh-tw": "登出抖音登入失敗。",
+  },
+  "douyin.badgeInstalled": {
+    en: "Installed",
+    zh: "已安装",
+    "zh-tw": "已安裝",
+  },
+  "douyin.badgeLoggedIn": {
+    en: "Signed in",
+    zh: "已授权",
+    "zh-tw": "已授權",
+  },
+  "douyin.badgeProfile": {
+    en: "Profile: {profile}",
+    zh: "Profile: {profile}",
+    "zh-tw": "Profile: {profile}",
+  },
 } as const satisfies Record<string, DoneBotMessage>;
 
 export const dtMcpMarketWidgets = createDoneBotTranslator(MCP_MARKET_WIDGET_MESSAGES);

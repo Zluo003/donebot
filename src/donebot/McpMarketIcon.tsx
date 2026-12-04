@@ -82,6 +82,7 @@ type GlyphKind =
   | "echarts"
   | "github"
   | "dreamina"
+  | "douyin"
   | "libtv"
   | "tapnow"
   | "jianying"
@@ -122,6 +123,7 @@ function resolveTheme(iconKey?: string, slug?: string): IconTheme {
   if (key.includes("trend")) return { tone: "danger", glyph: "trends" };
   if (key.includes("jina")) return { tone: "accent", glyph: "jina" };
   if (key.includes("tikhub")) return { tone: "danger", glyph: "tikhub" };
+  if (key.includes("douyin")) return { tone: "danger", glyph: "douyin" };
   if (key.includes("market-quote")) return { tone: "danger", glyph: "market-quote" };
   if (key.includes("tushare")) return { tone: "warning", glyph: "tushare" };
   if (key.includes("yuque")) return { tone: "success", glyph: "yuque" };
@@ -189,6 +191,8 @@ function Glyph({ kind, size }: { kind: GlyphKind; size: number }) {
       return <FileText size={size} aria-hidden="true" />;
     case "tikhub":
       return <Clapperboard size={size} aria-hidden="true" />;
+    case "douyin":
+      return <Video size={size} aria-hidden="true" />;
     case "market-quote":
       return <TrendingUp size={size} aria-hidden="true" />;
     case "tushare":
